@@ -15,10 +15,11 @@ import { pixelClock } from './pixel'
 import { summary } from './summary'
 import { taskfile } from './taskfile'
 import { tasks } from './tasks'
+import { timer } from './timer'
 import { usage } from './usage'
 import { weather } from './weather'
 import type { Block } from './types'
 
-export const BLOCKS: Block[] = [summary, board, tasks, checks, taskfile, usage, compact, model, effort, clock, pixelClock, weather, context, agents]
+export const BLOCKS: Block[] = [summary, board, tasks, checks, taskfile, usage, compact, model, effort, clock, pixelClock, timer, weather, context, agents]
 
 export type { BandForm, Block, Ctx } from './types'

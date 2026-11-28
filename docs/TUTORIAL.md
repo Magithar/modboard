@@ -247,8 +247,15 @@ Claude lists the tasks, claims one before writing any files, notes its
 progress, and marks it done with a note on how it checked. You don't need
 to teach it the protocol: the tools describe it.
 
-Type `/board` to open the pane beside the conversation. It updates every
-few seconds.
+Type `/board` to open the pane beside the conversation. It updates the
+moment the board changes, whoever changed it.
+
+In the **Claude desktop app**, ask Claude to *open the board* instead: the
+live board page opens in the browser pane beside the chat, with its
+buttons. Behind it, `board launch` adds a `modboard` entry to the project's
+`.claude/launch.json` for the pane to start. That entry names this
+machine's paths, so keep it out of git. The same board shows in Codex,
+Claude Desktop and Antigravity too: [docs/HOSTS.md](HOSTS.md) says how.
 
 ---
 
@@ -317,7 +324,9 @@ waiting or in progress, it disappears.
 ### The `/board` pane
 
 ```
- modBOARD · claude 1               13 waiting · 3 active
+ modBOARD · claude 1
+
+ Tasks  3 in progress · 13 waiting · 3 done
 
  ▾ In progress · 3
 
@@ -547,8 +556,8 @@ Two settings list the display's blocks, in order:
 
 | Setting | Default | Also available |
 |---|---|---|
-| Band blocks (the line) | `summary,model,effort,board` | `usage`, `compact`, `clock`, `pixel-clock`, `weather`, `context` |
-| Pane blocks (`/board`) | `work,todo,compact,usage` | `agents`, `pixel-clock`, `model`, `effort`, `clock`, `context` |
+| Band blocks (the line) | `summary,model,effort,board` | `usage`, `compact`, `clock`, `pixel-clock`, `timer`, `weather`, `context` |
+| Pane blocks (`/board`) | `work,todo,compact,usage` | `agents`, `pixel-clock`, `timer`, `model`, `effort`, `clock`, `context` |
 
 The band's order is its order of importance: when the line is short, the
 last blocks go first, so model and effort are the first to drop. Clicking
@@ -593,7 +602,19 @@ the weather and the next alarm beside it:
   `board ring T-004` for a task already on the board. When it turns done,
   whoever finishes it, the clock chimes and shows `⏰ T-004 done · Ship release`.
 
-The alarm rings while a Claude Code session with the mod is open.
+The alarms are yours, not one project's: they ring in every Claude Code
+session with the mod and on every open board page. An alarm an agent sets
+rings once, on the first one open.
+
+### A timer
+
+Tick `timer` for the one timer every board shares. Its length is a button
+that turns like To do's `P0` (5, 10, 15, 25, 45, 60 min); then **start**.
+While it runs, the band shows `⏱ 14:52` and **stop** is red; once it's up,
+**clear** puts it away. For any other length, `/board timer 40 the build`,
+or ask Claude ("set a 40 min timer for the build"). The board page and the
+apps show the same timer, and when it runs out it rings once, on the first
+display that watched it run down.
 
 ### Your own blocks, no code
 

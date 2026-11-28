@@ -2,16 +2,39 @@ import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 import { scrolled } from './scroll'
 
-import type { Agent, ReadyBlock, ReadyValue, Reminder, Task, TaskFile, Weather } from '../types'
+import type { Agent, ReadyBlock, ReadyValue, Task, TaskFile, Weather } from '../types'
 import { BLOCKS, type BandForm, type Block, type Ctx } from './blocks'
 import type { CommandState } from './blocks/types'
 import { CAP, YELLOW } from './blocks/board'
-import { hhmm } from './blocks/clock'
 import { commandBlock, firstLine, parseCommandBlocks } from './blocks/command'
 import { groupOpen, taskOpen, type GroupName } from './blocks/tasks'
 import { Problem } from './blocks/problem'
 import { tone } from './blocks/meter'
-import { nextTier, openItems } from './blocks/taskfile'
+import { nextKind, nextTier, openItems, tierItems } from './blocks/taskfile'
+import { startSync } from './sync'
+import { cli, same } from './cli'
+import {
+  agentAlarm,
+  agentTimer,
+  alarmCommand,
+  timerCommand,
+  alarmTime,
+  loadAlarms,
+  loadReminders,
+  pullAlarms,
+  pullTimer,
+  ringFinished,
+  setAlarmSetting,
+  startTimerNow,
+  alarmState,
+  nextTimerLength,
+  loadTimerLength,
+  stopAlarm,
+  stopTimer,
+  tick,
+  TICK_MS,
+  timerTick,
+} from './alarms'
 
 // The mod is an adapter: every board read and write goes through bin/board.mjs,
 // the same CLI Codex or a human runs, so it works whatever storage block holds
@@ -22,7 +45,6 @@ import { nextTier, openItems } from './blocks/taskfile'
 const PANE = 'modboard'
 const HEARTBEAT_MS = 60_000
 const PRESENCE_MS = 60_000
-const POLL_MS = 3_000
 // Pane blocks that draw a bar; together they make one section.
 const BARS = new Set(['compact', 'usage', 'context'])
 const COMMAND_MS = 30_000
@@ -47,6 +69,8 @@ const taskfileOpen = atom({ plugin: 'modboard', key: 'taskfileOpen' } as const, 
 // by modBOARD on the band or by its own ✕.
 const paneOpen = atom({ plugin: 'modboard', key: 'paneOpen' } as const, false)
 const taskfileTier = atom({ plugin: 'modboard', key: 'taskfileTier' } as const, '')
+// The tag To do is filtered to; '' is every tag (see nextKind).
+const taskfileKind = atom({ plugin: 'modboard', key: 'taskfileKind' } as const, '')
 const groupsOpen = atom({ plugin: 'modboard', key: 'groupsOpen' } as const, {} as Record<string, boolean>)
 // On the Blocks tab, the groups whose ▶ was pressed to open their rows.
 const listOpen = atom({ plugin: 'modboard', key: 'listOpen' } as const, {} as Record<string, boolean>)
@@ -74,41 +98,40 @@ const paneBlocks = atom({ plugin: 'modboard', key: 'paneBlocks' } as const, [] a
 const readyList = atom({ plugin: 'modboard', key: 'readyList' } as const, [] as ReadyBlock[])
 const readyValues = atom({ plugin: 'modboard', key: 'readyValues' } as const, {} as Record<string, ReadyValue>)
 
-// The pixel clock's minute, written when it turns, so the clock redraws then
-// and not on every poll; the weather; the alarm times; and the one ringing.
-const minute = atom({ plugin: 'modboard', key: 'minute' } as const, '')
+// The weather. (The clock's minute, the alarms and the timer are
+// hooks/alarms.ts's alone: the pane asks it for them, alarmState.)
 const weather = atom({ plugin: 'modboard', key: 'weather' } as const, null as Weather | null)
-const alarms = atom({ plugin: 'modboard', key: 'alarms' } as const, [] as string[])
-const ringing = atom({ plugin: 'modboard', key: 'ringing' } as const, '')
-// One-off alarms an agent set with board_alarm: each rings once, then goes.
 // Whether the weather has a place to be read for; the clock says how to give one when not.
 const located = atom({ plugin: 'modboard', key: 'located' } as const, false)
-// The tasks seen done at the last read, or null before the first (see ringFinished).
-const seenDone = atom({ plugin: 'modboard', key: 'seenDone' } as const, null as string[] | null)
-const reminders = atom({ plugin: 'modboard', key: 'reminders' } as const, [] as Reminder[])
-const TICK_MS = 5_000
 const WEATHER_MS = 20 * 60_000
-const RING_MS = 60_000
-// An agent may ring now at most this often, so a chatty one can't drown you.
-const AGENT_RING_MS = 60_000
-// A ring that isn't a set time (a task done, an agent ringing now) chimes
-// this many times and stops.
-const CHIMES = 3
-const ALARM_SOUND = 'hooks/sounds/alarm.wav'
 
 let session = ''
 let lastBeat = 0
 
-async function cli($: EngineInterface, args: string[]) {
-  const run = await $.process.run(['node', `${$.plugin.root}/bin/board.mjs`, ...args])
-  return { ok: run.exitCode === 0, code: run.exitCode, text: (run.exitCode === 0 ? run.stdout : run.stderr || run.stdout).trim() }
-}
 
 async function board($: EngineInterface, args: string[]) {
   // --as goes last, but before a bare --, after which everything is text.
   const as = ['--as', await read($, me)]
   const end = args.indexOf('--')
   return cli($, end < 0 ? [...args, ...as] : [...args.slice(0, end), ...as, ...args.slice(end)])
+}
+
+// The plan limits, saved for the board's Limits block (board limits): only
+// Claude Code knows them, so a display outside the session reads them from
+// there. Saved when a whole percent or a reset changes, and at least every
+// ten minutes so the board can tell a fresh reading from an old one. Never
+// waited on, and a failure is dropped: the next reading tries again.
+let limitsSaved = { key: '', at: 0 }
+// This session's context goes with them, under the session's board name, so
+// the board can show a context bar for each Claude Code session.
+async function saveLimits($: EngineInterface, limits: { kind: string; percentUsed: number; resetsAt?: string }[], context?: number) {
+  if (!limits.length && context === undefined) return
+  const key = JSON.stringify([limits.map(l => [l.kind, Math.round(l.percentUsed), l.resetsAt ?? null]), context === undefined ? null : Math.round(context)])
+  const now = Date.now()
+  if (key === limitsSaved.key && now - limitsSaved.at < 10 * 60_000) return
+  limitsSaved = { key, at: now }
+  const who = await read($, me)
+  await cli($, ['limits', '--', JSON.stringify({ limits, ...(context !== undefined ? { context: { session: who, percent: context } } : {}) })])
 }
 
 // Tool calls under way in this session, and a heartbeat for its claims.
@@ -194,6 +217,7 @@ async function loadPane($: EngineInterface) {
 // off never runs. A command block of your own with the same name wins, and
 // the ready-made one is left out.
 const READY_TICK_MS = 5_000
+const OWN = new Set(['limits', ...BLOCKS.map(b => b.name)])
 const readyRunning = new Set<string>()
 const readyLastRun = new Map<string, number>()
 
@@ -203,7 +227,11 @@ async function loadReady($: EngineInterface) {
   try {
     // Only blocks that are a line of text: a clock or a timer is drawn by the
     // board page (board serve, the apps), and Claude Code has its own clock.
-    list = out?.ok ? ((JSON.parse(out.text) as { all: ReadyBlock[] }).all ?? []).filter(b => !commandNames.includes(b.id) && (b.view ?? 'line') === 'line') : []
+    // Limits is the mod's own reading, saved for the board: the pane shows it
+    // already, under Limits. And a ready-made block the pane has a block of
+    // its own for (To do, Weather, Context) stays with that block, never a
+    // second line under Project.
+    list = out?.ok ? ((JSON.parse(out.text) as { all: ReadyBlock[] }).all ?? []).filter(b => !commandNames.includes(b.id) && !OWN.has(b.id) && (b.view ?? 'line') === 'line') : []
   } catch {}
   if (!same(await read($, readyList), list)) await update($, readyList, () => list)
   // A block turned off drops its line.
@@ -285,6 +313,12 @@ async function toggleBlock($: EngineInterface, name: string) {
 // The rows of the Order screen: one per block, except that the bars (two or
 // more ticked) are one `limits` row where the first of them sits, as the pane
 // draws them under one Limits heading.
+// A block's name on the Blocks and Order tabs: its own label (work shows as
+// Tasks), else its name capitalised, as the board's headings are.
+function blockLabel(name: string) {
+  return BLOCKS.find(b => b.name === name)?.label ?? `${name[0]!.toUpperCase()}${name.slice(1)}`
+}
+
 function orderRows(names: string[]) {
   const bars = names.filter(n => BARS.has(n))
   const rows: { key: string; names: string[] }[] = []
@@ -331,9 +365,6 @@ function reason(text: string) {
   return line.replace(/^board:\s*/, '').replace(/^\w*Error:\s*/, '')
 }
 
-// A polled value is written only when it changed: each write redraws its
-// readers, and a pane redrawn every few seconds for nothing scrolls in jerks.
-const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 
 // One read of the board at a time: a poll that comes round while the last
 // is still running (a slow disk, a big board) waits for the next one.
@@ -610,6 +641,20 @@ async function fromIp($: EngineInterface): Promise<Place | null> {
 
 const weatherKey = () => `${place?.latitude},${place?.longitude}|${fahrenheit}`
 
+// One place for the mod and the board (board serve, Codex, Claude Desktop,
+// Antigravity): the board's settings hold it. A place set here is saved
+// there; one set there (its Clock block's Set place) is read here.
+async function boardPlace($: EngineInterface): Promise<Place | null> {
+  const out = await cli($, ['weather', '--json'])
+  if (!out.ok) return null
+  const w = JSON.parse(out.text) as { weather?: string | null; latitude?: number; longitude?: number }
+  return w.weather && typeof w.latitude === 'number' && typeof w.longitude === 'number' ? { name: w.weather, latitude: w.latitude, longitude: w.longitude } : null
+}
+async function sharePlace($: EngineInterface, p: Place) {
+  await cli($, ['weather', `${p.latitude},${p.longitude}`, '--name', p.name, ...(fahrenheit ? ['--fahrenheit'] : [])]).catch(() => {})
+}
+const samePlace = (a: Place | null, b: Place | null) => !!a && !!b && a.latitude === b.latitude && a.longitude === b.longitude && a.name === b.name
+
 // The place to read the weather for: /config's, looked up once a session;
 // else the one kept from the question; else none, and nothing is fetched.
 async function loadPlace($: EngineInterface) {
@@ -620,15 +665,30 @@ async function loadPlace($: EngineInterface) {
     place = looked ?? (kept && kept.from === configLocation ? (kept.place as Place) : null)
     if (looked) await $.store.set('configPlace', { from: configLocation, place: looked }).catch(() => {})
     if (looked === null) $.ui.toast(`board: no place called "${configLocation.trim()}" for the weather`)
+    if (looked && !samePlace(looked, await boardPlace($).catch(() => null))) await sharePlace($, looked)
   } else {
+    // The board's place, if it has one; else the one kept here, saved to the
+    // board too, so both show the same weather from now on.
+    const shared = await boardPlace($).catch(() => null)
     const kept: any = await $.store.get('location').catch(() => undefined)
-    place = kept && typeof kept.latitude === 'number' ? (kept as Place) : null
+    place = shared ?? (kept && typeof kept.latitude === 'number' ? (kept as Place) : null)
+    if (shared) await $.store.set('location', shared).catch(() => {})
+    else if (place) await sharePlace($, place)
   }
   await update($, located, () => !!place)
 }
 
 // A failed fetch keeps the last reading; the block says how old it is.
 async function fetchWeather($: EngineInterface) {
+  // A place set on the board since (its Set place), unless /config names one.
+  if (!configLocation.trim()) {
+    const shared = await boardPlace($).catch(() => null)
+    if (shared && !samePlace(shared, place)) {
+      place = shared
+      await $.store.set('location', shared).catch(() => {})
+      await update($, located, () => true)
+    }
+  }
   if (!place) return
   try {
     const at = place
@@ -670,6 +730,7 @@ async function askLocation($: EngineInterface): Promise<string> {
   if (!found) return answer === FROM_IP ? "board: couldn't tell your location from your IP; try /board location and type your city" : `board: no place called "${answer.trim()}"; try /board location again`
   place = found
   await $.store.set('location', found).catch(() => {})
+  await sharePlace($, found)
   await $.store.set('locationAsked', true).catch(() => {})
   await update($, located, () => true)
   await fetchWeather($)
@@ -707,212 +768,6 @@ async function askOnTick($: EngineInterface) {
   $.ui.toast(await askLocation($))
 }
 
-// ── The alarm ───────────────────────────────────────────────────────────────
-// Set in /config (`alarm`) or with /board alarm 7:30; the times set with the
-// command are kept between sessions, until `alarm` is changed in /config.
-
-let alarmSetting = ''
-let stopSound: AbortController | null = null
-
-// "7:30", "07:30", "7:30pm", "19:30" → "07:30"; anything else → undefined.
-function alarmTime(text: string) {
-  const m = text.trim().toLowerCase().match(/^(\d{1,2})(?::(\d{2}))?\s*(am|pm)?$/)
-  if (!m) return undefined
-  let h = Number(m[1])
-  const min = Number(m[2] ?? '0')
-  if (m[3]) {
-    if (h < 1 || h > 12) return undefined
-    h = (h % 12) + (m[3] === 'pm' ? 12 : 0)
-  }
-  if (h > 23 || min > 59) return undefined
-  return `${String(h).padStart(2, '0')}:${String(min).padStart(2, '0')}`
-}
-
-const alarmList = (text: string) => [...new Set(text.split(',').map(alarmTime).filter((t): t is string => !!t))].sort()
-
-async function loadAlarms($: EngineInterface) {
-  const kept: any = await $.store.get('alarms').catch(() => undefined)
-  const times = kept && kept.from === alarmSetting && Array.isArray(kept.times) ? alarmList(kept.times.join(',')) : alarmList(alarmSetting)
-  await update($, alarms, () => times)
-}
-
-async function saveAlarms($: EngineInterface, times: string[]) {
-  await update($, alarms, () => times)
-  await $.store.set('alarms', { from: alarmSetting, times }).catch(() => $.ui.toast('board: could not save the alarm'))
-}
-
-// Rings: `shown` on the clock and in a toast, `told` in the notification.
-// A set time chimes for a minute; anything else chimes a few times. Either
-// stays on the clock a minute, unless stopped first.
-async function ring($: EngineInterface, shown: string, told: string, { loop }: { loop: boolean }) {
-  await update($, ringing, () => shown)
-  $.ui.toast(`⏰ ${shown}`)
-  $.ui.notify(told, { title: '⏰ modboard', key: `alarm-${shown}` }).catch(() => {})
-  stopSound?.abort()
-  const stop = (stopSound = new AbortController())
-  if (loop) $.audio.play({ asset: ALARM_SOUND }, { shouldLoop: true, signal: stop.signal }).catch(() => {})
-  else
-    void (async () => {
-      for (let i = 0; i < CHIMES && !stop.signal.aborted; i++) await $.audio.play({ asset: ALARM_SOUND }).catch(() => {})
-    })()
-  await $.clock.sleep(RING_MS)
-  if (stopSound === stop) await stopAlarm($)
-}
-
-const ringAt = ($: EngineInterface, at: string) => ring($, at, `It's ${at}.`, { loop: true })
-
-async function saveReminders($: EngineInterface, list: Reminder[]) {
-  await update($, reminders, () => list)
-  await $.store.set('reminders', list).catch(() => {})
-}
-
-async function loadReminders($: EngineInterface) {
-  const kept: any = await $.store.get('reminders').catch(() => undefined)
-  const list = Array.isArray(kept)
-    ? kept
-        .filter((r: any) => r && typeof r.at === 'string' && alarmTime(r.at))
-        .map((r: any) => ({ at: alarmTime(r.at)!, note: String(r.note ?? ''), ...(typeof r.due === 'number' ? { due: r.due } : {}) }))
-    : []
-  await update($, reminders, () => list)
-}
-
-// A task flagged to ring (board add --ring, board ring <id>) that turned done
-// since the last read rings, whoever finished it: Claude, Codex or a person.
-// Null until the first read, so tasks done before this session stay quiet.
-// Kept in the session's state, not the module: a reload (an edit, or a board
-// written inside a --plugin-dir folder) would otherwise forget it, and a task
-// done across the reload would never ring.
-async function ringFinished($: EngineInterface, list: Task[]) {
-  const done = list.filter(t => t.status === 'done').map(t => t.id)
-  const before = await read($, seenDone)
-  if (!before || !same(before, done)) await update($, seenDone, () => done)
-  if (!before) return
-  for (const t of list)
-    if (t.ring && t.status === 'done' && !before.includes(t.id)) {
-      const by = t.notes.at(-1)?.by
-      void ring($, `${t.id} done · ${t.title}`, `${t.id} done: ${t.title}${by ? ` (by ${by})` : ''}`, { loop: false })
-    }
-}
-
-// An agent's "1:30" with no am or pm: whichever of 01:30 and 13:30 comes
-// next, since a one-off alarm means the next one. "13:30", "01:30", "0:15"
-// and "6pm" say which already. (Your own /board alarm times repeat daily, on the
-// 24-hour clock.)
-function soonest(text: string, now: number) {
-  const at = alarmTime(text)
-  const bare = text.trim().match(/^([1-9]|1[0-2])(?::\d{2})?$/)
-  if (!at || !bare) return at
-  const [h, m] = at.split(':').map(Number) as [number, number]
-  const other = `${String((h + 12) % 24).padStart(2, '0')}:${String(m).padStart(2, '0')}`
-  const nowAt = hhmm(now)
-  // Minutes from now until each, wrapping past midnight; the nearer wins.
-  const until = (t: string) => {
-    const [th, tm] = t.split(':').map(Number) as [number, number]
-    const [nh, nm] = nowAt.split(':').map(Number) as [number, number]
-    return (th * 60 + tm - (nh * 60 + nm) + 24 * 60) % (24 * 60) || 24 * 60
-  }
-  return until(at) <= until(other) ? at : other
-}
-
-// The next time the clock reads `at`, from now, in ms.
-function dueAt(at: string, now: number) {
-  const [h, m] = at.split(':').map(Number) as [number, number]
-  const d = new Date(now)
-  d.setHours(h, m, 0, 0)
-  if (d.getTime() <= now) d.setDate(d.getDate() + 1)
-  return d.getTime()
-}
-
-// A one-off alarm whose time passed this long ago (the machine slept, or no
-// session was open) is missed: said in a toast, not rung late.
-const MISSED_MS = 60 * 60_000
-
-let lastAgentRing = -Infinity
-
-// The board_alarm tool: ring now, at a time, or in some minutes; always with
-// a note saying why.
-async function agentAlarm($: EngineInterface, input: { note?: unknown; at?: unknown; inMinutes?: unknown }) {
-  const note = typeof input.note === 'string' ? input.note.trim() : ''
-  if (!note) return 'error: board_alarm needs a note saying why the person should look'
-  const now = await $.clock.now()
-  let at: string | undefined
-  if (input.at !== undefined && input.at !== '') {
-    at = soonest(String(input.at), now)
-    if (!at) return `error: "${input.at}" is not a time; give HH:MM (18:00) or 6pm`
-  } else if (input.inMinutes !== undefined) {
-    const m = Number(input.inMinutes)
-    if (!Number.isFinite(m) || m < 0 || m > 24 * 60) return 'error: inMinutes is a number of minutes, up to a day'
-    if (m >= 1) at = hhmm(now + Math.round(m) * 60_000)
-  }
-  if (!at || at === hhmm(now)) {
-    if (now - lastAgentRing < AGENT_RING_MS)
-      return `error: the alarm rang ${Math.round((now - lastAgentRing) / 1000)} s ago; ring only for what needs the person, and not twice in a minute`
-    lastAgentRing = now
-    void ring($, note, note, { loop: false })
-    return `rang the alarm: ${note}`
-  }
-  await saveReminders($, [...(await read($, reminders)), { at, note, due: dueAt(at, now) }])
-  return `the alarm rings once at ${at}: ${note}`
-}
-
-async function stopAlarm($: EngineInterface) {
-  stopSound?.abort()
-  stopSound = null
-  await update($, ringing, () => '')
-}
-
-// Every few seconds: when the minute turns, the clock redraws, and an alarm
-// set for it rings.
-async function tick($: EngineInterface) {
-  const ms = await $.clock.now()
-  const now = hhmm(ms)
-  if ((await read($, minute)) === now) return
-  await update($, minute, () => now)
-  // One with a due time rings once it is reached, even if the minute itself
-  // was slept through; one older than an hour was missed. One without (set
-  // before due times) rings at its minute.
-  const isDue = (r: Reminder) => (r.due !== undefined ? r.due <= ms : r.at === now)
-  const isMissed = (r: Reminder) => r.due !== undefined && ms - r.due > MISSED_MS
-  const all = await read($, reminders)
-  const missed = all.filter(isMissed)
-  const due = all.filter(r => isDue(r) && !isMissed(r))
-  if (missed.length || due.length) await saveReminders($, (await read($, reminders)).filter(r => !isDue(r)))
-  for (const r of missed) $.ui.toast(`⏰ missed: ${r.at} · ${r.note} (this machine was asleep or closed)`)
-  if (due.length) {
-    const note = due.map(r => r.note).join(' · ')
-    return void ring($, `${now} · ${note}`, note, { loop: true })
-  }
-  if ((await read($, alarms)).includes(now)) void ringAt($, now)
-}
-
-// /board alarm 7:30 · /board alarm off · /board alarm off 7:30 · /board alarm
-async function alarmCommand($: EngineInterface, args: string) {
-  const now = await read($, alarms)
-  const words_ = args.trim().split(/\s+/).filter(Boolean)
-  const once = await read($, reminders)
-  const listed = (times: string[]) =>
-    [times.length ? `Alarm set for ${times.join(', ')}.` : once.length ? '' : 'No alarm set.', ...once.map(r => `Once at ${r.at}: ${r.note}`)].filter(Boolean).join('\n')
-  if (!words_.length) return listed(now)
-  if (words_[0] === 'off' || words_[0] === 'clear') {
-    await stopAlarm($)
-    if (words_.length === 1) {
-      await saveAlarms($, [])
-      await saveReminders($, [])
-      return 'Alarm off.'
-    }
-    const drop = alarmList(words_.slice(1).join(','))
-    const left = now.filter(t => !drop.includes(t))
-    await saveAlarms($, left)
-    await saveReminders($, once.filter(r => !drop.includes(r.at)))
-    return listed(left)
-  }
-  const time = alarmTime(words_.join(' '))
-  if (!time) return `board: "${args.trim()}" is not a time; try /board alarm 7:30 or /board alarm 7:30pm`
-  const times = [...new Set([...now, time])].sort()
-  await saveAlarms($, times)
-  return listed(times)
-}
-
 // Switch the way the person would, through Claude Code's own commands, so
 // everything else in the session sees the change.
 // Open the /board pane, then read the board and the task file again.
@@ -920,7 +775,7 @@ async function alarmCommand($: EngineInterface, args: string) {
 // body scrolls with the wheel when it does.
 
 async function openBoard($: EngineInterface) {
-  // Open at once on what the 3-second poll last read; the fresh read follows,
+  // Open at once on what sync last read (hooks/sync.ts); the fresh read follows,
   // and the pane redraws when it lands.
   await update($, paneView, () => 'board')
   const opened = await $.ui.open({ id: PANE, title: 'modboard', rows: 30 })
@@ -968,7 +823,7 @@ function actions($: EngineInterface, cycles: { models: string[]; efforts: string
       await Promise.all([update($, listStart, () => shown), update($, paneView, () => 'blocks')])
       if (isOpen) return
       // Straight to the list: it needs no fresh read of the board, and the
-      // board's 3-second poll keeps it current for Done.
+      // board's sync (hooks/sync.ts) keeps it current for Done.
       const opened = await $.ui.open({ id: PANE, title: 'modboard', rows: 30 })
       if (opened.isPlaced) await update($, paneOpen, () => true)
     },
@@ -995,6 +850,18 @@ function actions($: EngineInterface, cycles: { models: string[]; efforts: string
     // where the surface can't copy, a toast says `instead`.
     copy: (key: string, text: string, surface: string, instead: string) => copyText($, key, text, surface, instead),
     stopAlarm: () => stopAlarm($),
+    // The Timer: its length turns like To do's P0, one step a press; start
+    // runs it on every board; stop (or clear, once it's up) ends it.
+    nextTimerLength: () => nextTimerLength($),
+    startTimer: async () => {
+      await stopAlarm($)
+      const failed = await startTimerNow($)
+      if (failed) $.ui.toast(`board: ${failed}`)
+    },
+    stopTimer: async () => {
+      await stopAlarm($)
+      await stopTimer($)
+    },
     toggleGroup: async (name: string) => {
       await update($, groupsOpen, chosen => ({ ...chosen, [name]: !groupOpen(chosen, name as GroupName) }))
     },
@@ -1002,7 +869,7 @@ function actions($: EngineInterface, cycles: { models: string[]; efforts: string
     toggleTask: async (id: string) => {
       await update($, groupsOpen, chosen => ({ ...chosen, [`task:${id}`]: !taskOpen(chosen, id) }))
     },
-    // A press opens or folds at once on what the 3-second poll last read; a
+    // A press opens or folds at once on what sync last read (hooks/sync.ts); a
     // fresh read of the file follows, so what was just added shows a moment later.
     toggleTaskfile: async () => {
       await update($, taskfileOpen, open => !open)
@@ -1017,7 +884,24 @@ function actions($: EngineInterface, cycles: { models: string[]; efforts: string
       await Promise.all([update($, taskfileTier, () => to), update($, taskfileOpen, () => true)])
       void refresh($).catch(() => {})
     },
+    // Turn to the next tag this priority has, then every tag, and round again.
+    nextKind: async () => {
+      const [file, tier, kind] = await Promise.all([read($, taskfile), read($, taskfileTier), read($, taskfileKind)])
+      const to = nextKind(tierItems(openItems(file.items), tier), kind)
+      await update($, taskfileKind, () => to)
+    },
   }
+}
+
+// In the Claude desktop app, which can show the board's live page beside
+// the chat (the skill's "Show the board beside the chat"), say so once:
+// the first session there after install. Never in a terminal, never twice.
+export const PANE_HINT = 'modBOARD: ask Claude to "open the board" to see it live beside the chat.'
+async function paneHint($: EngineInterface) {
+  if ((await $.env.get('CLAUDE_CODE_ENTRYPOINT').catch(() => undefined)) !== 'claude-desktop') return
+  if (await $.store.get('paneHintShown').catch(() => true)) return
+  await $.store.set('paneHintShown', true)
+  $.ui.toast(PANE_HINT)
 }
 
 const shellQuote = (text: string) => `'${text.replace(/'/g, `'\\''`)}'`
@@ -1033,7 +917,7 @@ async function copyText($: EngineInterface, key: string, text: string, surface: 
 // Everything a drawing reads, asked for at once: a pane is drawn again on
 // every wheel tick, so reads one after another would slow scrolling.
 async function context($: EngineInterface, width: number, ui: Ctx['ui'], act: Ctx['act']): Promise<Ctx> {
-  const [now, who, tasksNow, agentsNow, usageNow, modelNow, effortNow, customNow, commandStateNow, taskfileNow, taskfileOpenNow, taskfileTierNow, groupsOpenNow, homeNow, copiedNow, weatherNow, alarmsNow, ringingNow, remindersNow, locatedNow, movedNow, problemNow, readyNow, readyValuesNow] =
+  const [now, who, tasksNow, agentsNow, usageNow, modelNow, effortNow, customNow, commandStateNow, taskfileNow, taskfileOpenNow, taskfileTierNow, taskfileKindNow, groupsOpenNow, homeNow, copiedNow, weatherNow, locatedNow, movedNow, problemNow, readyNow, readyValuesNow, alarmsNow] =
     await Promise.all([
       $.clock.now(),
       read($, me),
@@ -1047,20 +931,19 @@ async function context($: EngineInterface, width: number, ui: Ctx['ui'], act: Ct
       read($, taskfile),
       read($, taskfileOpen),
       read($, taskfileTier),
+      read($, taskfileKind),
       read($, groupsOpen),
       read($, home),
       read($, copied),
       read($, weather),
-      read($, alarms),
-      read($, ringing),
-      read($, reminders),
       read($, located),
       read($, moved),
       read($, boardError),
       read($, readyList),
       read($, readyValues),
-      // Read so a drawing of the clock redraws when the minute turns.
-      read($, minute),
+      // Read so a drawing of the clock redraws when the minute turns, and
+      // the timer's each second while it runs.
+      alarmState($),
     ])
   return {
     ui,
@@ -1079,13 +962,12 @@ async function context($: EngineInterface, width: number, ui: Ctx['ui'], act: Ct
     taskfile: taskfileNow,
     taskfileOpen: taskfileOpenNow,
     taskfileTier: taskfileTierNow,
+    taskfileKind: taskfileKindNow,
     groupsOpen: groupsOpenNow,
     home: homeNow,
     copied: copiedNow,
     weather: weatherNow,
-    alarms: alarmsNow,
-    ringing: ringingNow,
-    reminders: remindersNow,
+    ...alarmsNow,
     located: locatedNow,
     moved: movedNow,
     problem: problemNow,
@@ -1113,7 +995,7 @@ export const register: Register = (on, options) => {
   reads(fromSetting)
   configLocation = String(options.location ?? '')
   fahrenheit = /^f/i.test(String(options.units ?? ''))
-  alarmSetting = String(options.alarm ?? '')
+  setAlarmSetting(String(options.alarm ?? ''))
   place = null
   const cycles = { models: list(options.models, 'opus,sonnet,haiku'), efforts: list(options.efforts, 'low,medium,high,xhigh,max') }
 
@@ -1165,8 +1047,24 @@ export const register: Register = (on, options) => {
       inputSchema: { type: 'object', properties: { at: { type: 'string', description: 'Clear only the alarm at this time (14:00, 2pm). Leave out to clear all.' } }, required: [] },
       isDeferred: false,
     })
+    await $.tool.register({
+      name: 'board_timer',
+      description:
+        "Start the person's timer, the one every board page and this pane show (it replaces the one running), or stop it with off. " +
+        'Only when they ask for one: "set a 40 min timer", "time the build for 20 minutes".',
+      inputSchema: {
+        type: 'object',
+        properties: {
+          minutes: { type: 'number', description: 'How long, in whole minutes: 1 to 600.' },
+          note: { type: 'string', description: 'What it is for, in a few words: "the build".' },
+          off: { type: 'boolean', description: 'true to stop the timer instead.' },
+        },
+        required: [],
+      },
+      isDeferred: false,
+    })
     await $.tool.register({ name: 'board_location', description: LOCATION_TOOL, inputSchema: { type: 'object', properties: {}, required: [] }, isDeferred: false })
-    await $.command.register({ name: 'board', description: 'Open the modboard pane · /board alarm 7:30 sets an alarm, /board alarm off clears it · /board location sets the weather\'s' })
+    await $.command.register({ name: 'board', description: 'Open the modboard pane · /board alarm 7:30 sets an alarm, /board alarm off clears it · /board timer 25 starts the timer, /board timer off stops it · /board location sets the weather\'s' })
     await estimateContext($)
     await loadPane($)
 
@@ -1174,6 +1072,9 @@ export const register: Register = (on, options) => {
     await loadReminders($)
     await tick($)
     $.clock.every(TICK_MS, () => tick($).catch(() => {}))
+    await loadTimerLength($)
+    await pullTimer($)
+    $.clock.every(1_000, () => timerTick($).catch(() => {}))
     // Weather, only once there is a location: the last reading at once, then
     // a fresh one, then one every 20 minutes.
     await loadPlace($)
@@ -1183,8 +1084,18 @@ export const register: Register = (on, options) => {
     $.clock.every(WEATHER_MS, () => fetchWeather($).catch(() => {}))
 
     await refresh($)
-    $.clock.every(POLL_MS, () => refresh($).catch(() => {}))
+    // Sync (hooks/sync.ts): each part read again the moment its file
+    // changes: the board and the task file, the alarms and the timer.
+    void startSync($, args => cli($, args), {
+      board: () => refresh($),
+      taskfile: () => refresh($),
+      alarms: async () => {
+        await pullTimer($)
+        await pullAlarms($)
+      },
+    }).catch(() => {})
     for (const problem of problems) $.ui.toast(`board: ${problem}`)
+    void paneHint($).catch(() => {})
     if (Object.keys(commands).length) {
       // Not awaited: a command that hangs must not hold up the session's start.
       void runCommands($, commands).catch(() => {})
@@ -1220,6 +1131,10 @@ export const register: Register = (on, options) => {
 
   on('tool.call', { tool: 'mcp__modboard__board_alarm' } as any, async ($, e: any) => ({ result: await agentAlarm($, e) })).catch(() => ({
     result: 'error: the alarm could not be set',
+  }))
+
+  on('tool.call', { tool: 'mcp__modboard__board_timer' } as any, async ($, e: any) => ({ result: await agentTimer($, e) })).catch(() => ({
+    result: 'error: the timer could not be set',
   }))
 
   on('tool.call', { tool: 'mcp__modboard__board_alarm_off' } as any, async ($, e: any) => {
@@ -1261,11 +1176,9 @@ export const register: Register = (on, options) => {
   })
 
   on('session.measure', async ($, e, next) => {
-    await update($, usage, () => ({
-      limits: e.rateLimits.map(l => ({ kind: l.kind, percentUsed: l.percentUsed, resetsAt: l.resetsAt })),
-      context: e.context.percent,
-      costUsd: e.cost?.usd,
-    }))
+    const limits = e.rateLimits.map(l => ({ kind: l.kind, percentUsed: l.percentUsed, resetsAt: l.resetsAt }))
+    await update($, usage, () => ({ limits, context: e.context.percent, costUsd: e.cost?.usd }))
+    saveLimits($, limits, e.context.percent).catch(() => {})
     return next(e)
   })
 
@@ -1273,12 +1186,15 @@ export const register: Register = (on, options) => {
   // and gives up its name, so neither sits orphaned until a lease runs out.
   on('session.end', async ($, e, next) => {
     await board($, ['release-all', '--session', session]).catch(() => {})
+    // Its context bar goes with it.
+    await cli($, ['limits', '--', JSON.stringify({ context: { session: await read($, me), ended: true } })]).catch(() => {})
     return next(e)
   }).catch(($, e, next) => next(e))
 
   on('command.run', { command: 'board' }, async ($, e) => {
     const [sub, ...rest] = (e.args ?? '').trim().split(/\s+/)
     if (sub === 'alarm') return { text: await alarmCommand($, rest.join(' ')) }
+    if (sub === 'timer') return { text: await timerCommand($, rest.join(' ')) }
     if (sub === 'location') return { text: await askLocation($) }
     const opened = await openBoard($)
     if (opened.isPlaced) return { text: 'Board pane opened.' }
@@ -1374,14 +1290,14 @@ export const register: Register = (on, options) => {
         // in it is ticked. Its ▶ opens or folds its rows.
         const [ready, unfolded] = await Promise.all([read($, readyList), read($, listOpen)])
         const bars = offered.filter(b => BARS.has(b.name))
-        const pad = Math.max(...offered.map(b => b.name.length), ...ready.map(b => b.id.length), ...commandNames.map(n => n.length)) + 2
+        const pad = Math.max(...offered.map(b => blockLabel(b.name).length), ...ready.map(b => b.id.length), ...commandNames.map(n => n.length)) + 2
         // Every row starts with a two-column gutter, which holds a group's
         // ▶ (folded) or ▼ (open). A group's row is only its arrow and name,
         // and the whole of it is the button that opens or folds it. Its
         // rows line up with the rest.
         const row = (key: string, ticked: boolean, name: string, about: string, press?: () => unknown) => {
           // Capitalised, as on the Order tab and the board's headings.
-          const text = `${ticked ? '[x]' : '[ ]'} ${(name[0]!.toUpperCase() + name.slice(1)).padEnd(pad)}${about}`
+          const text = `${ticked ? '[x]' : '[ ]'} ${blockLabel(name).padEnd(pad)}${about}`
           return (
             <Box key={`row-${key}`} paddingLeft={2}>
               {press ? (
@@ -1441,8 +1357,7 @@ export const register: Register = (on, options) => {
       // (▲ on the first row, ▼ on the last) it is grey and can't be pressed.
       // The bars are one row, `Limits`: they draw together. Capitalised, as
       // the board's headings are.
-      const title = (name: string) => `${name[0]!.toUpperCase()}${name.slice(1)}`
-      const rows = orderRows(ticked).map(row => ({ ...row, label: title(row.names.length > 1 ? 'limits' : row.key) }))
+      const rows = orderRows(ticked).map(row => ({ ...row, label: blockLabel(row.names.length > 1 ? 'limits' : row.key) }))
       const pad = Math.max(0, ...rows.map(row => row.label.length)) + 3
       const last = rows.length - 1
       const slot = (key: string, label: string, show: boolean, to: number, name: string) =>

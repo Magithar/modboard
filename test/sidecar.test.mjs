@@ -66,11 +66,13 @@ test('the panel shows the board and its buttons act, through board mcp', async t
   assert.equal(refused.isError, true)
 })
 
-test('the panel passes only board_view and board_act, with object arguments', async t => {
+test('the panel passes only board mcp\'s tools that it offers a panel, with object arguments', async t => {
   const bridge = boardBridge({ bin: BOARD })
   t.after(() => bridge.close())
   const uri = pathToFileURL(tmp()).href
-  for (const name of ['board_run', 'toString', undefined])
+  // Not board tools at all, and a board tool board mcp doesn't offer a panel
+  // (an agent's): refused, the second by board mcp itself.
+  for (const name of ['board_run', 'board_alarm', 'toString', '../x', undefined])
     await assert.rejects(bridge.call({ workspace: uri, name, arguments: {} }), { code: -32602 })
   await assert.rejects(bridge.call({ workspace: uri, name: 'board_view', arguments: [] }), { code: -32602 })
   await assert.rejects(bridge.call({ workspace: 'https://evil.example/', name: 'board_view' }), { code: -32602 })
@@ -147,4 +149,31 @@ test("board antigravity won't overwrite someone else's plugin", () => {
   fs.writeFileSync(path.join(plugins, 'modboard', 'plugin.json'), JSON.stringify({ name: 'modboard' }))
   assert.throws(() => run(['antigravity'], { env: { ...process.env, BOARD_ANTIGRAVITY_PLUGINS: plugins } }), /holds another plugin/)
   assert.ok(fs.existsSync(path.join(plugins, 'modboard', 'plugin.json')))
+})
+
+// Sync for the panel: board_changes (board mcp's) answers the moment the
+// board changes, with the board, or after the wait with nothing; from a
+// stamp it answers at once for what changed since.
+test("the panel's board_changes answers when the board changes, and catches up from a stamp", async t => {
+  const { dir, uri, env } = project()
+  const prior = process.env.BOARD_WAIT_MS
+  process.env.BOARD_WAIT_MS = '1500'
+  t.after(() => (prior === undefined ? delete process.env.BOARD_WAIT_MS : (process.env.BOARD_WAIT_MS = prior)))
+  const bridge = boardBridge({ bin: BOARD })
+  t.after(() => bridge.close())
+  const call = since => bridge.call({ workspace: uri, name: 'board_changes', arguments: since ? { since } : {} })
+  const quiet = (await call()).structuredContent
+  assert.deepEqual(quiet.changed, [], 'nothing changed: it answers after the wait')
+  const waiting = call(quiet.stamp)
+  await new Promise(r => setTimeout(r, 150))
+  run(['add', 'another'], { cwd: dir, env: { ...env, BOARD_AGENT: 'human' } })
+  const heard = (await waiting).structuredContent
+  assert.deepEqual(heard.changed, ['board'])
+  assert.ok(heard.blocks.some(b => b.type === 'tasks'), 'the board comes with it')
+  // A change while the panel wasn't asking is answered at once from its stamp.
+  run(['add', 'a third'], { cwd: dir, env: { ...env, BOARD_AGENT: 'human' } })
+  const start = Date.now()
+  const caught = (await call(heard.stamp)).structuredContent
+  assert.deepEqual(caught.changed, ['board'])
+  assert.ok(Date.now() - start < 1000, 'at once, not after the wait')
 })

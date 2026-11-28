@@ -1,4 +1,4 @@
-import type { Agent, ReadyBlock, ReadyValue, Reminder, Task, TaskFile, Usage, Weather } from '../../types'
+import type { Agent, ReadyBlock, ReadyValue, Reminder, SharedTimer, Task, TaskFile, Usage, Weather } from '../../types'
 
 // What every block draws from. `ui` is the surface's own element table.
 export type Ctx = {
@@ -27,6 +27,8 @@ export type Ctx = {
   // The priority the task file's list is turned to: "0" for P0, "all", or ""
   // for the most urgent there is (see taskfile.tsx).
   taskfileTier: string
+  // The tag To do is filtered to, '' for every tag.
+  taskfileKind: string
   // Which task groups the person opened or closed, by name (see tasks.tsx).
   groupsOpen: Record<string, boolean>
   // The person's home directory, so a path reads ~/code/app; and the task whose
@@ -40,6 +42,9 @@ export type Ctx = {
   ringing: string
   // One-off alarms an agent set, each with its note.
   reminders: Reminder[]
+  // The shared timer, or null; and the length the Timer's button is on.
+  timer: SharedTimer | null
+  timerLength: number
   // Whether the weather has a place; without one the clock says how to give it.
   located: boolean
   // The block just moved on the Order screen, lit for a moment.
@@ -54,7 +59,7 @@ export type Ctx = {
   readyValues: Record<string, ReadyValue>
   // What a pressed block can do: each switches the session the way the
   // matching slash command would.
-  act: { nextModel: () => Promise<void>; nextEffort: () => Promise<void>; toggleTaskfile: () => Promise<void>; nextTier: () => Promise<void>; toggleGroup: (name: string) => Promise<void>; toggleTask: (id: string) => Promise<void>; showGroup: (name: string) => Promise<void>; compact: () => Promise<void>; openBoard: () => Promise<void>; openBlocks: () => Promise<void>; copyPath: (id: string, path: string, surface: string) => Promise<void>; copy: (key: string, text: string, surface: string, instead: string) => Promise<void>; stopAlarm: () => Promise<void> }
+  act: { nextModel: () => Promise<void>; nextEffort: () => Promise<void>; toggleTaskfile: () => Promise<void>; nextTier: () => Promise<void>; nextKind: () => Promise<void>; toggleGroup: (name: string) => Promise<void>; toggleTask: (id: string) => Promise<void>; showGroup: (name: string) => Promise<void>; compact: () => Promise<void>; openBoard: () => Promise<void>; openBlocks: () => Promise<void>; copyPath: (id: string, path: string, surface: string) => Promise<void>; copy: (key: string, text: string, surface: string, instead: string) => Promise<void>; stopAlarm: () => Promise<void>; nextTimerLength: () => Promise<void>; startTimer: () => Promise<void>; stopTimer: () => Promise<void> }
 }
 
 export type CommandState = { ok: number | null; failing: number | null }
@@ -73,6 +78,9 @@ export type Block = {
   // What it shows, in a few words, on the pane's list of blocks. Every block
   // with a pane part is on that list by itself; `listed: false` leaves it off.
   about?: string
+  // Its name on the Blocks and Order tabs, when not its capitalised name:
+  // `work` shows as Tasks, as the board page calls it.
+  label?: string
   listed?: false
   band?: (c: Ctx) => BandForm[] | null
   pane?: (c: Ctx) => any

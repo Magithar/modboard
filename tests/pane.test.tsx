@@ -34,9 +34,12 @@ function host(
     live = [{ name: 'codex', lastSeen: '' }],
     time,
     shell,
-  }: { ready?: { list: any[]; values?: Record<string, any>; hang?: Set<string> }; untrusted?: boolean; time?: { now: number }; shell?: { failing: Set<string> }; live?: { name: string; lastSeen: string }[]; home?: string; agent?: string; taken?: string[]; effort?: string; envEffort?: string; modelEffort?: string; taskfile?: TaskFile; broken?: { now: boolean } } = {},
+    ringTaken = false,
+    entrypoint,
+  }: { ringTaken?: boolean; entrypoint?: string; ready?: { list: any[]; values?: Record<string, any>; hang?: Set<string> }; untrusted?: boolean; time?: { now: number }; shell?: { failing: Set<string> }; live?: { name: string; lastSeen: string }[]; home?: string; agent?: string; taken?: string[]; effort?: string; envEffort?: string; modelEffort?: string; taskfile?: TaskFile; broken?: { now: boolean } } = {},
 ) {
   const calls: string[][] = []
+  let sharedTimer: any = null
   // Claude Code's own /model and /effort, which the model and effort blocks run.
   let model = 'claude-sonnet-5-5'
   on('session.model', () => ({ value: model }))
@@ -60,7 +63,7 @@ function host(
   on('command.register', (_$, e) => ({ value: { command: e.name } }))
   on('clock.now', () => ({ value: time?.now ?? NOW }))
   on('session.id', () => ({ value: 'aaaa1111-2222-3333-4444-555566667777' }))
-  on('env.get', (_$, e: any) => ({ value: e.name === 'HOME' ? home : e.name === 'BOARD_AGENT' ? agent : e.name === 'CLAUDE_CODE_EFFORT_LEVEL' ? envEffort : undefined }))
+  on('env.get', (_$, e: any) => ({ value: e.name === 'HOME' ? home : e.name === 'BOARD_AGENT' ? agent : e.name === 'CLAUDE_CODE_EFFORT_LEVEL' ? envEffort : e.name === 'CLAUDE_CODE_ENTRYPOINT' ? entrypoint : undefined }))
   // The effortLevel setting, which /effort saves: where a session starts.
   on('settings.read', () => ({ value: { ...(effort === undefined ? {} : { effortLevel: effort }), ...(modelEffort ? { modelSettings: { 'claude-sonnet-5-5': { effortLevel: modelEffort } } } : {}) } }))
   on('process.run', (_$, e: any) => {
@@ -90,6 +93,23 @@ function host(
     // A board that cannot be read, while `broken.now` says so.
     if (argv[2] === 'view' && broken.now)
       return { value: { exitCode: 1, stdout: '', stderr: 'board: cannot read .modboard/board.json', isStdoutTruncated: false, isStderrTruncated: false } }
+    // board sync: the files the mod watches.
+    if (argv[2] === 'sync') return { value: { exitCode: 0, stdout: JSON.stringify({ board: '/repo/.modboard/board.json', alarms: '/home/.config/modboard/alarms.json', taskfile: null }), stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
+    // The shared timer (board timer): minutes start it, off stops it.
+    if (argv[2] === 'timer') {
+      if (argv[3] === '--take') {
+        // ringTaken: another display asked first.
+        const mine = !ringTaken && !!sharedTimer && !sharedTimer.rang && String(sharedTimer.endsAt) === argv[4]
+        if (mine) sharedTimer = { ...sharedTimer, rang: true }
+        return { value: { exitCode: 0, stdout: JSON.stringify({ ring: mine }), stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
+      }
+      if (argv[3] === 'off') sharedTimer = null
+      else if (argv[3] && argv[3] !== '--json') {
+        const note = argv.includes('--note') ? argv[argv.indexOf('--note') + 1] : undefined
+        sharedTimer = { endsAt: (time?.now ?? NOW) + Number(argv[3]) * 60_000, min: Number(argv[3]), ...(note ? { note } : {}) }
+      }
+      return { value: { exitCode: 0, stdout: JSON.stringify({ timer: sharedTimer }), stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
+    }
     const refused = argv[2] === 'register' && taken.includes(argv[3]!)
     // A command block's shell: `echo x` prints x, `false` fails.
     if (argv[0] === 'sh') {
@@ -134,7 +154,7 @@ const label = async (ui: any, key: string) => (await ui.find({ key }))?.props.la
 // The task file's heading as it reads: the button's name, then its grey count.
 const heading = async (ui: any) => {
   const texts_ = (await texts(ui)) as string[]
-  return (await label(ui, 'taskfile')) + (texts_.find(t => /^ · (\d+ open|all done)$/.test(t)) ?? '')
+  return (await label(ui, 'taskfile')) + (texts_.find(t => /^ · ((\d+ of )?\d+ open|all done)$/.test(t)) ?? '')
 }
 
 test('the pane groups in progress, then not started, then done', async ($, on) => {
@@ -235,9 +255,9 @@ test('a kind shows by its value in a column after the ID: feature blue, bug red,
   expect(shown.some(t => t.includes('kind='))).toBe(false)
   // The label's own Text, not the title line that holds it.
   const colour = async (text: string) => ((await ui.findAll({ type: 'Text' })) as any[]).find(t => t.text === text)?.props
-  expect((await colour('feature'))?.color).toBe('#6698BF')
-  expect((await colour('bug'))?.color).toBe('#BE6565')
-  expect((await colour('review'))?.color).toBe('#9688BD')
+  expect((await colour('feature'))?.color).toBe('#4F86B8')
+  expect((await colour('bug'))?.color).toBe('#D64545')
+  expect((await colour('review'))?.color).toBe('#8A7BC0')
   expect((await colour('docs'))?.dimColor).toBe(true)
   expect((await colour('  area=auth'))?.dimColor).toBe(true)
   // The kind sits after the ID, the title after the kind.
@@ -648,6 +668,8 @@ test('the task.md button says what is left, and shows only that when pressed', B
   const shown = await texts(ui)
   // The heading says what it is; open, the pane says which file it read.
   expect(shown).toContain('from task.md')
+  // Under the list, as the board page has it.
+  expect(shown.indexOf('Ship it')).toBeLessThan(shown.indexOf('from task.md'))
   expect(shown.indexOf('Sprint')).toBeLessThan(shown.indexOf('Write the parser'))
   expect(shown.indexOf('Write the parser')).toBeLessThan(shown.indexOf('Later'))
   expect(shown.indexOf('Later')).toBeLessThan(shown.indexOf('Ship it'))
@@ -697,6 +719,64 @@ test('a press on the task file reads it again, so what was just added shows', BO
   expect(await texts(ui)).toEqual(expect.arrayContaining(['first', 'added later']))
 })
 
+test('a task.md item shows its kind in a column before its text, coloured as the Tasks block colours it', BOARD_ONLY, async ($, on) => {
+  const items = [
+    { text: 'Login loops', done: false, section: '', depth: 0, priority: 0, kind: 'bug' },
+    { text: 'Export CSV', done: false, section: '', depth: 0, priority: 0, kind: 'docs' },
+    { text: 'No kind here', done: false, section: '', depth: 0, priority: 0, kind: null },
+  ]
+  host(on, [], { taskfile: { file: 'task.md', items } })
+  await $.session.start(START)
+  const ui = await $.ui.mount({ plugin: 'modboard', surface: 'terminal', ...PANE } as any)
+  await ui.press({ key: 'taskfile' })
+  const shown = await texts(ui)
+  expect(shown.indexOf('bug')).toBeLessThan(shown.indexOf('Login loops'))
+  expect((await ui.find({ type: 'Text', text: 'bug' }))?.props.color).toBe('#D64545')
+  // A kind the board has no colour for is grey.
+  expect((await ui.find({ type: 'Text', text: 'docs' }))?.props.dimColor).toBe(true)
+})
+
+test('task.md items in a priority go shortest tag first, longest last, untagged after', BOARD_ONLY, async ($, on) => {
+  const item = (text: string, kind: string | null) => ({ text, done: false, section: '', depth: 0, priority: 0, kind })
+  host(on, [], { taskfile: { file: 'task.md', items: [item('a feature', 'feature'), item('untagged', null), item('a chore', 'chore'), item('a bug', 'bug'), item('a docs', 'docs'), item('another bug', 'bug')] } })
+  await $.session.start(START)
+  const ui = await $.ui.mount({ plugin: 'modboard', surface: 'terminal', ...PANE } as any)
+  await ui.press({ key: 'taskfile' })
+  const shown = (await texts(ui)).filter((t: string) => /^(a |another |untagged)/.test(t))
+  expect(shown).toEqual(['a bug', 'another bug', 'a docs', 'a chore', 'a feature', 'untagged'])
+})
+
+test('the tag button turns through the tags this priority has, then all tags; the count says how many show', BOARD_ONLY, async ($, on) => {
+  const item = (text: string, priority: number, kind: string | null) => ({ text, done: false, section: '', depth: 0, priority, kind })
+  host(on, [], { taskfile: { file: 'task.md', items: [item('ship', 0, 'feature'), item('loop', 0, 'bug'), item('blank', 0, 'bug'), item('plain', 0, null), item('readme', 1, 'docs'), item('csv', 1, 'feature')] } })
+  await $.session.start(START)
+  const ui = await $.ui.mount({ plugin: 'modboard', surface: 'terminal', ...PANE } as any)
+  // Closed, no tag button.
+  expect(await ui.find({ key: 'kind' })).toBeUndefined()
+  await ui.press({ key: 'taskfile' })
+  expect(await label(ui, 'kind')).toBe('all tags')
+  expect(await heading(ui)).toBe('▾ To do · 6 open')
+  const rows = async () => (await texts(ui)).filter((x: string) => /^(ship|loop|blank|plain|readme|csv)$/.test(x))
+  await ui.press({ key: 'kind' })
+  expect(await label(ui, 'kind')).toBe('bug')
+  // In its colour, bold like the priority button.
+  const button = await ui.find({ type: 'Text', text: 'bug' })
+  expect(button?.props.color).toBe('#D64545')
+  expect(button?.props.bold).toBe(true)
+  expect(await rows()).toEqual(['loop', 'blank'])
+  expect(await heading(ui)).toBe('▾ To do · 2 of 6 open')
+  await ui.press({ key: 'kind' })
+  expect(await label(ui, 'kind')).toBe('feature')
+  expect(await rows()).toEqual(['ship'])
+  // On to P1: feature is there too, so it stays picked.
+  await ui.press({ key: 'tier' })
+  expect(await label(ui, 'kind')).toBe('feature')
+  expect(await rows()).toEqual(['csv'])
+  await ui.press({ key: 'kind' })
+  expect(await label(ui, 'kind')).toBe('all tags')
+  expect(await rows()).toEqual(['readme', 'csv'])
+})
+
 test('a task.md with everything checked off says so', async ($, on) => {
   host(on, [], { taskfile: { file: 'task.md', items: [{ text: 'a', done: true, section: '', depth: 0, priority: null }] } })
   await $.session.start(START)
@@ -740,7 +820,8 @@ const RANKED: TaskFile = {
 // The list's rows: what comes after its "from" line, so the button's own "P0" is not one.
 const work = async (ui: any) => {
   const all: string[] = await texts(ui)
-  return all.slice(all.findIndex(t => t.startsWith('from ')) + 1).filter(t => /one|two|priority|^P\d$|^–?$/.test(t))
+  // The rows sit between the heading's tier button and the "from" line under them.
+  return all.slice(all.findIndex(t => t.startsWith('▾ To do')) + 3, all.findIndex(t => t.startsWith('from '))).filter(t => /one|two|priority|^P\d$|^–?$/.test(t))
 }
 
 test('the priority button starts on the most urgent tier and shows only its work', BOARD_ONLY, async ($, on) => {
@@ -751,10 +832,8 @@ test('the priority button starts on the most urgent tier and shows only its work
   expect(await label(ui, 'tier')).toBe('P0')
   await ui.press({ key: 'taskfile' })
   expect(await texts(ui)).toContain('from docs/TASKS.md')
-  // The button names the tier, so the rows are only the work.
-  expect(await work(ui)).toEqual(['urgent one', 'urgent two'])
-  // Each item has a grey dot before it.
-  expect((await ui.find({ type: 'Text', text: '· ' }))?.props.dimColor).toBe(true)
+  // Each row says its priority, grey, where a dot used to be.
+  expect(await work(ui)).toEqual(['P0', 'urgent one', 'P0', 'urgent two'])
   // With priorities, the headings step aside.
   expect(await texts(ui)).not.toContain('x')
 })
@@ -767,10 +846,10 @@ test('the priority button turns through each tier the file has, then all, then r
   await ui.press({ key: 'tier' })
   expect(await heading(ui)).toBe('▾ To do · 5 open')
   expect(await label(ui, 'tier')).toBe('P1')
-  expect(await work(ui)).toEqual(['next one'])
+  expect(await work(ui)).toEqual(['P1', 'next one'])
   await ui.press({ key: 'tier' })
   expect(await label(ui, 'tier')).toBe('P2')
-  expect(await work(ui)).toEqual(['later one'])
+  expect(await work(ui)).toEqual(['P2', 'later one'])
   await ui.press({ key: 'tier' })
   expect(await label(ui, 'tier')).toBe('all')
   // All: most urgent first, every row with its priority; none last, with a dash.
@@ -1104,13 +1183,13 @@ test('bars with another block between them still share one Limits heading, where
   expect(shown.indexOf('context')).toBeLessThan(shown.indexOf('▾ Project'))
 })
 
-test('the pane opens with modBOARD, this session\'s name, and the counts of what waits and what is active', BOARD_ONLY, async ($, on) => {
-  host(on, [task('T-001', 'todo'), task('T-002', 'todo'), task('T-003', 'claimed', 'codex')])
+test('the pane opens with modBOARD, this session\'s name, then a Tasks line with the board page\'s three totals', BOARD_ONLY, async ($, on) => {
+  host(on, [task('T-001', 'todo'), task('T-002', 'todo'), task('T-003', 'claimed', 'codex'), task('T-004', 'done')])
   await $.session.start(START)
   const ui = await $.ui.mount({ plugin: 'modboard', surface: 'terminal', ...PANE } as any)
   const shown = (await texts(ui)) as string[]
-  expect(shown.slice(0, 6)).toEqual(['modBOARD', ' · ', 'claude 1', '2 waiting', ' · ', '1 active'])
-  expect((await ui.find({ type: 'Text', text: '1 active' }))?.props.color).toBe('success')
+  expect(shown.slice(0, 7)).toEqual(['modBOARD', ' · ', 'claude 1', 'Tasks', '  ', '1 in progress', ' · 2 waiting · 1 done'])
+  expect((await ui.find({ type: 'Text', text: '1 in progress' }))?.props.color).toBe('success')
   const logo = (await ui.find({ type: 'Text', text: 'modBOARD' }))?.props
   expect([logo?.color, logo?.bold, logo?.size]).toEqual(['success', true, 'heading'])
 })
@@ -1162,7 +1241,7 @@ test('blocks opens the pane at the list of blocks alone; ticks change the board;
   for (const name of ['model', 'effort', 'clock', 'context']) expect(await pane.find({ key: `pick-${name}` })).toBeUndefined()
   // Ticks in the cap's orange, as blocks on the band is.
   // One colour a row: ticked orange, the rest grey.
-  expect((await pane.find({ type: 'Text', text: /^\[x\] Work/ }))?.props.color).toBe('#F27238')
+  expect((await pane.find({ type: 'Text', text: /^\[x\] Tasks/ }))?.props.color).toBe('#F27238')
   expect((await pane.find({ type: 'Text', text: /^\[ \] Agents/ }))?.props.dimColor).toBe(true)
   await pane.press({ key: 'pick-agents' })
   await pane.press({ key: 'pick-work' })
@@ -1744,7 +1823,7 @@ test('the list has two tabs: Blocks ticks, Order lists the ticked blocks numbere
   const pane = await openOrder($, on)
   expect(((await texts(pane)) as string[]).slice(0, 3)).toEqual(['Blocks', 'Order', `${' '.repeat(10)}━━━━━`])
   // The two bars are one row, as the pane draws them under one Limits heading.
-  expect(await order(pane)).toEqual(['work', 'limits', 'pixel-clock'])
+  expect(await order(pane)).toEqual(['tasks', 'limits', 'pixel-clock'])
   expect(((await texts(pane)) as string[]).some(t => t.startsWith(' 2  Limits ') && !t.includes('('))).toBe(true)
   // No ▲ on the first, no ▼ on the last; nothing else to press but the arrows.
   for (const [key, there] of [['up-work', false], ['down-work', true], ['up-pixel-clock', true], ['down-pixel-clock', false], ['top-compact', false], ['bottom-usage', false]] as const)
@@ -1763,14 +1842,14 @@ test('▲ and ▼ move a block a place; the board follows and the order is kept;
   const row = async (start: string) => ((await pane.findAll({ type: 'Text' })) as any[]).find(t => t.text.startsWith(start))
   const pressed = pane.press({ key: 'up-pixel-clock' })
   await settle()
-  expect(await order(pane)).toEqual(['work', 'pixel-clock', 'limits'])
+  expect(await order(pane)).toEqual(['tasks', 'pixel-clock', 'limits'])
   expect((await row(' 2  Pixel-clock'))?.props.color).toBe(CAP_COLOR)
   pass()
   await pressed
   expect((await row(' 2  Pixel-clock'))?.props.color).toBeUndefined()
   expect((kept.get('paneBlocks') as any).blocks).toEqual(['work', 'pixel-clock', 'usage', 'compact'])
   const p1 = pane.press({ key: 'up-pixel-clock' }); await settle(); pass(); await p1
-  expect(await order(pane)).toEqual(['pixel-clock', 'work', 'limits'])
+  expect(await order(pane)).toEqual(['pixel-clock', 'tasks', 'limits'])
   const p2 = pane.press({ key: 'down-work' }); await settle(); pass(); await p2
   expect((kept.get('paneBlocks') as any).blocks).toEqual(['pixel-clock', 'usage', 'compact', 'work'])
   // The bars move as one.
@@ -1784,7 +1863,7 @@ test('bars apart in the order are one limits row, where the first sits, as the p
   host(on, [])
   store(on)
   const pane = await openOrder($, on)
-  expect(await order(pane)).toEqual(['work', 'limits', 'todo', 'project', 'agents'])
+  expect(await order(pane)).toEqual(['tasks', 'limits', 'todo', 'project', 'agents'])
 })
 
 test('every row shows ▲ and ▼; the first row\'s ▲ and the last row\'s ▼ are grey and do nothing', ORDER, async ($, on) => {
@@ -2091,6 +2170,16 @@ test('a command block of your own named like a ready-made one wins, and the read
   expect(await texts(pane)).toContain('mine')
 })
 
+test('a ready-made block the pane has its own block for (todo, weather, context) never runs or shows under Project', { options: { pane: 'checks' } } as any, async ($, on) => {
+  const calls = host(on, [], { ready: { list: [readyDef('todo', true), readyDef('weather', true), readyDef('context', true), readyDef('branch', true)] } })
+  await $.session.start(START)
+  await settle()
+  expect(calls.filter(argv => argv[2] === 'blocks' && argv[3] === 'run').map(argv => argv[4])).toEqual(['branch'])
+  const pane = await $.ui.mount({ plugin: 'modboard', surface: 'terminal', ...PANE } as any)
+  const shown = await texts(pane)
+  for (const id of ['todo', 'weather', 'context']) expect(shown).not.toContain(id)
+})
+
 test('check lines are grey unless their colour says something: nothing under Checks is pressed', { options: { blocks: '{"mine": "echo hello"}', pane: 'checks' } } as any, async ($, on) => {
   host(on, [], { ready: { list: [readyDef('branch', true), readyDef('ci', true)], values: { branch: { id: 'branch', state: 'ok', text: 'main' }, ci: { id: 'ci', state: 'ok', text: 'success · CI · 1 min ago' } } } })
   await $.session.start(START)
@@ -2167,4 +2256,164 @@ test("a pane saved with checks, the group's old name, still shows it as project"
   await $.session.start(START)
   const pane = await $.ui.mount({ plugin: 'modboard', surface: 'terminal', ...PANE } as any)
   expect(await label(pane, 'group-checks')).toBe('▾ Project')
+})
+
+test('the timer: its length turns like P0, start runs it on every board, stop ends it', { options: { band: 'timer', pane: 'timer' } } as any, async ($, on) => {
+  const time = { now: NOW }
+  const calls = host(on, [], { time })
+  store(on)
+  await $.session.start(START)
+  await settle()
+  const band = await $.ui.mount({ plugin: 'modboard', surface: 'terminal', ...BAND } as any)
+  const pane = await $.ui.mount({ plugin: 'modboard', surface: 'terminal', ...PANE } as any)
+  expect(await texts(pane)).toEqual(['Timer', ' · not running', '15 min', 'start'])
+  await pane.press({ key: 'timer-length' })
+  expect(await texts(pane)).toContain('25 min')
+  await pane.press({ key: 'timer-start' })
+  expect(calls).toContainEqual(expect.arrayContaining(['timer', '25']))
+  expect(await texts(band)).toEqual(['⏱ 25:00'])
+  expect(await texts(pane)).toEqual(['Timer', ' · 25:00 of 25 min', 'stop'])
+  await pane.press({ key: 'timer-stop' })
+  expect(calls).toContainEqual(expect.arrayContaining(['timer', 'off']))
+  expect(await texts(pane)).toEqual(['Timer', ' · not running', '25 min', 'start'])
+})
+
+test('an agent starts the timer with any length and a note; once up it says so, and clear ends it', { options: { band: 'timer', pane: 'timer' } } as any, async ($, on) => {
+  const time = { now: NOW }
+  host(on, [], { time })
+  store(on)
+  const toasts: string[] = []
+  on('ui.toast', (_$, e: any) => (toasts.push(e.text), { value: undefined }))
+  on('ui.notify', () => ({ value: { isSent: true, channel: 'test' } }))
+  on('audio.play', () => ({ value: undefined }))
+  on('clock.sleep', () => new Promise(() => {}) as any)
+  // Every one-second clock (the timer's, sync's), by hand: each call is one tick.
+  let waiting: ((v: any) => void)[] = []
+  const second = async () => {
+    const now = waiting
+    waiting = []
+    for (const r of now) r({ value: undefined })
+    await settle()
+  }
+  on('clock.every', (_$, e: any) => (e.ms === 1_000 ? new Promise(resolve => waiting.push(resolve)) : new Promise(() => {})) as any)
+  await $.session.start(START)
+  await settle()
+  const timerTool = async (input: object) => ((await $.tool.call({ tool: 'mcp__modboard__board_timer', ...input } as any)) as any).result
+  expect(await timerTool({ minutes: 40, note: 'the build' })).toBe('the timer runs 40 min, on every board and here: the build')
+  expect(await timerTool({ minutes: 0 })).toMatch(/^error: minutes/)
+  const pane = await $.ui.mount({ plugin: 'modboard', surface: 'terminal', ...PANE } as any)
+  expect(await texts(pane)).toContain(' · 40:00 of 40 min · the build')
+  time.now = NOW + 60_000
+  await second()
+  time.now = NOW + 41 * 60_000
+  await second()
+  // It ran out while this session watched: it rings.
+  expect(toasts).toContain('⏰ 40 min up · the build')
+  const band = await $.ui.mount({ plugin: 'modboard', surface: 'terminal', ...BAND } as any)
+  expect(await texts(band)).toEqual(['⏱ up'])
+  expect(await texts(pane)).toContain('40 min up')
+  await pane.press({ key: 'timer-clear' })
+  expect(await texts(pane)).toContain(' · not running')
+  expect(await timerTool({ off: true })).toBe('the timer is stopped, on every board')
+})
+
+test('sync: the board is read again the second its file changes, and not while it stays the same', async ($, on) => {
+  const calls = host(on, [])
+  store(on)
+  const files: Record<string, number> = { '/repo/.modboard/board.json': 1, '/home/.config/modboard/alarms.json': 1 }
+  on('fs.stat', (_$, e: any) => (e.path in files ? { value: { kind: 'file', size: 10, mtimeMs: files[e.path], isLink: false } } : Promise.reject(new Error('ENOENT'))) as any)
+  let waiting: ((v: any) => void)[] = []
+  const second = async () => {
+    const now = waiting
+    waiting = []
+    for (const r of now) r({ value: undefined })
+    await settle()
+  }
+  on('clock.every', (_$, e: any) => (e.ms === 1_000 ? new Promise(resolve => waiting.push(resolve)) : new Promise(() => {})) as any)
+  await $.session.start(START)
+  await settle()
+  const views = () => calls.filter(c => c[2] === 'view').length
+  const timers = () => calls.filter(c => c[2] === 'timer').length
+  const before = views()
+  await second()
+  await second()
+  expect(views()).toBe(before)
+  files['/repo/.modboard/board.json'] = 2
+  await second()
+  expect(views()).toBe(before + 1)
+  // The alarms file: the timer and the alarms are read again, not the board.
+  const timerReads = timers()
+  files['/home/.config/modboard/alarms.json'] = 2
+  await second()
+  expect(timers()).toBe(timerReads + 1)
+  expect(views()).toBe(before + 1)
+})
+
+test('a timer another display already rang stays quiet here, and still says it is up', { options: { band: 'timer', pane: 'timer' } } as any, async ($, on) => {
+  const time = { now: NOW }
+  const calls = host(on, [], { time, ringTaken: true })
+  store(on)
+  const toasts: string[] = []
+  on('ui.toast', (_$, e: any) => (toasts.push(e.text), { value: undefined }))
+  on('ui.notify', () => ({ value: { isSent: true, channel: 'test' } }))
+  on('audio.play', () => ({ value: undefined }))
+  on('clock.sleep', () => new Promise(() => {}) as any)
+  let waiting: ((v: any) => void)[] = []
+  const second = async () => {
+    const now = waiting
+    waiting = []
+    for (const r of now) r({ value: undefined })
+    await settle()
+  }
+  on('clock.every', (_$, e: any) => (e.ms === 1_000 ? new Promise(resolve => waiting.push(resolve)) : new Promise(() => {})) as any)
+  await $.session.start(START)
+  await settle()
+  await ($.tool.call({ tool: 'mcp__modboard__board_timer', minutes: 5 } as any) as any)
+  await second()
+  time.now = NOW + 6 * 60_000
+  await second()
+  expect(calls.some(c => c[2] === 'timer' && c[3] === '--take')).toBe(true)
+  expect(toasts.filter(t => t.includes('min up'))).toEqual([])
+  const band = await $.ui.mount({ plugin: 'modboard', surface: 'terminal', ...BAND } as any)
+  expect(await texts(band)).toEqual(['⏱ up'])
+})
+
+test('/board timer starts, says and stops the shared timer', { options: { band: 'timer' } } as any, async ($, on) => {
+  host(on, [])
+  store(on)
+  await $.session.start(START)
+  await settle()
+  const say = async (args: string) => ((await $.command.run({ command: 'board', args } as any)) as any).text
+  expect(await say('timer')).toBe('No timer running. /board timer 25 starts one.')
+  expect(await say('timer 40 the build')).toBe('Timer set: 40 min · the build.')
+  expect(await say('timer')).toBe('Timer: 40:00 left of 40 min · the build')
+  expect(await say('timer soon')).toMatch(/not a number of minutes/)
+  expect(await say('timer off')).toBe('Timer stopped.')
+  expect(await say('timer')).toBe('No timer running. /board timer 25 starts one.')
+})
+
+test('in the desktop app, the first session says once how to see the board beside the chat; a terminal never', async ($, on) => {
+  const kept = store(on)
+  host(on, [], { entrypoint: 'claude-desktop' })
+  const toasts: string[] = []
+  on('ui.toast', (_$, e: any) => (toasts.push(e.text), { value: undefined }))
+  await $.session.start(START)
+  await settle()
+  expect(toasts).toContain('modBOARD: ask Claude to "open the board" to see it live beside the chat.')
+  // The next session, in the same install: not again.
+  toasts.length = 0
+  await $.session.start(START)
+  await settle()
+  expect(toasts.filter(t => t.includes('open the board'))).toEqual([])
+  void kept
+})
+
+test('a terminal session never shows the browser-pane hint', async ($, on) => {
+  store(on)
+  host(on, [], { entrypoint: 'cli' })
+  const toasts: string[] = []
+  on('ui.toast', (_$, e: any) => (toasts.push(e.text), { value: undefined }))
+  await $.session.start(START)
+  await settle()
+  expect(toasts.filter(t => t.includes('open the board'))).toEqual([])
 })

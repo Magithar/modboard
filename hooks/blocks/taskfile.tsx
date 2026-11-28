@@ -1,5 +1,6 @@
 import type { TaskFile } from '../../types'
 import type { Block, Ctx } from './types'
+import { label } from './tasks'
 
 type Item = TaskFile['items'][number]
 
@@ -11,6 +12,13 @@ const rank = (i: Item) => i.priority ?? NONE
 
 // Most urgent first; within a priority, the file's own order (sort is stable).
 const byPriority = (items: Item[]) => [...items].sort((a, b) => rank(a) - rank(b))
+
+// Within a priority, shortest tag first and the longest last (bug, docs,
+// chore, feature), the same tags together, and items with no tag after
+// them; otherwise the file's own order (sort is stable).
+const tagRank = (i: Item) => (i.kind ? i.kind.length : Infinity)
+export const byTag = (items: Item[]) =>
+  [...items].sort((a, b) => rank(a) - rank(b) || tagRank(a) - tagRank(b) || (a.kind ?? '').localeCompare(b.kind ?? ''))
 
 // The priorities the open items have, most urgent first.
 export const tiers = (items: Item[]) => [...new Set(items.map(i => i.priority).filter((p): p is number => p !== null))].sort((a, b) => a - b)
@@ -30,16 +38,60 @@ export function nextTier(items: Item[], chosen: string): string {
   return String(cycle[(cycle.indexOf(currentTier(items, chosen)) + 1) % cycle.length])
 }
 
+// The items the list shows at a tier: that priority's, or every one for
+// "all", in the list's order. A file without priorities, all in its order.
+export function tierItems(items: Item[], chosenTier: string): Item[] {
+  if (!tiers(items).length) return items
+  const tier = currentTier(items, chosenTier)
+  return byTag(tier === 'all' ? items : items.filter(i => i.priority === tier))
+}
+
+// The tags among some items, in the list's order: shortest first, then a to z.
+export const kindsIn = (items: Item[]) =>
+  [...new Set(items.map(i => i.kind).filter((k): k is string => !!k))].sort((a, b) => a.length - b.length || a.localeCompare(b))
+
+// The tag the list is filtered to: the one chosen, while the items still
+// have it; else none ('' is every tag).
+export const currentKind = (items: Item[], chosen: string) => (kindsIn(items).includes(chosen) ? chosen : '')
+
+// The tag after the current one, like the priority button: each tag the
+// items have, then every tag, and round again.
+export function nextKind(items: Item[], chosen: string): string {
+  const cycle = ['', ...kindsIn(items)]
+  return cycle[(cycle.indexOf(currentKind(items, chosen)) + 1) % cycle.length]!
+}
+
+// The item's kind (#bug in task.md) in its own column before the text, as
+// the Tasks block has it after the ID, so the kinds line up: coloured as
+// there (bug red, feature blue, review violet, any other grey). `kindW` is
+// the column's width, 0 when no shown item has a kind: then no column.
+export const kindWidth = (items: Item[]) => {
+  const longest = Math.max(0, ...items.map(i => i.kind?.length ?? 0))
+  return longest ? longest + 2 : 0
+}
+
+function Kind(c: Ctx, i: Item, kindW: number) {
+  const { Box, Text } = c.ui
+  if (!kindW) return null
+  const k = i.kind ? label(`kind=${i.kind}`) : undefined
+  return (
+    <Box width={kindW} flexShrink={0}>
+      {k ? <Text color={k.color} dimColor={!k.color}>{k.text}</Text> : null}
+    </Box>
+  )
+}
+
 // The priority column of the "all" view: on every row, so each line reads as
 // a task of its own, never as the second line of the one above. Items with
 // none have a dash.
-function Ranked(c: Ctx, i: Item) {
+function Ranked(c: Ctx, i: Item, kindW: number) {
   const { Box, Text } = c.ui
   return (
     <Box>
       <Box width={4} flexShrink={0}>
         <Text dimColor>{i.priority === null ? '–' : `P${i.priority}`}</Text>
       </Box>
+      {Kind(c, i, kindW)}
       <Box flexGrow={1} flexShrink={1}>
         <Text wrap="truncate">{i.text}</Text>
       </Box>
@@ -48,12 +100,15 @@ function Ranked(c: Ctx, i: Item) {
 }
 
 // One item, a grey dot before it, as a handoff's points have.
-function Row(c: Ctx, i: Item, indent: number) {
+function Row(c: Ctx, i: Item, indent: number, kindW: number) {
   const { Box, Text } = c.ui
   return (
     <Box paddingLeft={indent + i.depth * 2}>
       <Text dimColor>· </Text>
-      <Text wrap="truncate">{i.text}</Text>
+      {Kind(c, i, kindW)}
+      <Box flexGrow={1} flexShrink={1}>
+        <Text wrap="truncate">{i.text}</Text>
+      </Box>
     </Box>
   )
 }
@@ -77,6 +132,14 @@ export const taskfile: Block = {
     const left = openItems(c.taskfile.items)
     const ranked = tiers(left).length > 0
     const tier = currentTier(left, c.taskfileTier)
+    // Open, a second button beside the priority's turns through the tags
+    // this priority has (see nextKind); it shows the one picked, in its colour.
+    const atTier = tierItems(left, c.taskfileTier)
+    const kinds = kindsIn(atTier)
+    const kind = currentKind(atTier, c.taskfileKind)
+    const shown = kind ? atTier.filter(i => i.kind === kind) : atTier
+    const picked = kind ? label(`kind=${kind}`) : undefined
+    const count = !left.length ? 'all done' : kind ? `${shown.length} of ${left.length} open` : `${left.length} open`
     const head = (
       <Box gap={3}>
         {/* Only the name is the button; the count beside it is grey text, so
@@ -85,7 +148,7 @@ export const taskfile: Block = {
           <Button key="taskfile" plain onPress={c.act.toggleTaskfile}>
             <Text bold>{`${c.taskfileOpen ? '▾' : '▸'} To do`}</Text>
           </Button>
-          <Text dimColor>{` · ${left.length ? `${left.length} open` : 'all done'}`}</Text>
+          <Text dimColor>{` · ${c.taskfileOpen ? count : left.length ? `${left.length} open` : 'all done'}`}</Text>
         </Box>
         {ranked && (
           // Bold, like compact: it reads as a button, not a label.
@@ -93,31 +156,32 @@ export const taskfile: Block = {
             <Text bold>{tier === 'all' ? 'all' : `P${tier}`}</Text>
           </Button>
         )}
+        {c.taskfileOpen && kinds.length > 0 && (
+          <Button key="kind" plain onPress={c.act.nextKind}>
+            <Text bold color={picked?.color}>{picked ? picked.text : 'all tags'}</Text>
+          </Button>
+        )}
       </Box>
     )
     if (!c.taskfileOpen || !left.length) return head
 
-    const list = !ranked ? left : tier === 'all' ? byPriority(left) : left.filter(i => i.priority === tier)
     // Open, every item shows; the pane scrolls.
-    const shown = list
+    const kindW = kindWidth(shown)
     let body
-    if (ranked && tier === 'all') body = shown.map(i => Ranked(c, i))
-    // One tier: the button names it, so the rows are only the work.
-    else if (ranked) body = shown.map(i => Row(c, i, 2))
+    if (ranked && tier === 'all') body = shown.map(i => Ranked(c, i, kindW))
+    // One tier: each row still says its priority (P0) where the dot was, as
+    // the "all" view's rows do.
+    else if (ranked) body = shown.map(i => Ranked(c, i, kindW))
     else
       body = [...new Set(shown.map(i => i.section))].map(s => (
         <Box flexDirection="column" marginTop={1}>
           {s && <Text dimColor>{s}</Text>}
-          {shown.filter(i => i.section === s).map(i => Row(c, i, 2))}
+          {shown.filter(i => i.section === s).map(i => Row(c, i, 2, kindW))}
         </Box>
       ))
     return (
       <Box flexDirection="column">
         {head}
-        {/* The heading says what it is; open, this says where it came from. */}
-        <Box marginTop={1} paddingLeft={2}>
-          <Text dimColor>{`from ${file}`}</Text>
-        </Box>
         {ranked ? (
           <Box flexDirection="column" marginTop={1}>
             {body}
@@ -125,6 +189,11 @@ export const taskfile: Block = {
         ) : (
           body
         )}
+        {/* The heading says what it is; open, this says where it came from,
+            under the list, as the board page has it. */}
+        <Box marginTop={1}>
+          <Text dimColor>{`from ${file}`}</Text>
+        </Box>
       </Box>
     )
   },

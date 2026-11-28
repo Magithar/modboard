@@ -46,9 +46,55 @@ test('tasks: open tasks listed, done counted, claim offered only where it can su
   )
   assert.deepEqual(b.data.counts, { inProgress: 1, waiting: 3, done: 1 })
   assert.deepEqual(b.data.tasks.map(t => t.id), ['T-001', 'T-002', 'T-003', 'T-005'])
-  assert.deepEqual(b.data.tasks[1], { id: 'T-002', title: 'T-002', status: 'claimed', kind: 'bug', owner: 'codex 1', since: '2026-11-25T11:00:00Z', waitingOn: [], handedOff: false })
+  assert.deepEqual(b.data.tasks[1], { id: 'T-002', title: 'T-002', status: 'claimed', kind: 'bug', owner: 'codex 1', since: '2026-11-25T11:00:00Z', expiresAt: null, waitingOn: [], handedOff: false, ring: false, labels: ['kind=bug'] })
   assert.equal(b.data.tasks[3].handedOff, true)
+  assert.equal(b.data.tasks[3].handedOffBy, 'claude 1')
   assert.deepEqual(b.actions.map(a => a.target), ['T-001', 'T-005'])
+})
+
+test('tasks: who is live, a handoff the board wrote, and done tasks that ring', () => {
+  const b = tasksBlock(
+    [
+      task('T-001', { notes: [{ at: 'a', by: 'codex 1', text: 'started' }, { at: 'b', by: 'board', text: 'HANDOFF: codex 1 stopped responding; read the notes above' }] }),
+      task('T-002', { status: 'done', ring: true, notes: [{ at: 'c', by: 'claude 1', text: 'VERIFIED: ok' }] }),
+      task('T-003', { status: 'done' }),
+    ],
+    { now: NOW, me: 'claude 1', agents: [{ name: 'claude 1', lastSeen: '2026-11-25T12:00:00Z' }, { name: 'codex 1', lastSeen: '2026-11-25T11:00:00Z' }] },
+  )
+  assert.equal(b.data.tasks[0].handedOff, true)
+  assert.equal(b.data.tasks[0].handedOffBy, 'codex 1')
+  assert.deepEqual(b.data.rung, [{ id: 'T-002', title: 'T-002', by: 'claude 1' }])
+  // Done, newest first, with who finished each, as the mod's Done group.
+  assert.deepEqual(b.data.done.map(t => [t.id, t.by]), [['T-002', 'claude 1'], ['T-003', null]])
+  assert.deepEqual(b.data.tasks[0].handoff, { points: ['codex 1 stopped responding', 'read the notes above'] })
+  assert.deepEqual(b.data.agents, [
+    { name: 'claude 1', lastSeen: '2026-11-25T12:00:00Z', you: true },
+    { name: 'codex 1', lastSeen: '2026-11-25T11:00:00Z', you: false },
+  ])
+  assert.deepEqual(checkBlock(b), [])
+})
+
+test('an unfinished task carries its handoff: points, where the work is, and the last check against it', () => {
+  const where = { worktree: '/w/login', branch: 'login', commit: 'a1b2c3d', dirty: true, files: ['src/login.ts'] }
+  const b = tasksBlock([
+    task('T-001', {
+      notes: [
+        { at: 'a', by: 'codex 1', text: 'CHECKED: npm test', check: { cmd: 'npm test', ran: true }, where: { ...where, dirty: false } },
+        { at: 'b', by: 'codex 1', text: 'HANDOFF: parser done; left the bench; see bench/', where },
+      ],
+    }),
+  ])
+  assert.deepEqual(b.data.tasks[0].handoff, {
+    points: ['parser done', 'left the bench', 'see bench/'],
+    where: { branch: 'login', commit: 'a1b2c3d', dirty: true, worktree: '/w/login', files: ['src/login.ts'] },
+    check: 'npm test passed at a1b2c3d, before uncommitted changes',
+  })
+})
+
+test('a line block carries a list and the clock its alarms', () => {
+  assert.deepEqual(lineBlock({ id: 'todo', state: 'ok', text: '1 open', items: [{ text: 'x', priority: 0, depth: 0 }] }).data.items, [{ text: 'x', priority: 0, depth: 0 }])
+  assert.deepEqual(lineBlock({ id: 'clock', state: 'ok', text: '10:00', alarms: { times: ['07:30'], once: [] } }, { type: 'clock' }).data.alarms, { times: ['07:30'], once: [] })
+  assert.equal('items' in lineBlock({ id: 'ci', state: 'ok', text: 'x' }).data, false)
 })
 
 test('a ready block line: ok and empty are ready, anything else is an error with its reason', () => {

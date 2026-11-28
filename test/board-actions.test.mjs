@@ -165,3 +165,25 @@ test("board_act is offered only to a host that draws MCP Apps, and can't be call
   assert.equal(res.error.code, -32602)
   assert.equal((await board.show('T-001')).status, 'todo')
 })
+
+// The Blocks list: board_blocks sets which blocks show and in what order,
+// only for a widget host, and only with names of blocks that exist.
+test('board_blocks is offered only to a widget host, and passes the list it is given', async () => {
+  const got = []
+  const handle = createMcp({ read: async () => [], arrange: ids => got.push(ids), catalog: () => [{ id: 'branch', title: 'Branch', about: '', source: 'built-in', enabled: true }], version: '0' })
+  const ask = (id, method, params) => handle({ jsonrpc: '2.0', id, method, params })
+  await ask(0, 'initialize', { capabilities: {} })
+  assert.deepEqual((await ask(1, 'tools/list')).result.tools.map(t => t.name), ['board_view'])
+  assert.equal((await ask(2, 'tools/call', { name: 'board_blocks', arguments: { enabled: ['branch'] } })).error.code, -32602)
+
+  const widget = createMcp({ read: async () => [], arrange: ids => got.push(ids), catalog: () => [{ id: 'branch', title: 'Branch', about: '', source: 'built-in', enabled: true }], version: '0' })
+  await widget({ jsonrpc: '2.0', id: 0, method: 'initialize', params: { capabilities: { extensions: { 'io.modelcontextprotocol/ui': {} } } } })
+  const tools = (await widget({ jsonrpc: '2.0', id: 1, method: 'tools/list' })).result.tools
+  assert.deepEqual(tools.find(t => t.name === 'board_blocks')._meta.ui.visibility, ['app'])
+  const view = (await widget({ jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'board_view', arguments: {} } })).result
+  assert.equal(view.structuredContent.catalog[0].id, 'branch')
+  const r = (await widget({ jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'board_blocks', arguments: { enabled: ['clock', 'branch'] } } })).result
+  assert.equal(r.content[0].text, 'showing 2 blocks')
+  assert.deepEqual(got, [['clock', 'branch']])
+  assert.equal((await widget({ jsonrpc: '2.0', id: 4, method: 'tools/call', params: { name: 'board_blocks', arguments: { enabled: [], run: 'x' } } })).error.code, -32602)
+})

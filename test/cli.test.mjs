@@ -272,9 +272,9 @@ test('taskfile reads the project task.md without touching the board', () => {
   assert.equal(read.file, 'TASK.md')
   // Once a file checks things off, its plain bullets are notes and left out.
   assert.deepEqual(read.items, [
-    { text: 'Write the parser', done: false, section: 'Sprint', depth: 0, priority: null },
-    { text: 'Sketch the pane', done: true, section: 'Sprint', depth: 0, priority: null },
-    { text: 'nested step', done: false, section: 'Sprint', depth: 1, priority: null },
+    { text: 'Write the parser', done: false, section: 'Sprint', depth: 0, priority: null, kind: null },
+    { text: 'Sketch the pane', done: true, section: 'Sprint', depth: 0, priority: null, kind: null },
+    { text: 'nested step', done: false, section: 'Sprint', depth: 1, priority: null, kind: null },
   ])
   assert.match(b.run(['taskfile'], env).out, /^TASK\.md\n\[ \] Write the parser\n\[x\] Sketch the pane\n  \[ \] nested step\n$/)
   // Nothing was added to the board, and no board was made.
@@ -320,6 +320,37 @@ test('taskfile reads priority from headings, items and tables, and looks in docs
       ['Table task', false, 0, 'Later'],
       ['Finished row', true, 1, 'Later'],
       ['No priority row', true, null, 'Later'],
+    ],
+  )
+})
+
+test('taskfile reads a kind from an item\'s tag or a table\'s kind column', () => {
+  const b = fresh()
+  const project = fs.mkdtempSync(path.join(os.tmpdir(), 'project-'))
+  fs.writeFileSync(
+    path.join(project, 'task.md'),
+    [
+      '- [ ] P0 Login loops on Safari #bug',
+      '- [ ] Export to CSV #Feature #api',
+      '- [ ] Learn C# properly',
+      '- [ ] Issue #12 stays in the text',
+      '',
+      '| Task | Priority | Kind | Status |',
+      '| --- | --- | --- | --- |',
+      '| Readme for alarms | P1 | Docs | todo |',
+      '| Cache the weather #perf | P2 | | todo |',
+    ].join('\n'),
+  )
+  const read = b.json(['taskfile'], { BOARD_TASKFILE_DIR: project })
+  assert.deepEqual(
+    read.items.map(i => [i.text, i.priority, i.kind]),
+    [
+      ['Login loops on Safari', 0, 'bug'],
+      ['Export to CSV', null, 'feature'],
+      ['Learn C# properly', null, null],
+      ['Issue #12 stays in the text', null, null],
+      ['Readme for alarms', 1, 'docs'],
+      ['Cache the weather', 2, 'perf'],
     ],
   )
 })

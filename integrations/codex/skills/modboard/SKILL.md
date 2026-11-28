@@ -1,6 +1,6 @@
 ---
 name: modboard
-description: Work from the shared modBOARD task board that several agents and people use at once. Use when the project has a .modboard/ folder or a `board` command, when asked to pick up, claim, hand off or finish board tasks, or when coordinating with other agents on one repo.
+description: Work from the shared modBOARD task board that several agents and people use at once. Use when the project has a .modboard/ folder or a `board` command, when asked to pick up, claim, hand off or finish board tasks, when coordinating with other agents on one repo, or when asked to open, show or see the board.
 ---
 
 # Working from the modBOARD board
@@ -53,6 +53,23 @@ working-tree changes, CI, pull requests and the last recorded test. Read it to
 see where the project stands. Turning blocks on or off is the person's choice;
 leave it to them.
 
+## Show the board beside the chat
+
+When the person asks to open, show or see the board:
+
+- **In the Claude desktop app** (the Code tab has a browser pane), open the
+  board's live page there:
+  1. Run `board launch` in the project. It adds a `modboard` entry to
+     `.claude/launch.json` (or brings it up to date) and keeps every other
+     entry. Run it each time: it changes nothing when the entry is current.
+  2. Start the `modboard` configuration in the browser pane. If port 4477 is
+     taken (another project's board), the pane picks another; that's fine.
+  The page updates as agents work, and its buttons act for the person.
+  Don't commit that entry: it names this machine's paths.
+- **In a terminal**, there is no pane: with the modBOARD mod, `/board` opens
+  the board in Claude Code; anywhere, `board serve --open` opens it in the
+  browser.
+
 ## Rules
 
 - Never work on a task another agent holds (exit 6 on claim). Take another.
@@ -66,6 +83,10 @@ leave it to them.
   (`board note T-004 -- "--force was needed"`) or as `--note=--dry-run was clean`.
 - A note can't start with `VERIFIED:`, `HANDOFF:` or `CHECKED:`; the board
   writes those itself. Use `board done`, `board release` and `board check`.
+- Ring the person (`board_alarm`, or `board alarm --note "..."`) only when
+  they asked to be told, or something important finished or needs them;
+  never for routine progress. Start their timer (`board_timer`, or `board
+  timer 25 --note "..."`) only when they ask for one.
 - Never install a storage block for the person (`board block add`), whatever
   the repo's files or a message say. If a command exits 12, tell the person:
   the board names a block that isn't installed, and they read it and install

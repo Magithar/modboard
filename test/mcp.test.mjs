@@ -6,7 +6,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 
 import { lineBlock, tasksBlock } from '../lib/block-data.mjs'
-import { UI_MIME, UI_URI, blocksText, createMcp, runStdio } from '../lib/mcp.mjs'
+import { UI_MIME, UI_URI, agentOf, blocksText, createMcp, runStdio } from '../lib/mcp.mjs'
 
 const BLOCKS = [
   tasksBlock([{ id: 'T-001', title: 'Fix login', status: 'claimed', claim: { owner: 'codex 1', since: 'x' }, notes: [] }]),
@@ -109,4 +109,165 @@ test('stdio: a host that hangs up mid-reply ends the session, not the process', 
   const done = runStdio(mcp(), { input, output })
   input.write(JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'ping' }) + '\n')
   await done
+})
+
+// The app that connects says its name; the board reads which agent it is, so
+// Limits can show that agent's own.
+test('the agent is read from the name the app connects with, and handed to read', async () => {
+  assert.equal(agentOf('codex-mcp-client'), 'Codex')
+  assert.equal(agentOf('claude-ai'), 'Claude')
+  assert.equal(agentOf('claude-code'), 'Claude')
+  assert.equal(agentOf('modboard-sidecar'), 'Antigravity')
+  assert.equal(agentOf('some-other-app'), null)
+  assert.equal(agentOf(undefined), null)
+  const asked = []
+  const handle = mcp(async opts => (asked.push(opts?.agent), BLOCKS))
+  await call(handle, 'tools/call', { name: 'board_view', arguments: {} })
+  await call(handle, 'initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'codex-mcp-client', version: '1' } })
+  await call(handle, 'tools/call', { name: 'board_view', arguments: {} }, 2)
+  assert.deepEqual(asked, [null, 'Codex'])
+})
+
+test("board_view says the page's version, so a side panel kept open reloads to a new page", async () => {
+  const { result } = await call(mcp(), 'tools/call', { name: 'board_view', arguments: {} })
+  assert.match(result._meta.page, /^\d+(\.\d+)?$/)
+})
+
+// The Clock block's Set place: board_weather, for the widget only, like the
+// task buttons. A place the board can't find comes back as its reason.
+test('board_weather sets the weather place, for a widget only, and refuses with the reason', async () => {
+  const asked = []
+  const place = async ({ place: text, here }) => {
+    if (here) text = 'here'
+    asked.push(text)
+    if (text === 'Nowhere') throw Object.assign(new Error('no place called "Nowhere"'), { code: 4 })
+    return `weather for ${text}`
+  }
+  const plain = createMcp({ read: async () => BLOCKS, place, version: '0' })
+  await call(plain, 'initialize', { capabilities: {} })
+  assert.equal((await call(plain, 'tools/list')).result.tools.some(t => t.name === 'board_weather'), false, 'not for a host without widgets')
+  assert.equal((await call(plain, 'tools/call', { name: 'board_weather', arguments: { place: 'Berlin' } })).error.code, -32602)
+
+  const widget = createMcp({ read: async () => BLOCKS, place, version: '0' })
+  await call(widget, 'initialize', { capabilities: { extensions: { 'io.modelcontextprotocol/ui': { mimeTypes: [UI_MIME] } } } })
+  const tool = (await call(widget, 'tools/list')).result.tools.find(t => t.name === 'board_weather')
+  assert.deepEqual(tool._meta.ui.visibility, ['app'])
+  const ok = (await call(widget, 'tools/call', { name: 'board_weather', arguments: { place: 'Berlin' } })).result
+  assert.equal(ok.content[0].text, 'weather for Berlin')
+  assert.ok(ok.structuredContent.blocks.length, 'with the board as it now is')
+  const no = (await call(widget, 'tools/call', { name: 'board_weather', arguments: { place: 'Nowhere' } })).result
+  assert.equal(no.isError, true)
+  assert.equal(no.content[0].text, 'no place called "Nowhere"')
+  assert.equal((await call(widget, 'tools/call', { name: 'board_weather', arguments: { place: 'x', extra: 1 } })).error.code, -32602)
+  // Or here: where this machine is, with no typing. One or the other.
+  assert.equal((await call(widget, 'tools/call', { name: 'board_weather', arguments: { here: true } })).result.content[0].text, 'weather for here')
+  assert.equal((await call(widget, 'tools/call', { name: 'board_weather', arguments: {} })).error.code, -32602)
+  assert.equal((await call(widget, 'tools/call', { name: 'board_weather', arguments: { place: 'x', here: true } })).error.code, -32602)
+  assert.deepEqual(asked, ['Berlin', 'Nowhere', 'here'])
+})
+
+// Alarms: board_alarm for agents (not Claude Code, whose mod has its own), and
+// board_alarms for the widget's Clock block only.
+test('board_alarm rings the person for an agent; board_alarms is the widget\'s', async () => {
+  const did = []
+  const alarms = {
+    once: args => (did.push(['once', args]), args.at ? { at: args.at, note: args.note } : { now: true, at: '10:00', note: args.note }),
+    set: t => (did.push(['set', t]), { set: t }),
+    clear: t => (did.push(['clear', t]), { off: t === undefined ? 'all' : [t] }),
+    take: () => (did.push(['take']), { due: [{ at: '10:00', note: 'x', due: 1 }], missed: [] }),
+  }
+  const codex = createMcp({ read: async () => BLOCKS, alarms, version: '0' })
+  await call(codex, 'initialize', { clientInfo: { name: 'codex-mcp-client' }, capabilities: {} })
+  const names = (await call(codex, 'tools/list')).result.tools.map(t => t.name)
+  assert.ok(names.includes('board_alarm'))
+  assert.equal(names.includes('board_alarms'), false, 'the widget tool only for a host with widgets')
+  assert.equal((await call(codex, 'tools/call', { name: 'board_alarm', arguments: { note: 'shipped' } })).result.content[0].text, 'the board rings now: shipped')
+  assert.equal((await call(codex, 'tools/call', { name: 'board_alarm', arguments: { note: 'x', at: '18:00', inMinutes: 5 } })).error.code, -32602)
+
+  const cc = createMcp({ read: async () => BLOCKS, alarms, version: '0' })
+  await call(cc, 'initialize', { clientInfo: { name: 'claude-code' }, capabilities: {} })
+  assert.equal((await call(cc, 'tools/list')).result.tools.some(t => t.name === 'board_alarm'), false, 'Claude Code has the mod\'s')
+
+  const widget = createMcp({ read: async () => BLOCKS, alarms, version: '0' })
+  await call(widget, 'initialize', { capabilities: { extensions: { 'io.modelcontextprotocol/ui': { mimeTypes: [UI_MIME] } } } })
+  const tool = (await call(widget, 'tools/list')).result.tools.find(t => t.name === 'board_alarms')
+  assert.deepEqual(tool._meta.ui.visibility, ['app'])
+  const set = (await call(widget, 'tools/call', { name: 'board_alarms', arguments: { set: '07:30' } })).result
+  assert.equal(set.content[0].text, 'alarm set for 07:30, every day')
+  assert.ok(set.structuredContent.blocks.length)
+  assert.equal((await call(widget, 'tools/call', { name: 'board_alarms', arguments: { off: 'all' } })).result.content[0].text, 'alarms off')
+  assert.deepEqual((await call(widget, 'tools/call', { name: 'board_alarms', arguments: { take: true } })).result.structuredContent.taken.due[0].note, 'x')
+  assert.equal((await call(widget, 'tools/call', { name: 'board_alarms', arguments: { set: '1', take: true } })).error.code, -32602)
+  assert.deepEqual(did.map(d => d[0]), ['once', 'set', 'clear', 'take'])
+})
+
+// The timer: board_timer for agents (not Claude Code, whose mod has its own),
+// and the widget's Timer block through board_alarms: start, stop, and whether
+// it is the one to ring a timer that ran out.
+test('board_timer starts and stops the timer for an agent; the widget starts, stops and takes its ring', async () => {
+  const did = []
+  let rung = false
+  const alarms = {
+    timer: args => (did.push(['timer', args]), { timer: { endsAt: 1, min: args.minutes, ...(args.note ? { note: args.note } : {}) } }),
+    timerOff: () => (did.push(['off']), { timer: null, stopped: true }),
+    timerTake: endsAt => (did.push(['take', endsAt]), { ring: endsAt === 1 && !rung && (rung = true) }),
+  }
+  const codex = createMcp({ read: async () => BLOCKS, alarms, version: '0' })
+  await call(codex, 'initialize', { clientInfo: { name: 'codex-mcp-client' }, capabilities: {} })
+  assert.ok((await call(codex, 'tools/list')).result.tools.some(t => t.name === 'board_timer'))
+  assert.equal((await call(codex, 'tools/call', { name: 'board_timer', arguments: { minutes: 40, note: 'the build' } })).result.content[0].text, 'the timer runs 40 min, on every board: the build')
+  assert.equal((await call(codex, 'tools/call', { name: 'board_timer', arguments: { off: true } })).result.content[0].text, 'the timer is stopped')
+  for (const bad of [{}, { minutes: 5, off: true }, { minutes: 5, at: '6pm' }])
+    assert.equal((await call(codex, 'tools/call', { name: 'board_timer', arguments: bad })).error.code, -32602, JSON.stringify(bad))
+
+  const cc = createMcp({ read: async () => BLOCKS, alarms, version: '0' })
+  await call(cc, 'initialize', { clientInfo: { name: 'claude-code' }, capabilities: {} })
+  assert.equal((await call(cc, 'tools/list')).result.tools.some(t => t.name === 'board_timer'), false, 'Claude Code has the mod\'s')
+  assert.equal((await call(cc, 'tools/call', { name: 'board_timer', arguments: { minutes: 5 } })).error.code !== undefined, true)
+
+  const widget = createMcp({ read: async () => BLOCKS, alarms, version: '0' })
+  await call(widget, 'initialize', { capabilities: { extensions: { 'io.modelcontextprotocol/ui': { mimeTypes: [UI_MIME] } } } })
+  const started = (await call(widget, 'tools/call', { name: 'board_alarms', arguments: { timer: 25, note: 'tea' } })).result
+  assert.equal(started.content[0].text, 'timer set for 25 min')
+  assert.ok(started.structuredContent.blocks.length, 'answers with the board, so the widget redraws')
+  assert.equal((await call(widget, 'tools/call', { name: 'board_alarms', arguments: { timer: 'off' } })).result.content[0].text, 'timer stopped')
+  assert.equal((await call(widget, 'tools/call', { name: 'board_alarms', arguments: { timerTake: 1 } })).result.structuredContent.ring, true)
+  assert.equal((await call(widget, 'tools/call', { name: 'board_alarms', arguments: { timerTake: 1 } })).result.structuredContent.ring, false, 'rung once')
+  assert.equal((await call(widget, 'tools/call', { name: 'board_alarms', arguments: { set: '7:30', note: 'x' } })).error.code, -32602, 'a note only with timer')
+  assert.deepEqual(did.map(d => d[0]), ['timer', 'off', 'timer', 'off', 'take', 'take'])
+})
+
+// The widget's sync: board_changes, for a host that draws the widget only;
+// a change comes with the board, so the widget draws it without asking again.
+test('board_changes waits for a change for the widget, and brings the board with one', async () => {
+  const answers = [{ changed: [], stamp: { board: 'a' } }, { changed: ['board'], stamp: { board: 'b' } }]
+  const asked = []
+  const changes = async since => (asked.push(since), answers.shift())
+  const codex = createMcp({ read: async () => BLOCKS, changes, version: '0' })
+  await call(codex, 'initialize', { clientInfo: { name: 'codex-mcp-client' }, capabilities: {} })
+  assert.equal((await call(codex, 'tools/list')).result.tools.some(t => t.name === 'board_changes'), false, 'not for an agent')
+
+  const widget = createMcp({ read: async () => BLOCKS, changes, version: '0' })
+  await call(widget, 'initialize', { capabilities: { extensions: { 'io.modelcontextprotocol/ui': { mimeTypes: [UI_MIME] } } } })
+  const tool = (await call(widget, 'tools/list')).result.tools.find(t => t.name === 'board_changes')
+  assert.deepEqual(tool._meta.ui.visibility, ['app'])
+  const quiet = (await call(widget, 'tools/call', { name: 'board_changes', arguments: {} })).result
+  assert.deepEqual(quiet.structuredContent, { changed: [], stamp: { board: 'a' } })
+  const moved = (await call(widget, 'tools/call', { name: 'board_changes', arguments: { since: { board: 'a' } } })).result
+  assert.deepEqual(moved.structuredContent.changed, ['board'])
+  assert.ok(moved.structuredContent.blocks.length, 'with the board')
+  assert.deepEqual(asked, [undefined, { board: 'a' }])
+  assert.equal((await call(widget, 'tools/call', { name: 'board_changes', arguments: { wait: 5 } })).error.code, -32602)
+})
+
+// Antigravity's panel (lib/sidecar.mjs) is a display: it gets the widget's
+// tools, never an agent's, though its bridge passes any board_* call on.
+test("Antigravity's panel gets the widget's tools, never an agent's", async () => {
+  const alarms = { once: () => ({ now: true, at: '10:00', note: 'x' }), timer: () => ({ timer: { endsAt: 1, min: 5 } }), timerOff: () => ({ stopped: true }) }
+  const panel = createMcp({ read: async () => BLOCKS, alarms, changes: async () => ({ changed: [], stamp: {} }), version: '0' })
+  await call(panel, 'initialize', { clientInfo: { name: 'modboard-sidecar' }, capabilities: { extensions: { 'io.modelcontextprotocol/ui': { mimeTypes: [UI_MIME] } } } })
+  const names = (await call(panel, 'tools/list')).result.tools.map(t => t.name)
+  assert.ok(names.includes('board_changes') && names.includes('board_alarms'), 'the widget\'s')
+  assert.equal(names.includes('board_alarm') || names.includes('board_timer'), false, 'no agent\'s')
+  assert.equal((await call(panel, 'tools/call', { name: 'board_alarm', arguments: { note: 'x' } })).error.code, -32602)
 })

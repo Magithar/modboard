@@ -24,10 +24,9 @@ function status(t: Task, { now, who }: Ctx): { text: string; warn: boolean } {
   return { text: '', warn: false }
 }
 
-// A label as the pane shows it. A kind shows by its value alone, in a soft
+// A label as the pane shows it. A kind shows by its value alone, in its
 // colour when it is one the board knows: a feature blue, a bug red, a review
-// violet, each at about 80% over the pane's dark, so they read quieter than
-// the yellow that needs you. Any other kind grey. Other labels keep
+// violet, the same as the board page's tag chips. Any other kind grey. Other labels keep
 // key=value, in grey.
 // The CLI and the tools keep the full label (kind=bug), since agents filter by it.
 // A task's kind, the first kind= label, as the pane shows it; or none.
@@ -36,7 +35,7 @@ export const kindOf = (t: Task) => {
   return k ? label(k) : undefined
 }
 
-const KINDS: Record<string, string> = { feature: '#6698BF', bug: '#BE6565', review: '#9688BD' }
+const KINDS: Record<string, string> = { feature: '#4F86B8', bug: '#D64545', review: '#8A7BC0' }
 
 export function label(l: string): { text: string; color?: string } {
   const [key, value] = l.split('=')
@@ -284,6 +283,7 @@ function Group(c: Ctx, name: GroupName, list: Task[], last = false, kindW = 0) {
 // What needs you is never cut short.
 export const tasks: Block = {
   name: 'work',
+  label: 'Tasks',
   about: "who's doing what",
   pane: c => {
     const { Box, Text } = c.ui
@@ -291,25 +291,27 @@ export const tasks: Block = {
     const working = c.tasks.filter(t => t.status === 'claimed').length
     // Most recently finished first: what was just done is what you look for.
     const done = c.tasks.filter(t => t.status === 'done').sort((a, b) => (b.notes.at(-1)?.at ?? '').localeCompare(a.notes.at(-1)?.at ?? ''))
-    // The pane's title, with the band's counts at the right: what the whole
-    // board holds, before any group is opened.
+    // The pane's title: the logo and which session this is.
     const title = (
-      <Box justifyContent="space-between" marginBottom={1}>
+      <Box marginBottom={1}>
+        {/* The logo's green, bold: the pane's name, a heading where the
+            surface has sizes (the terminal has one). */}
+        <Text bold color="success" size="heading">
+          modBOARD
+        </Text>
         {/* Which session this is: "you" in its rows, its name everywhere else. */}
-        <Box>
-          {/* The logo's green, bold: the pane's name, a heading where the
-              surface has sizes (the terminal has one). */}
-          <Text bold color="success" size="heading">
-            modBOARD
-          </Text>
-          {c.who ? <Text dimColor> · </Text> : null}
-          {c.who ? <Text dimColor>{c.who}</Text> : null}
-        </Box>
-        <Box>
-          {todo.length > 0 && <Text dimColor>{`${todo.length} waiting`}</Text>}
-          {todo.length > 0 && working > 0 && <Text dimColor> · </Text>}
-          {working > 0 && <Text color="success">{`${working} active`}</Text>}
-        </Box>
+        {c.who ? <Text dimColor> · </Text> : null}
+        {c.who ? <Text dimColor>{c.who}</Text> : null}
+      </Box>
+    )
+    // Then the whole board's totals, the three the board page shows on its
+    // Tasks card, before any group is opened.
+    const totals = (
+      <Box marginBottom={1}>
+        <Text bold>Tasks</Text>
+        <Text dimColor>{'  '}</Text>
+        <Text color={working > 0 ? 'success' : undefined} dimColor={!working}>{`${working} in progress`}</Text>
+        <Text dimColor>{` · ${todo.length} waiting · ${done.length} done`}</Text>
       </Box>
     )
     // When the board stopped answering, right under the title: what is
@@ -341,6 +343,7 @@ export const tasks: Block = {
       <Box flexDirection="column">
         {title}
         {problem}
+        {totals}
         {groups.map(([name, list], i) => {
           // Each group sits a blank line apart, which an open group above already leaves.
           const apart = i > 0 && !groupOpen(c.groupsOpen, groups[i - 1]![0])

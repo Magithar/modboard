@@ -30,10 +30,11 @@ export type Where = { worktree: string; branch: string; commit: string; dirty: b
 export type Note = { at: string; by: string; text: string; where?: Where; check?: { cmd: string; ran: boolean } }
 
 // A project's task file, read for display (lib/taskfile.mjs). `done` is null
-// for a plain bullet with no checkbox; `priority` is 0 for P0, null for none.
+// for a plain bullet with no checkbox; `priority` is 0 for P0, null for none;
+// `kind` is the item's tag ("bug" for #bug) or its table's kind, null for none.
 export type TaskFile = {
   file: string | null
-  items: { text: string; done: boolean | null; section: string; depth: number; priority: number | null }[]
+  items: { text: string; done: boolean | null; section: string; depth: number; priority: number | null; kind: string | null }[]
 }
 
 export type Agent = { name: string; lastSeen: string }
@@ -57,6 +58,8 @@ export type ReadyBlock = { id: string; title: string; about: string; needs: stri
 export type ReadyValue = { id: string; state: string; text: string; at: number }
 
 export type Reminder = { at: string; note: string; due?: number }
+// The countdown every board and the mod share (lib/alarms.mjs).
+export type SharedTimer = { endsAt: number; min: number; note?: string }
 
 // The block contract (lib/block-data.mjs): what every renderer gets for one
 // block. `type` picks the renderer; an action is a name the server checks,
@@ -81,6 +84,6 @@ export type TasksBlockData = {
 
 declare module 'claude-code' {
   interface PluginState {
-    modboard: { tasks: Task[]; agents: Agent[]; me: string; usage: Usage; model: string; effort: string; custom: Record<string, string>; commandState: Record<string, { ok: number | null; failing: number | null }>; taskfile: TaskFile; taskfileOpen: boolean; taskfileTier: string; paneOpen: boolean; groupsOpen: Record<string, boolean>; listOpen: Record<string, boolean>; boardError: string; copied: string; home: string; paneView: string; paneBlocks: string[]; weather: Weather | null; alarms: string[]; ringing: string; minute: string; reminders: Reminder[]; located: boolean; seenDone: string[] | null; moved: string; listStart: string[]; readyList: ReadyBlock[]; readyValues: Record<string, ReadyValue> }
+    modboard: { tasks: Task[]; agents: Agent[]; me: string; usage: Usage; model: string; effort: string; custom: Record<string, string>; commandState: Record<string, { ok: number | null; failing: number | null }>; taskfile: TaskFile; taskfileOpen: boolean; taskfileTier: string; taskfileKind: string; paneOpen: boolean; groupsOpen: Record<string, boolean>; listOpen: Record<string, boolean>; boardError: string; copied: string; home: string; paneView: string; paneBlocks: string[]; weather: Weather | null; alarms: string[]; ringing: string; minute: string; reminders: Reminder[]; timer: SharedTimer | null; timerLength: number; second: number; located: boolean; seenDone: string[] | null; moved: string; listStart: string[]; readyList: ReadyBlock[]; readyValues: Record<string, ReadyValue> }
   }
 }

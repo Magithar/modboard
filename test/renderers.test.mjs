@@ -28,6 +28,7 @@ const SAMPLES = {
   line: lineBlock({ id: 'branch', state: 'ok', text: 'main' }, { title: 'Branch' }),
   clock: lineBlock({ id: 'clock', state: 'ok', text: '14:05' }, { title: 'Clock', type: 'clock' }),
   timer: lineBlock({ id: 'timer', state: 'ok', text: 'a timer, in the board page' }, { title: 'Timer', type: 'timer' }),
+  live: lineBlock({ id: 'live', state: 'ok', text: '1 of 2 live: claude 1, codex', agents: [{ name: 'claude 1', lastSeen: '2026-11-28T00:00:00Z', you: true }, { name: 'codex', lastSeen: '2026-11-27T00:00:00Z', you: false }] }, { title: 'Live', type: 'live' }),
 }
 
 test('every view has a sample here, and every sample keeps the contract', () => {

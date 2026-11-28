@@ -11,40 +11,402 @@
   visual design comes from its own document. Text is only ever set with
   textContent, never as HTML.
 -->
+<script>
+  // Light or dark before the first paint: the one you picked, else the system's.
+  try {
+    const picked = localStorage.getItem('modboard.theme')
+    document.documentElement.dataset.theme = picked === 'light' || picked === 'dark' ? picked : matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
+  } catch {
+    document.documentElement.dataset.theme = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
+  }
+</script>
 <style>
-  :root { color-scheme: light dark; --mb-fg: var(--foreground, #111); --mb-muted: var(--muted-foreground, #777); --mb-line: var(--border, #e4e4e4); --mb-bg: var(--background, #fff); --mb-accent: #59C378; --mb-warn: #c98a00; --mb-bad: #d64545 }
-  @media (prefers-color-scheme: dark) { :root { --mb-fg: var(--foreground, #f2f2f2); --mb-muted: var(--muted-foreground, #8a8a8a); --mb-line: var(--border, #2a2a2a); --mb-bg: var(--background, #141414) } }
+  /* Bento: big rounded cards on a soft page. Light and dark; in a host that
+     passes its theme (Antigravity), its colours win. */
+  :root {
+    color-scheme: light dark;
+    --mb-page: var(--background, #f2f3f1); --mb-card: var(--card, #ffffff);
+    --mb-fg: var(--foreground, #151715); --mb-muted: var(--muted-foreground, #7b7f7b);
+    --mb-line: var(--border, #ececea); --mb-accent: #2f8a4c; --mb-accent-soft: rgba(70, 170, 100, .12);
+    --mb-hover: rgba(20, 30, 20, .06); --mb-lens: #ffffff;
+    --mb-yellow: #f2c94c; --mb-warn: #c98a00; --mb-bad: #d64545;
+    --mb-shadow: 0 1px 2px rgba(20, 30, 20, .04), 0 10px 30px rgba(20, 30, 20, .06);
+  }
+  /* Dark: the system's choice, or yours from the sun and moon button. The
+     script at the top of the page sets data-theme before the first paint. */
+  :root[data-theme="light"] { color-scheme: light }
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --mb-page: var(--background, #0f100f); --mb-card: var(--card, #1a1c1a);
+    --mb-fg: var(--foreground, #f2f3f1); --mb-muted: var(--muted-foreground, #8d918d);
+    --mb-line: var(--border, #2a2c2a); --mb-accent: #5fc27f; --mb-accent-soft: rgba(95, 194, 127, .12);
+    --mb-shadow: 0 1px 2px rgba(0, 0, 0, .3);
+    --mb-hover: rgba(255, 255, 255, .07); --mb-lens: #3a3b3a;
+  }
   * { box-sizing: border-box }
-  body { margin: 0; padding: 24px; background: var(--mb-bg); color: var(--mb-fg); font: 14px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif }
-  header { display: flex; align-items: baseline; gap: 12px; margin-bottom: 20px }
-  h1 { margin: 0; font-size: 18px } h1 b { color: var(--mb-accent) }
+  body { margin: 0; padding: 24px 24px 36px; background: var(--mb-page); color: var(--mb-fg); font: 15px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; -webkit-font-smoothing: antialiased }
+  header { display: flex; align-items: baseline; gap: 12px; margin: 0 4px 18px }
+  /* The name in the logo's colours: mod in its green, BOARD in its cream.
+     On a light page cream would vanish, so BOARD is ink and mod a deeper green. */
+  h1 { margin: 0; font-size: 18px; letter-spacing: -.01em; color: var(--mb-fg) } h1 b { color: #1f9a4c }
+  :root[data-theme="dark"] h1 { color: #fef4e8 }
+  :root[data-theme="dark"] h1 b { color: #52d07a }
   .muted { color: var(--mb-muted) }
-  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px }
-  .block { border: 1px solid var(--mb-line); border-radius: 10px; padding: 14px }
-  .block.wide { grid-column: 1 / -1 }
-  .block h2 { margin: 0 0 8px; font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--mb-muted) }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); grid-auto-flow: dense; gap: 18px }
+  .block { background: var(--mb-card); border-radius: 26px; padding: 24px 26px; box-shadow: var(--mb-shadow); border: 1px solid var(--mb-line); min-width: 0 }
+  @media (min-width: 680px) { .block.wide { grid-column: span 2; grid-row: span 2 } }
+  .block h2 { margin: 0 0 14px; font-size: 19px; font-weight: 600; letter-spacing: -.01em }
+  .block.wide h2 { font-size: 26px; margin-bottom: 18px }
+  /* Moving a block: it lifts off the board and follows the pointer, and the
+     others slide out of its way. */
+  .block.lifted { position: relative; z-index: 5; cursor: grabbing; box-shadow: 0 18px 50px rgba(0, 0, 0, .28); scale: 1.03; transition: scale .15s, box-shadow .15s }
+  body.moving, body.moving * { user-select: none; cursor: grabbing }
   .error { color: var(--mb-bad) }
-  .counts { display: flex; gap: 28px; margin-bottom: 12px }
-  .counts div { font-size: 26px; font-weight: 700 } .counts span { display: block; font-size: 12px; font-weight: 400; color: var(--mb-muted) }
-  .task { display: flex; align-items: center; gap: 10px; padding: 7px 0; border-top: 1px solid var(--mb-line) }
-  .task .id { color: var(--mb-muted); font-variant-numeric: tabular-nums; min-width: 48px }
-  .task .title { flex: 1; font-weight: 600 }
-  .task .who { color: var(--mb-warn) }
-  .note { display: flex; gap: 8px; padding: 0 0 8px 58px }
-  .note input { flex: 1; font: inherit; padding: 3px 8px; border-radius: 6px; border: 1px solid var(--mb-line); background: none; color: var(--mb-fg) }
-  #said { margin-left: auto }
-  button { font: inherit; padding: 3px 10px; border-radius: 6px; border: 1px solid var(--mb-line); background: none; color: var(--mb-fg); cursor: pointer }
+
+  /* Tasks */
+  .counts { display: flex; margin-bottom: 16px }
+  .counts > div { flex: 1; padding: 0 18px; border-left: 1px solid var(--mb-line) }
+  .counts > div:first-child { padding-left: 0; border-left: 0 }
+  .counts .n { display: block; font-size: 44px; font-weight: 500; line-height: 1.05; letter-spacing: -.03em; font-variant-numeric: tabular-nums }
+  .counts .good .n { color: var(--mb-accent) }
+  .counts span:last-child { font-size: 14px; color: var(--mb-muted) }
+  .bar.slim { height: 6px }
+  .bar { height: 12px; border-radius: 99px; background: var(--mb-line); overflow: hidden }
+  .bar > div { height: 100%; border-radius: 99px; background: var(--mb-accent) }
+  .task { display: flex; align-items: center; gap: 14px; padding: 12px 14px; margin: 0 -14px; border-radius: 16px; border-top: 1px solid var(--mb-line) }
+  .task:first-of-type { border-top: 0 }
+  .what { flex: 1; min-width: 0 }
+  .what .title { display: block; font-size: 17px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+  .what .sub { color: var(--mb-muted) }
+  .state { color: var(--mb-muted); white-space: nowrap }
+  .state.who { color: var(--mb-warn) }
+  .note { display: flex; gap: 8px; padding: 2px 0 10px 26px }
+  .note input { flex: 1; font: inherit; padding: 6px 12px; border-radius: 12px; border: 1px solid var(--mb-line); background: none; color: var(--mb-fg) }
+  button { font: inherit; font-size: 14px; padding: 5px 13px; border-radius: 99px; border: 1px solid var(--mb-line); background: var(--mb-card); color: var(--mb-fg); cursor: pointer }
+  button:hover:not(:disabled) { border-color: var(--mb-muted) }
   button:disabled { color: var(--mb-muted); cursor: default }
   pre { margin: 0; white-space: pre-wrap; color: var(--mb-muted) }
-  .big { font-size: 28px; font-weight: 700; font-variant-numeric: tabular-nums }
+
+  /* Lines, clock, timer */
+  .value { font-size: 26px; font-weight: 600; letter-spacing: -.01em; overflow-wrap: anywhere }
+  .value.long { font-size: 17px; font-weight: 500 }
+  .value.good { color: var(--mb-accent) }
+  .value.bad { color: var(--mb-bad) }
+  /* Project: where the project stands, one row per check, as in the mod */
+  .rows { display: grid; grid-template-columns: max-content 1fr; gap: 10px 18px; align-items: baseline }
+  .rows .name { color: var(--mb-muted) }
+  .rows .line { font-weight: 500; overflow-wrap: anywhere }
+  .rows .line.good { color: var(--mb-accent) }
+  .rows .line.bad { color: var(--mb-bad) }
+  .rows .line.warn { color: var(--mb-yellow) }
+  .rows .line.empty { color: var(--mb-muted); font-weight: 400 }
+  /* Project: a dot says how each row stands, so the text stays plain. Green
+     is fine, amber waits on you, red is broken, hollow is nothing yet. */
+  .rows .line.dotted { display: flex; align-items: baseline; gap: 9px; color: var(--mb-fg) }
+  .rows .line.dotted.empty, .rows .line.dotted.quiet { color: var(--mb-muted); font-weight: 400 }
+  .sdot { flex: none; width: 8px; height: 8px; border-radius: 50%; transform: translateY(-1px) }
+  .sdot.good { background: var(--mb-accent) }
+  .sdot.warn { background: var(--mb-warn) }
+  .sdot.bad { background: var(--mb-bad) }
+  .sdot.none { box-shadow: inset 0 0 0 1.5px var(--mb-muted); opacity: .6 }
+  .sdot.blank { visibility: hidden }
+  /* Limits */
+  /* Limits: one line each, the name, a thin bar, how full and when it
+     resets; amber from 70%, red from 90%. Grouped under small capitals. */
+  .meters { display: grid; grid-template-columns: minmax(0, max-content) minmax(60px, 1fr) 3.2em 2.6em; align-items: center; gap: 10px 12px }
+  .meters .name { color: var(--mb-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+  .meters .bar { height: 5px }
+  .meters .pct { text-align: right; font-weight: 600; font-variant-numeric: tabular-nums }
+  .meters .pct.warn { color: var(--mb-warn) }
+  .meters .pct.bad { color: var(--mb-bad) }
+  .meters .when { font-size: 12px; color: var(--mb-muted); font-variant-numeric: tabular-nums; white-space: nowrap }
+  .bar.warn > div { background: var(--mb-warn) }
+  .bar.bad > div { background: var(--mb-bad) }
+  .meter-agent { grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: baseline; margin: 0; font-size: 12px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--mb-muted) }
+  .meter-agent .muted { font-weight: 400; letter-spacing: 0; text-transform: none }
+  .meters > .meter-agent:not(:first-child) { margin-top: 12px }
+  /* A narrow card: the name, how full and when on one line, the bar under. */
+  .block:has(.meters) { container-type: inline-size }
+  .mrow { display: contents }
+  @container (max-width: 420px) {
+    .meters { display: flex; flex-direction: column; align-items: stretch; gap: 12px }
+    .mrow { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; grid-template-areas: 'name pct when' 'bar bar bar'; align-items: baseline; gap: 6px 8px }
+    .mrow .name { grid-area: name }
+    .mrow .pct { grid-area: pct }
+    .mrow .when { grid-area: when }
+    .mrow .when:empty { display: none }
+    .mrow .bar { grid-area: bar }
+  }
+  /* Clock and Weather, two cards. */
+  /* Weather, as a weather widget: the place, the temperature, the sky and
+     the day's high; changing the place is the button at the foot. */
+  .wx { display: flex; flex-direction: column; align-items: flex-start }
+  .wx-place { display: flex; align-items: center; gap: 5px; font-weight: 600 }
+  .wx-place svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; color: var(--mb-muted) }
+  .wx-temp { flex: none; font-size: 56px; font-weight: 500; letter-spacing: -.03em; line-height: 1.1 }
+  /* The temperature, with the sky and the day's high beside it on the right. */
+  .wx-now { display: flex; align-items: center; justify-content: space-between; gap: 12px; align-self: stretch; margin-top: 2px }
+  .wx-side { display: flex; flex-direction: column; align-items: flex-end; text-align: right; min-width: 0 }
+  .wx-sky { display: flex; align-items: center; gap: 6px }
+  .wx-sign { color: var(--mb-muted) }
+  .wx-high { color: var(--mb-muted); font-size: 14px; margin-top: 2px }
+  .wx-error { margin-top: 8px; color: var(--mb-bad); font-size: 14px }
+  /* Changing the place: the card becomes the form, as the Clock does for an
+     alarm. A search field, your location, then Cancel and Save. */
+  .wx-form { display: flex; flex-direction: column; gap: 10px; flex: 1 }
+  .wx-form .lbl { font-size: 13px; color: var(--mb-muted) }
+  .wx-search { display: flex; align-items: center; gap: 8px; height: 38px; padding: 0 12px; border-radius: 12px; background: var(--mb-hover); color: var(--mb-muted) }
+  .wx-search:focus-within { box-shadow: 0 0 0 2px var(--mb-accent-soft) }
+  .wx-search svg { flex: none; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round }
+  .wx-search input { flex: 1; min-width: 0; font: inherit; border: 0; outline: none; background: none; color: var(--mb-fg); padding: 0 }
+  .wx-form .card-act { align-self: flex-start }
+  .wx-form .alarm-actions { margin-top: auto }
+  .wx-form .error-line { font-size: 13px; color: var(--mb-bad) }
+  .block.wide { container-type: inline-size }
+  /* Clock and Weather are squares, their last line at the foot. Content that
+     grows (the alarm and place forms) makes the square taller, never cut. */
+  .block.square { aspect-ratio: 1; display: flex; flex-direction: column; container-type: inline-size }
+  .block.square .alarm-add, .block.square .card-acts, .block.square .timer-row { margin-top: auto }
+  .block.square .big { font-size: 20cqw }
+  .block.square .wx-temp { font-size: 20cqw }
+  .block.square .big.idle { font-size: 26px }
+  /* One column: the two squares share a row, half each. */
+  @media (max-width: 665px) {
+    .grid { grid-template-columns: 1fr 1fr }
+    .grid > .block { grid-column: 1 / -1 }
+    .grid > .block.square { grid-column: auto; padding: 18px }
+    /* One left over keeps its square and goes to the foot of the board. */
+    .grid > .block.square.odd { order: 1 }
+  }
+  .wx-note { color: var(--mb-muted) }
+  .wx-note.warn { color: var(--mb-yellow) }
+  .wx-note.bad { color: var(--mb-bad) }
+  .big { font-size: 56px; font-weight: 500; line-height: 1.05; letter-spacing: -.03em; font-variant-numeric: tabular-nums }
+  .big .sec { font-size: 22px; color: var(--mb-muted); letter-spacing: 0; margin-left: 4px }
+  .tick-date { margin-top: 6px; font-size: 17px }
   .done { color: var(--mb-warn) }
-  .timer-row { display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap }
-  .minutes { width: 64px; font: inherit; padding: 3px 6px; border-radius: 6px; border: 1px solid var(--mb-line); background: none; color: var(--mb-fg) }
+  .big.idle { font-size: 26px; font-weight: 500; letter-spacing: -.01em; padding: 12px 0 }
+  .timer-row { display: flex; gap: 8px; margin-top: 14px; flex-wrap: wrap }
+  .timer-row .timer-stop { color: var(--mb-bad); font-weight: 600 }
+  .timer-note { font-size: 13px; min-height: 18px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+  /* Blocks in the logo's cap orange, as the band in Claude Code draws it. */
+  #blocks-btn { margin-left: 8px; font-weight: 600; color: #F27238 }
+  #drag-hint { margin-top: 22px; text-align: center; font-size: 13px; color: var(--mb-muted) }
+  #drag-hint[hidden] { display: none }
+  #theme-btn { margin-left: 8px; width: 32px; height: 32px; padding: 0; display: inline-grid; place-items: center; color: var(--mb-muted); align-self: center }
+  #theme-btn:hover { color: var(--mb-fg) }
+  #theme-btn svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round }
+  #theme-btn { margin-left: auto }
+  /* Not reaching the board: a small pill by the name; what went wrong on hover. */
+  #state.offline { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 99px; background: rgba(201, 138, 0, .14); color: var(--mb-warn); font-size: 13px; font-weight: 600 }
+  #state.offline::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: currentColor }
+  /* What just happened: a toast at the foot of the window. A note fades; an
+     error stays until closed. */
+  #toast { position: fixed; left: 50%; bottom: 24px; z-index: 20; display: flex; align-items: center; gap: 10px; max-width: min(520px, calc(100vw - 32px)); padding: 10px 12px 10px 16px; border-radius: 14px;
+    background: var(--mb-fg); color: var(--mb-card); font-size: 14px; box-shadow: 0 10px 30px rgba(0, 0, 0, .25); transform: translateX(-50%); animation: toast-in .2s ease-out }
+  #toast[hidden] { display: none }
+  #toast.error::before { content: ''; flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--mb-bad) }
+  #toast .x { flex: none; border: 0; background: none; padding: 0 6px; color: inherit; opacity: .6; font-size: 16px; line-height: 1 }
+  #toast .x:hover:not(:disabled) { border: 0; opacity: 1 }
+  @keyframes toast-in { from { opacity: 0; transform: translate(-50%, 8px) } }
+  /* Can't reach the board: a notice above the cards says what and what to
+     do; the cards stay, dimmed, as they last were. */
+  #notice { display: flex; align-items: flex-start; gap: 14px; margin: 0 0 18px; padding: 16px 18px; border-radius: 20px; background: rgba(201, 138, 0, .1); border: 1px solid rgba(201, 138, 0, .28) }
+  #notice[hidden] { display: none }
+  #notice::before { content: ''; flex: none; width: 9px; height: 9px; margin-top: 7px; border-radius: 50%; background: var(--mb-warn) }
+  #notice .body { flex: 1; min-width: 0 }
+  #notice .head { font-weight: 600 }
+  #notice .why { margin-top: 2px; font-size: 14px; color: var(--mb-muted); overflow-wrap: anywhere }
+  #notice .fix { margin-top: 6px; font-size: 14px }
+  #notice .fix code { font-size: 13px; padding: 1px 6px; border-radius: 6px; background: var(--mb-hover) }
+  #notice button { flex: none; align-self: center }
+  #blocks.stale { opacity: .5; transition: opacity .3s }
+  #blocks-btn { align-self: center }
+  #sheet { position: fixed; inset: 0; background: rgba(10, 14, 10, .35); display: flex; align-items: flex-start; justify-content: center; padding: 48px 16px; z-index: 10 }
+  #sheet[hidden] { display: none }
+  .sheet { width: min(560px, 100%); max-height: calc(100vh - 96px); overflow: auto; background: var(--mb-card); border-radius: 24px; padding: 22px 24px; box-shadow: 0 20px 60px rgba(0, 0, 0, .25) }
+  .sheet h2 { margin: 0 0 4px; font-size: 22px }
+  /* The Blocks list: groups under small capitals, each block a pill that
+     is raised and ticked when it shows; what it is, on hover. */
+  .picks { display: flex; flex-direction: column; gap: 14px; margin-top: 16px }
+  .pick-group h3 { margin: 0 0 8px; font-size: 12px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--mb-muted) }
+  .pick-group .pills { display: flex; flex-wrap: wrap; gap: 6px }
+  .pick { display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 14px 0 11px; border: 0; background: var(--mb-hover); color: var(--mb-muted); font-weight: 600; font-size: 14px; transition: background .15s, color .15s, box-shadow .15s }
+  .pick:hover:not(:disabled) { border: 0; color: var(--mb-fg) }
+  .pick .tick { width: 14px; height: 14px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px currentColor; opacity: .5; display: grid; place-items: center }
+  .pick[aria-pressed="true"] { background: var(--mb-lens); color: var(--mb-fg); box-shadow: 0 1px 3px rgba(0,0,0,.22), 0 0 0 .5px var(--mb-line) }
+  .pick[aria-pressed="true"] .tick { opacity: 1; box-shadow: none; background: #F27238 }
+  .pick[aria-pressed="true"] .tick::after { content: ''; width: 6px; height: 3px; border-left: 1.6px solid #fff; border-bottom: 1.6px solid #fff; transform: translateY(-1px) rotate(-45deg) }
+  .sheet .foot { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px }
+  .sheet .primary { background: #F27238; border-color: #F27238; color: #fff }
+  /* Who is live, on the Tasks title line. */
+  .block.wide > h2 { display: flex; align-items: baseline; justify-content: space-between; gap: 6px 16px; flex-wrap: wrap }
+  .live { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 14px; font-size: 14px; font-weight: 400; letter-spacing: 0; color: var(--mb-muted) }
+  .live .on { color: var(--mb-accent) }
+  .live .off { color: var(--mb-muted); opacity: .6 }
+  /* The Live card: every agent on its own pill-less line of names that wraps,
+     as the mod's Live line does; it scrolls once there are many. */
+  .live.card-list { font-size: 15px; color: var(--mb-fg); gap: 8px 18px; max-height: 220px; overflow-y: auto; margin-top: 2px }
+  .live.card-list .off + span, .live.card-list .off { opacity: .55 }
+  .state.idle { color: var(--mb-warn) }
+  /* To do: the project's own task file. Priority is a segmented control
+     whose lens slides; kinds are pills in the same soft fill, the picked one
+     raised like the lens. Filled is something to press; the outlined chip on
+     a row only says what the item is. */
+  .block:has(.todo-rows) { container-type: inline-size }
+  .block > h2.split { display: flex; align-items: baseline; justify-content: space-between; gap: 12px }
+  .block > h2 .count { font-size: 14px; font-weight: 400; letter-spacing: 0; color: var(--mb-muted); white-space: nowrap }
+  .todo-seg { position: relative; display: inline-grid; grid-auto-flow: column; grid-auto-columns: 1fr; height: 32px; padding: 3px; margin: 0 0 8px; max-width: 100%;
+    border-radius: 99px; background: var(--mb-hover); touch-action: pan-y; -webkit-user-select: none; user-select: none; cursor: grab; outline: none }
+  .todo-seg:focus-visible { box-shadow: 0 0 0 2px var(--mb-accent-soft) }
+  .todo-seg .lens { position: absolute; top: 3px; bottom: 3px; left: 0; border-radius: 99px; background: var(--mb-lens);
+    box-shadow: 0 1px 3px rgba(0,0,0,.22), 0 0 0 .5px var(--mb-line); transition: transform .28s cubic-bezier(.3,.7,.2,1), width .28s }
+  .todo-seg.still .lens, .todo-seg.dragging .lens { transition: none }
+  .todo-seg .opt { position: relative; z-index: 1; display: flex; align-items: center; justify-content: center; gap: 4px; padding: 0 13px;
+    font-size: 13px; font-weight: 600; color: var(--mb-muted); transition: color .2s; white-space: nowrap }
+  .todo-seg .opt .n, .todo-kinds .n { font-size: 11px; font-weight: 400; font-variant-numeric: tabular-nums; color: var(--mb-muted) }
+  .todo-seg .opt.on { color: var(--mb-fg) }
+  .todo-seg .opt.on.p0 { color: var(--mb-warn) }
+  .todo-kinds { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 8px }
+  .todo-kinds button { height: 32px; padding: 0 13px; border: 0; background: var(--mb-hover); font-size: 13px; font-weight: 600; color: var(--mb-muted);
+    transition: background .2s, color .2s, box-shadow .2s }
+  .todo-kinds button .n { margin-left: 4px }
+  .todo-kinds button:hover:not(:disabled) { border: 0; color: var(--mb-fg) }
+  .todo-kinds button[aria-pressed="true"] { background: var(--mb-lens); color: var(--mb-fg); box-shadow: 0 1px 3px rgba(0,0,0,.22), 0 0 0 .5px var(--mb-line) }
+  /* One grid for every row, so the kind column is as wide as the widest
+     chip and the titles all start at one line. */
+  .todo-rows { margin-top: 4px; display: grid; grid-template-columns: 28px auto minmax(0, 1fr); column-gap: 10px }
+  .todo-rows > * { grid-column: 1 / -1 }
+  .todo-section { margin: 14px 0 2px; font-size: 13px; color: var(--mb-muted) }
+  /* The priority, then the kind chip, then the item. */
+  .todo-row { display: grid; grid-template-columns: subgrid; align-items: center; gap: 10px; min-height: 40px; border-top: 1px solid var(--mb-line) }
+  .todo-row:first-child, .todo-section + .todo-row { border-top: 0 }
+  .todo-row .p { font-size: 14px; font-weight: 600; color: var(--mb-muted); font-variant-numeric: tabular-nums }
+  .todo-row .p.p0 { color: var(--mb-warn) }
+  .todo-row .p.none { font-weight: 400 }
+  .todo-row .t { grid-column: 3; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+  /* No kinds in the list: no empty column before the titles. */
+  .todo-rows:not(:has(.kchip)) .todo-row .t { grid-column: 2 / -1 }
+  /* A kind, on a To do item or a task: an outlined chip, coloured for the
+     kinds the mod colours and grey for the rest. */
+  .kchip { flex: none; justify-self: start; font-size: 12px; padding: 0 9px; line-height: 20px; border-radius: 99px; border: 1px solid currentColor; color: var(--mb-muted); white-space: nowrap }
+  .kchip.bug { color: var(--mb-bad) }
+  .kchip.feature { color: #4f86b8 }
+  .kchip.review { color: #8a7bc0 }
+  .todo-empty { padding: 12px 0 4px; color: var(--mb-muted) }
+  .todo-from { margin-top: 10px; font-size: 12px; color: var(--mb-muted) }
+  /* Narrow: titles wrap. */
+  @container (max-width: 340px) {
+    .todo-row { padding: 8px 0 }
+    .todo-row .t { white-space: normal }
+  }
+  /* Tasks, grouped as the mod's pane: a small heading with its count, then
+     rows that all look alike, a hairline between them. */
+  .group { display: flex; align-items: center; gap: 8px; margin: 24px 0 4px }
+  .group-head { display: inline-flex; align-items: center; gap: 6px; border: 0; background: none; padding: 0; font: inherit; font-size: 13px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--mb-muted); cursor: pointer }
+  .group-head:hover:not(:disabled) { color: var(--mb-fg) }
+  .group-head .chev { display: inline-block; width: 7px; height: 7px; margin: 0 5px 0 2px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; rotate: -45deg; transition: rotate .15s }
+  .group-head[aria-expanded="true"] .chev { rotate: 45deg; translate: 0 -2px }
+  .group .count { font-size: 12px; font-weight: 600; padding: 1px 8px; border-radius: 99px; background: var(--mb-line); color: var(--mb-muted); font-variant-numeric: tabular-nums }
+  .group.warn .count { background: rgba(242, 201, 76, .2); color: var(--mb-warn) }
+  .group-rows .task { margin: 0; padding: 0; min-height: 46px; gap: 10px; border-radius: 0; background: none; border-top: 1px solid var(--mb-line) }
+  .group-rows .task:first-child { border-top: 0 }
+  .group-rows .more { padding: 10px 0 0; font-size: 14px }
+  .group-rows.done .title { color: var(--mb-muted); font-weight: 400 }
+  .task .tid { flex: none; width: 46px; color: var(--mb-muted); font-variant-numeric: tabular-nums; font-size: 13px }
+  .task .tags { margin-left: auto; display: flex; align-items: center; gap: 6px; flex: none; align-self: center }
+  .task .what { flex: 1; display: flex; align-items: baseline; gap: 10px; min-width: 0; padding: 11px 0 }
+  .task .what .title { display: block; font-size: 16px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+  .task .what button.title { border: 0; background: none; padding: 2px 6px; margin: -2px -6px; font: inherit; font-size: 16px; font-weight: 600; color: var(--mb-fg); cursor: pointer; text-align: left; border-radius: 8px }
+  /* What a press opens or copies: a soft tint behind it on hover, no line. */
+  .task .what button.title:hover, .fpath:hover:not(:disabled), .link:hover:not(:disabled) { background: var(--mb-hover) }
+  .tlabel { flex: none; font-size: 12px; padding: 0 7px; border-radius: 6px; background: var(--mb-line); color: var(--mb-muted) }
+  .task .state { font-size: 14px }
+  .task .state.on::before { content: '●'; color: var(--mb-accent); font-size: 9px; margin-right: 6px; vertical-align: 2px }
+  .task button.act { padding: 3px 12px; font-size: 13px }
+  /* A narrow pane (a side panel): titles wrap rather than cut. */
+  /* A narrow pane (a side panel): the ID, who and the buttons on one line,
+     the title under them at full width, wrapping rather than cut. */
+  @container (max-width: 520px) {
+    .group-rows .task { display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto auto auto; align-items: center; column-gap: 10px; padding-top: 10px; min-height: 0 }
+    .group-rows .task .tid { grid-row: 1; width: auto }
+    .group-rows .task .tags { margin-left: 0 }
+    .group-rows .task .state { grid-row: 1; grid-column: 3; justify-self: end }
+    .group-rows .task button.act { grid-row: 1; grid-column: 4 }
+    .group-rows .task button.act + button.act { grid-column: 5 }
+    .group-rows .task button.act + button.act + button.act { grid-column: 6 }
+    /* The tags sit up beside the ID; the title alone takes the second line. */
+    .group-rows .task .what { display: contents }
+    .group-rows .task .what .title { grid-row: 2; grid-column: 1 / -1; justify-self: start; margin-top: 4px; margin-bottom: 10px }
+    .group-rows .task .what button.title { margin: 2px -6px 8px }
+    .group-rows .task .tags { grid-row: 1; grid-column: 2 }
+    .group-rows .task .tags > * { font-size: 13px }
+    .task .what .title { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: break-word; min-width: 0 }
+  }
+  /* Under an unfinished task, in a panel of its own, lined up with the title. */
+  .handoff { margin: 0 0 12px 56px; padding: 12px 14px; border-radius: 14px; background: var(--mb-page); font-size: 14px; color: var(--mb-muted) }
+  @container (max-width: 520px) { .handoff { margin-left: 0 } }
+  .handoff .points { display: grid; gap: 2px; color: var(--mb-fg) }
+  .handoff .points + .facts { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--mb-line) }
+  .facts { display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: 4px 12px; align-items: baseline }
+  .fvalue { color: var(--mb-fg); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+  .fpath { justify-self: start; max-width: calc(100% + 12px); border: 0; background: none; padding: 1px 6px; margin: -1px -6px; border-radius: 7px; font: inherit; font-size: 14px; color: var(--mb-fg); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; text-align: left; cursor: copy }
+  /* Alarms, under the clock: a quiet row, set apart by a hairline. */
+  .link { border: 0; background: none; padding: 2px 7px; margin: -2px -7px; border-radius: 7px; font-size: 13px; color: var(--mb-muted) }
+  .link:hover:not(:disabled) { color: var(--mb-fg) }
+  /* Alarms, under the date: one line each, an alarm clock before it. Adding
+     one is its own button at the foot of the card. */
+  .alarm-list { display: flex; flex-direction: column; gap: 4px; margin: 16px 0 12px }
+  .alarm { display: flex; align-items: center; gap: 8px; min-height: 28px; font-size: 15px; font-variant-numeric: tabular-nums }
+  .alarm svg { flex: none; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round }
+  .alarm svg { color: var(--mb-muted) }
+  .alarm .at { font-weight: 500 }
+  .alarm .on-days, .alarm .why { font-size: 13px; color: var(--mb-muted); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+  .alarm .x { margin-left: auto; border: 0; background: none; padding: 0 6px; border-radius: 8px; color: var(--mb-muted); font-size: 16px; line-height: 24px; opacity: .55 }
+  .alarm:hover .x, .alarm .x:focus-visible { opacity: 1 }
+  .alarm .x:hover:not(:disabled) { color: var(--mb-fg); background: var(--mb-hover) }
+  /* A card's own action, at its foot: Add alarm, Change place. */
+  .card-act { display: inline-flex; align-items: center; gap: 7px; font-size: 14px; color: var(--mb-muted); background: var(--mb-hover); border: 0 }
+  .card-act:hover:not(:disabled) { border: 0; color: var(--mb-fg) }
+  .card-act svg { flex: none; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round }
+  .card-act.go { background: var(--mb-accent-soft); color: var(--mb-accent) }
+  .card-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px }
+  .alarm-add { align-self: flex-start; margin-top: 16px }
+  /* Setting an alarm: the Clock card turns into a time picker, an hour and a
+     minute wheel as in the Clock app, the picked row in a band. */
+  .alarm-pick { display: flex; flex-direction: column; flex: 1; gap: 8px; outline: none }
+  .alarm-pick .lbl { font-size: 13px; color: var(--mb-muted) }
+  .wheels { position: relative; display: flex; justify-content: center; align-items: center; gap: 2px; margin: auto 0 }
+  .wheels .band { position: absolute; left: 0; right: 0; top: 50%; height: 34px; margin-top: -17px; border-radius: 10px; background: var(--mb-hover); pointer-events: none }
+  .awheel { position: relative; height: 102px; width: 52px; padding: 34px 0; overflow-y: auto; scroll-snap-type: y mandatory; scrollbar-width: none; outline: none;
+    mask-image: linear-gradient(transparent, #000 32%, #000 68%, transparent); -webkit-mask-image: linear-gradient(transparent, #000 32%, #000 68%, transparent) }
+  .awheel.ampm { width: 52px; margin-left: 6px }
+  .awheel::-webkit-scrollbar { display: none }
+  .awheel .o { height: 34px; line-height: 34px; text-align: center; scroll-snap-align: center; font-size: 24px; font-variant-numeric: tabular-nums; color: var(--mb-muted); cursor: pointer; transition: color .15s }
+  .awheel.ampm .o { font-size: 16px; font-weight: 600 }
+  .awheel .o.on { color: var(--mb-fg); font-weight: 500 }
+  .awheel.ampm .o.on { font-weight: 600 }
+  .awheel:focus-visible { box-shadow: 0 0 0 2px var(--mb-accent-soft); border-radius: 10px }
+  .wheels .colon { position: relative; font-size: 24px; font-weight: 500; padding-bottom: 3px }
+  /* The days it rings: Monday first, the picked ones filled. */
+  .alarm-days { display: flex; justify-content: space-between; gap: 4px }
+  .alarm-days button { flex: 1; max-width: 32px; aspect-ratio: 1; padding: 0; border: 0; border-radius: 50%; background: var(--mb-hover); color: var(--mb-muted); font-size: 12px; font-weight: 600 }
+  .alarm-days button:hover:not(:disabled) { border: 0; color: var(--mb-fg) }
+  .alarm-days button[aria-pressed="true"] { background: var(--mb-accent-soft); color: var(--mb-accent) }
+  .alarm-actions { display: flex; justify-content: space-between; gap: 8px }
+  .alarm-actions .primary { background: var(--mb-accent); border-color: var(--mb-accent); color: #fff; min-width: 72px }
+  .alarm-ring { display: flex; align-items: center; gap: 12px; margin-top: 14px; padding: 10px 14px; border-radius: 14px; background: rgba(242, 201, 76, .22); font-weight: 600 }
+  .alarm-ring span { flex: 1; min-width: 0 }
+  .minutes { width: 72px; font: inherit; font-size: 14px; padding: 5px 10px; border-radius: 99px; border: 1px solid var(--mb-line); background: none; color: var(--mb-fg) }
 </style>
 </head>
 <body>
-<header><h1><b>mod</b>BOARD</h1><span class="muted" id="state">loading…</span><span class="muted" id="said"></span></header>
+<header><h1><b>mod</b>BOARD</h1><span class="muted" id="state">loading…</span><button id="theme-btn"></button><button id="blocks-btn" hidden>Blocks</button></header>
+<div id="toast" role="status" aria-live="polite" hidden></div>
+<div id="sheet" hidden></div>
+<div id="notice" hidden></div>
 <main class="grid" id="blocks"></main>
+<footer id="drag-hint" hidden>Drag blocks to rearrange</footer>
 <script type="module">
 const el = (tag, cls, text) => {
   const e = document.createElement(tag)
@@ -53,45 +415,1006 @@ const el = (tag, cls, text) => {
   return e
 }
 
+const toneOf = text => (/\b(fail|failed|failing|failure|error|broken)\b/i.test(text) ? ' bad' : /\b(success|passed|green)\b|✓/i.test(text) ? ' good' : '')
+// States that need a person: a tool to install, a sign-in, a network.
+const WARN = new Set(['missing', 'auth', 'offline', 'unsafe', 'timeout'])
+// Blocks the page shows together, as the mod does: each group in its own
+// order, wherever the first of its blocks sits on the board. A group with one
+// of its blocks showing is just that block.
+// Whether the Context card is on: then Limits leaves the context bars to it.
+let contextCard = false
+// Whether the Live card is on: then the Tasks title line says only how many are live.
+let liveCard = false
+// Blocks drawn as small squares.
+const SQUARE = new Set(['clock', 'weather', 'timer'])
+const GROUPS = [
+  { id: 'project', title: 'Project', ids: ['branch', 'changes', 'ci', 'prs', 'tests'] },
+]
+function gather(blocks) {
+  for (const g of GROUPS) {
+    const members = g.ids.map(id => blocks.find(b => b.id === id)).filter(Boolean)
+    if (members.length < 2) continue
+    const first = Math.min(...members.map(m => blocks.indexOf(m)))
+    const group = { id: g.id, type: g.id, schemaVersion: 1, status: 'ready', title: g.title, members, actions: [] }
+    blocks = blocks.flatMap((b, i) => (i === first ? [group] : members.includes(b) ? [] : [b]))
+  }
+  return blocks
+}
+
+// The weather, its own card: the sign and temperature, the place, then the
+// conditions and the day's high.
+function drawWeather(w, body) {
+  // Changing the place: the card is the form until Save or Cancel.
+  if (setPlace && placeDraft !== null) return body.append(placeEditor())
+  const side = el('div', 'wx')
+  const text = w.status === 'error' ? w.error : w.status === 'loading' ? 'loading…' : String(w.data?.text ?? '')
+  // "☀ 12° clear · H 15° · Berlin", as the board sends it.
+  const m = w.data?.state === 'ok' && text.match(/^(\S+) (-?\d+°) (.+?) · H (-?\d+°) · (.+)$/)
+  const acts = el('div', 'card-acts')
+  const typeIt = (label, cls = 'card-act') => {
+    const b = el('button', cls)
+    b.append(PIN(), el('span', '', label))
+    b.onclick = () => {
+      placeDraft = ''
+      placeFocus = true
+      redrawNow()
+    }
+    return b
+  }
+  if (m) {
+    const [, sign, temp, word, high, place] = m
+    const where = el('div', 'wx-place')
+    where.append(PIN(), el('span', '', place))
+    const sky = el('div', 'wx-sky')
+    sky.append(el('span', 'wx-sign', sign), el('span', '', word[0].toUpperCase() + word.slice(1)))
+    const right = el('div', 'wx-side')
+    right.append(sky, el('div', 'wx-high', `High ${high}`))
+    const now = el('div', 'wx-now')
+    now.append(el('div', 'wx-temp', temp), right)
+    side.append(where, now)
+    if (setPlace && placeDraft === null) acts.append(typeIt('Change place'))
+  } else if (setPlace && w.data?.state === 'empty') {
+    // No place yet, where the page can set one: buttons, not a command.
+    side.append(el('div', 'wx-place', 'No place yet'), el('div', 'wx-high', 'Show the weather where you are.'))
+    if (placeDraft === null) {
+      const here = el('button', 'card-act go')
+      here.append(PIN(), el('span', '', 'Use my location'))
+      here.onclick = () => useHere(here)
+      const type = el('button', 'card-act', 'Type a city')
+      type.onclick = () => {
+        placeDraft = ''
+        placeFocus = true
+        redrawNow()
+      }
+      acts.append(here, type)
+    }
+  } else {
+    side.append(el('div', `wx-note${w.status === 'error' ? ' bad' : WARN.has(w.data?.state) ? ' warn' : ''}`, text))
+  }
+  body.append(side)
+  if (placeError) body.append(el('div', 'wx-error', `⚠ ${placeError}`))
+  if (acts.children.length) body.append(acts)
+}
+
+// A map pin, for the place.
+const PIN = () => icon([['path', { d: 'M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11z' }], ['circle', { cx: 12, cy: 10, r: 2.3 }]])
+
+// Setting the weather's place from the Weather block: a city, or
+// latitude,longitude, looked up by the board (board weather does the same).
+// What's typed outlives a redraw, as a task's note does.
+let placeDraft = null
+let placeFocus = false
+// Why the last try didn't work, shown in the Weather block (not the header),
+// until the next try, or Cancel.
+let placeError = null
+function placeSaid(text, ok) {
+  if (ok) {
+    placeError = null
+    say(text)
+  } else {
+    placeError = text ? text[0].toUpperCase() + text.slice(1).replace(/;\s*/, '. ') : "Couldn't set the place"
+    say('')
+  }
+}
+const redrawNow = () => {
+  drawnKey = null
+  if (lastBlocks) draw(lastBlocks)
+}
+// Where this machine is, found by the board from its IP: no typing. If it
+// can't tell, the form opens to type a city instead.
+async function useHere(button) {
+  button.disabled = true
+  say('finding your location…')
+  placeError = null
+  if (await setPlace({ here: true })) {
+    placeDraft = null
+    placeFocus = false
+  } else {
+    placeDraft = ''
+    placeFocus = true
+  }
+  redrawNow()
+}
+
+function placeEditor() {
+  const form = el('form', 'wx-form')
+  form.append(el('div', 'lbl', 'Change place'))
+  const field = el('label', 'wx-search')
+  const input = el('input')
+  input.type = 'text'
+  input.maxLength = 100
+  input.placeholder = 'City, or latitude,longitude'
+  input.setAttribute('aria-label', 'Weather place')
+  input.value = placeDraft
+  input.oninput = () => (placeDraft = input.value)
+  input.onfocus = () => (placeFocus = true)
+  input.onblur = () => (placeFocus = false)
+  field.append(icon([['circle', { cx: 11, cy: 11, r: 6.5 }], ['path', { d: 'm16 16 4.5 4.5' }]]), input)
+  form.append(field)
+  const close = () => {
+    placeDraft = null
+    placeError = null
+    redrawNow()
+  }
+  input.onkeydown = e => e.key === 'Escape' && close()
+  const here = el('button', 'card-act')
+  here.type = 'button'
+  here.append(PIN(), el('span', '', 'Use my location'))
+  here.onclick = () => useHere(here)
+  form.append(here)
+  if (placeError) form.append(el('div', 'error-line', placeError))
+  const actions = el('div', 'alarm-actions')
+  const cancel = el('button', '', 'Cancel')
+  cancel.type = 'button'
+  cancel.onclick = close
+  const save = el('button', 'primary', 'Save')
+  save.type = 'submit'
+  actions.append(cancel, save)
+  form.append(actions)
+  form.onsubmit = async e => {
+    e.preventDefault()
+    const text = input.value.trim()
+    if (!text) return input.focus()
+    save.disabled = true
+    say(`finding ${text}…`)
+    placeError = null
+    if (await setPlace({ place: text })) {
+      placeDraft = null
+      placeFocus = false
+    }
+    redrawNow()
+  }
+  if (placeFocus) setTimeout(() => input.focus())
+  return form
+}
+
+// The Tasks groups, as the mod's pane has them: each a heading that opens
+// and closes. What needs you starts open; what nobody has started, and what
+// is done, start closed. As the person last left them, after that.
+const GROUP_TITLES = { 'in-progress': 'In progress', partway: 'Unfinished', 'not-started': 'Not started', done: 'Done' }
+const GROUP_OPEN = { 'in-progress': true, partway: true, 'not-started': false, done: false }
+const stored = key => {
+  try {
+    return JSON.parse(localStorage.getItem(key) ?? '{}') ?? {}
+  } catch {
+    return {}
+  }
+}
+const store = (key, value) => {
+  try {
+    localStorage.setItem(key, JSON.stringify(value))
+  } catch {}
+}
+const groupsPick = stored('modboard.groups')
+const keepGroups = () => store('modboard.groups', groupsPick)
+const groupOpen = name => groupsPick[name] ?? GROUP_OPEN[name]
+// A task's handoff shows until its title is pressed.
+const handoffOpen = id => groupsPick[`task:${id}`] ?? true
+
+// A kind as the mod shows it: by its value, a feature blue, a bug red, a
+// review violet; any other kind grey. Other labels keep key=value, in grey.
+const KIND_COLOR = { feature: 'feature', bug: 'bug', review: 'review' }
+
+// Who a row is about; the group's heading says what they did. Yellow is
+// what needs you: an agent gone quiet, or work left partway.
+function whoOf(t, group) {
+  if (group === 'done') return { text: t.by ?? '', warn: false }
+  if (t.owner) {
+    const name = t.yours ? 'you' : t.owner
+    const idle = t.expiresAt && Date.parse(t.expiresAt) - Date.now() < IDLE_MS
+    return idle ? { text: `${name} · idle`, warn: true } : { text: name, warn: false }
+  }
+  if (t.handedOff) return { text: t.handedOffBy ?? '', warn: true }
+  if (t.waitingOn?.length) return { text: `waits on ${t.waitingOn.join(', ')}`, warn: false }
+  return { text: '', warn: false }
+}
+
+function taskRow(block, t, group, rows) {
+  const r = el('div', 'task')
+  r.append(el('span', 'tid', t.id))
+  const what = el('div', 'what')
+  const h = t.handoff
+  const open = h && handoffOpen(t.id)
+  const title = el(h ? 'button' : 'span', `title${h ? ' opens' : ''}`, t.title)
+  if (h) title.title = open ? 'Hide the handoff' : 'Show the handoff'
+  if (h) {
+    title.setAttribute('aria-expanded', String(open))
+    title.onclick = () => {
+      groupsPick[`task:${t.id}`] = !open
+      keepGroups()
+      redrawNow()
+    }
+  }
+  what.append(title)
+  // Its labels, then its kind as the To do's chip, at the end of the row.
+  const tags = el('span', 'tags')
+  for (const l of (t.labels ?? []).filter(l => !l.startsWith('kind='))) tags.append(el('span', 'tlabel', l))
+  if (t.kind) tags.append(el('span', `kchip ${KIND_COLOR[t.kind] ?? ''}`, t.kind))
+  if (tags.childElementCount) what.append(tags)
+  r.append(what)
+  const { text, warn } = whoOf(t, group)
+  if (text) r.append(el('span', `state${warn ? ' idle' : group === 'in-progress' ? ' on' : ''}`, text))
+  for (const a of block.actions.filter(a => a.target === t.id)) r.append(actionButton(a, r))
+  rows.append(r)
+  if (note?.target === t.id && block.actions.some(a => a.id === 'note' && a.target === t.id)) {
+    rows.append(note.form)
+    noteKept = true
+  }
+  if (open) rows.append(handoffView(t))
+}
+
+// Under an unfinished task: what is done and what is left, as the agent
+// wrote it, then where the work is (the path copies as a cd), the files it
+// changed, and the last check that passed.
+let copiedId = null
+function handoffView(t) {
+  const { points, where, check } = t.handoff
+  const box = el('div', 'handoff')
+  if (points.length) {
+    const list = el('div', 'points')
+    for (const p of points) list.append(el('div', '', points.length > 1 ? `• ${p}` : p))
+    box.append(list)
+  }
+  const facts = el('div', 'facts')
+  const fact = (label, value) => {
+    facts.append(el('span', '', label))
+    if (typeof value === 'string') {
+      const v = el('span', 'fvalue', value)
+      v.title = value
+      facts.append(v)
+    } else facts.append(value)
+  }
+  if (where) {
+    fact('where', `${where.branch} @ ${where.commit}${where.dirty ? ', uncommitted changes' : ''}${where.stale ? ' · last known, may be stale' : ''}`)
+    // Cut from the start (the worktree's own folder tells them apart); the
+    // marks keep its slashes where they are in right-to-left cutting.
+    const path = el('button', 'fpath', copiedId === t.id ? '✓ copied' : `\u200e${where.worktree}\u200e`)
+    path.title = 'Copy a cd to this folder'
+    path.onclick = async () => {
+      try {
+        await navigator.clipboard.writeText(`cd '${where.worktree.replace(/'/g, `'\\''`)}'`)
+        copiedId = t.id
+        redrawNow()
+        setTimeout(() => {
+          copiedId = null
+          redrawNow()
+        }, 2000)
+      } catch {
+        say("couldn't copy here; select the path instead", 'error')
+      }
+    }
+    fact('path', path)
+    if (where.files?.length) fact('files', where.files.length > 4 ? `${where.files.slice(0, 4).join(', ')} +${where.files.length - 4}` : where.files.join(', '))
+  }
+  if (check) fact('check', check)
+  if (facts.children.length) box.append(facts)
+  return box
+}
+
+// Who is live on the board: a green ● for an agent seen in the last 90
+// seconds, a grey ○ for one gone quiet (the board drops it after 3 minutes).
+const ACTIVE_MS = 90_000
+// A claim within this of its lease's end reads as idle.
+const IDLE_MS = 5 * 60_000
+function drawLive(agents, body) {
+  if (!Array.isArray(agents) || !agents.length) return
+  // With the Live card on, the names are there; the title line just counts.
+  if (liveCard) {
+    const live = agents.filter(a => Date.now() - Date.parse(a.lastSeen) < ACTIVE_MS).length
+    const row = el('span', 'live')
+    row.title = 'Who is live is on the Live card'
+    const n = el('span')
+    n.append(el('span', live ? 'on' : 'off', live ? '● ' : '○ '), `${live} live`)
+    row.append(n)
+    return body.append(row)
+  }
+  const row = el('span', 'live')
+  row.title = 'Live on the board: green, seen in the last 90 seconds'
+  for (const a of agents) {
+    const on = Date.now() - Date.parse(a.lastSeen) < ACTIVE_MS
+    const who = el('span')
+    who.append(el('span', on ? 'on' : 'off', on ? '● ' : '○ '), a.you ? `${a.name} (you)` : a.name)
+    row.append(who)
+  }
+  body.append(row)
+}
+
+// The project's own task file, as the mod's To do: what is open, by
+// priority, then the file's order. When the file has priorities, a segmented
+// control picks one (All, P0, P1, …): click, drag or swipe across it, or the
+// arrow keys. When items carry kinds (#bug), a pill each filters to it, and
+// pressing it again shows every kind. A file without priorities keeps its
+// own order, under its headings.
+const todoPick = stored('modboard.todo')
+// Where the lens sat when the card was last drawn, so it glides from there.
+let todoLensAt = null
+function drawTodo(block, body) {
+  const items = block.data.items
+  const file = typeof block.data.file === 'string' ? block.data.file : null
+  if (!items.length) return body.append(el('div', 'muted', String(block.data.text ?? '')))
+  const tiers = [...new Set(items.map(i => i.priority).filter(p => p !== null))].sort((a, b) => a - b)
+  const ranked = tiers.length > 0
+  const tier = ranked && tiers.includes(todoPick.tier) ? todoPick.tier : 'all'
+  const byTier = tier === 'all' ? items : items.filter(i => i.priority === tier)
+  const kinds = [...new Set(items.map(i => i.kind).filter(Boolean))].sort()
+  const kind = kinds.includes(todoPick.kind) ? todoPick.kind : null
+  const shown = kind ? byTier.filter(i => i.kind === kind) : byTier
+  const pick = (key, value) => {
+    todoPick[key] = value
+    store('modboard.todo', todoPick)
+    redrawNow()
+  }
+
+  const h2 = body.querySelector('h2')
+  if (h2) {
+    h2.classList.add('split')
+    h2.append(el('span', 'count', shown.length === items.length ? `${items.length} open` : `${shown.length} of ${items.length} open`))
+  }
+  if (ranked) body.append(todoSegment([...tiers, 'all'].sort((a, b) => (a === 'all' ? -1 : b === 'all' ? 1 : a - b)), items, tier, p => pick('tier', p)))
+  if (kinds.length) {
+    const row = el('div', 'todo-kinds')
+    for (const k of kinds) {
+      const b = el('button', null, k[0].toUpperCase() + k.slice(1))
+      b.append(el('span', 'n', String(byTier.filter(i => i.kind === k).length)))
+      b.setAttribute('aria-pressed', String(k === kind))
+      b.onclick = () => pick('kind', k === kind ? null : k)
+      row.append(b)
+    }
+    body.append(row)
+  }
+
+  const rows = el('div', 'todo-rows')
+  if (!shown.length) rows.append(el('div', 'todo-empty', 'Nothing open here.'))
+  let section = null
+  for (const i of shown) {
+    if (!ranked && i.section !== section) {
+      section = i.section
+      if (section) rows.append(el('div', 'todo-section', section))
+    }
+    const r = el('div', 'todo-row')
+    const p = i.priority === null ? null : `P${i.priority}`
+    r.append(el('span', `p${i.priority === 0 ? ' p0' : ''}${p ? '' : ' none'}`, p ?? (ranked ? '–' : '·')))
+    const t = el('span', 't', i.text)
+    t.title = i.text
+    if (i.depth) t.style.paddingLeft = `${i.depth * 16}px`
+    if (i.kind) r.append(el('span', `kchip ${KIND_COLOR[i.kind] ?? ''}`, i.kind))
+    r.append(t)
+    rows.append(r)
+  }
+  body.append(rows)
+  if (file) body.append(el('div', 'todo-from', `from ${file}`))
+}
+
+// The priority control. The card is drawn anew each time, so the lens starts
+// where it last sat and glides to the pick.
+function todoSegment(options, items, picked, choose) {
+  const seg = el('div', 'todo-seg still')
+  seg.tabIndex = 0
+  seg.setAttribute('role', 'radiogroup')
+  seg.setAttribute('aria-label', 'Priority')
+  const lens = el('div', 'lens')
+  seg.append(lens)
+  for (const p of options) {
+    const o = el('div', `opt${p === 0 ? ' p0' : ''}`, p === 'all' ? 'All' : `P${p}`)
+    o.append(el('span', 'n', String(p === 'all' ? items.length : items.filter(i => i.priority === p).length)))
+    o.dataset.p = String(p)
+    o.setAttribute('role', 'radio')
+    o.setAttribute('aria-checked', String(p === picked))
+    if (p === picked) o.classList.add('on')
+    seg.append(o)
+  }
+  const opts = () => [...seg.querySelectorAll('.opt')]
+  const valueOf = o => (o.dataset.p === 'all' ? 'all' : Number(o.dataset.p))
+  const under = x => {
+    const os = opts()
+    let best = os[0]
+    for (const o of os) if (x >= o.getBoundingClientRect().left) best = o
+    return best
+  }
+  const put = (left, width) => {
+    lens.style.width = `${width}px`
+    lens.style.transform = `translateX(${left}px)`
+  }
+  requestAnimationFrame(() => {
+    if (todoSegment.refocus) {
+      todoSegment.refocus = false
+      seg.focus()
+    }
+    const o = opts().find(o => o.classList.contains('on'))
+    if (!o) return
+    // First drawn: the lens starts where it belongs, no glide in from the side.
+    if (todoLensAt) put(todoLensAt.left, todoLensAt.width)
+    else put(o.offsetLeft, o.offsetWidth)
+    requestAnimationFrame(() => {
+      seg.classList.remove('still')
+      put(o.offsetLeft, o.offsetWidth)
+      todoLensAt = { left: o.offsetLeft, width: o.offsetWidth }
+    })
+  })
+  const go = o => {
+    if (!o) return
+    const v = valueOf(o)
+    // The card is drawn anew; the new control takes the focus, so the arrow
+    // keys go on from here.
+    todoSegment.refocus = true
+    if (v !== picked) choose(v)
+    else {
+      todoSegment.refocus = false
+      seg.focus()
+      put(o.offsetLeft, o.offsetWidth)
+    }
+  }
+  let drag = null
+  seg.onpointerdown = e => {
+    drag = { x: e.clientX, moved: false }
+    seg.setPointerCapture?.(e.pointerId)
+  }
+  seg.onpointermove = e => {
+    if (!drag) return
+    if (Math.abs(e.clientX - drag.x) > 4) drag.moved = true
+    if (!drag.moved) return
+    // The lens follows the finger, held inside the track.
+    seg.classList.add('dragging')
+    const r = seg.getBoundingClientRect()
+    const width = lens.offsetWidth
+    const left = Math.max(3, Math.min(r.width - 3 - width, e.clientX - r.left - width / 2))
+    lens.style.transform = `translateX(${left}px)`
+    const live = under(e.clientX)
+    for (const o of opts()) o.classList.toggle('on', o === live)
+  }
+  seg.onpointerup = e => {
+    if (!drag) return
+    drag = null
+    seg.classList.remove('dragging')
+    go(under(e.clientX))
+  }
+  seg.onpointercancel = () => {
+    drag = null
+    seg.classList.remove('dragging')
+  }
+  seg.onkeydown = e => {
+    const i = options.indexOf(picked)
+    const to = e.key === 'ArrowRight' ? i + 1 : e.key === 'ArrowLeft' ? i - 1 : -1
+    if (to < 0 || to >= options.length) return
+    e.preventDefault()
+    todoSegment.refocus = true
+    choose(options[to])
+  }
+  // A sideways swipe on a trackpad steps one at a time.
+  seg.onwheel = e => {
+    if (Math.abs(e.deltaX) < Math.abs(e.deltaY) || Math.abs(e.deltaX) < 8) return
+    e.preventDefault()
+    if (Date.now() - (todoSegment.swiped ?? 0) < 300) return
+    todoSegment.swiped = Date.now()
+    const to = options.indexOf(picked) + (e.deltaX > 0 ? 1 : -1)
+    if (to >= 0 && to < options.length) choose(options[to])
+  }
+  return seg
+}
+
+// ── Alarms ──────────────────────────────────────────────────────────────────
+// One list for every board and the Claude Code mod (lib/alarms.mjs). Daily
+// times ring on every open board; an agent's one-off is taken by the first
+// board to see it due, so it rings once. A task added to ring when done rings
+// as it turns done. Ringing: a chime, and a line in the Clock block, a minute.
+// alarmCall({ set } | { off } | { take }) → { ok, said, taken? }, set below
+// where the page can write; without it the alarms show but can't be changed.
+let alarmCall = null
+let alarms = { times: [], days: {}, once: [] }
+let alarmDraft = null // { h, m, days, on } being picked, kept across redraws
+// Days as Date.getDay numbers (0 is Sunday), shown Monday first.
+const WEEK = [1, 2, 3, 4, 5, 6, 0]
+const DAY_SHORT = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
+const daysLabel = days => {
+  const d = [...new Set(days ?? [])].sort()
+  if (!d.length || d.length === 7) return 'Every day'
+  if (d.join() === '1,2,3,4,5') return 'Weekdays'
+  if (d.join() === '0,6') return 'Weekends'
+  return WEEK.filter(x => d.includes(x)).map(x => DAY_SHORT[x]).join(', ')
+}
+const ringsToday = (at, now) => {
+  const d = alarms.days?.[at]
+  return !Array.isArray(d) || !d.length || d.includes(now.getDay())
+}
+// "07:30" → "7:30 AM", "19:05" → "7:05 PM".
+const time12 = at => {
+  const [h, m] = at.split(':').map(Number)
+  return `${h % 12 || 12}:${String(m).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`
+}
+let ringing = null // { text, until, loop }
+const RING_MS = 60_000
+const CHIMES = 3
+
+function drawAlarms(clock, body) {
+  if (clock.data?.alarms) alarms = clock.data.alarms
+  if (ringing) {
+    const bar = el('div', 'alarm-ring')
+    bar.append(el('span', '', `⏰ ${ringing.text}`))
+    const stop = el('button', 'primary', 'Stop')
+    stop.onclick = stopRing
+    bar.append(stop)
+    body.append(bar)
+  }
+  const off = at => async () => {
+    const r = await alarmCall({ off: at })
+    say(r.said, r.ok ? 'muted' : 'error')
+  }
+  const list = el('div', 'alarm-list')
+  for (const at of alarms.times) {
+    const on = daysLabel(alarms.days?.[at])
+    const line = el('div', 'alarm')
+    line.title = `${on} at ${time12(at)}`
+    line.append(ALARM_CLOCK(), el('span', 'at', time12(at)))
+    if (on !== 'Every day') line.append(el('span', 'on-days', on))
+    if (alarmCall) {
+      const x = el('button', 'x', '×')
+      x.setAttribute('aria-label', `Turn off the ${time12(at)} alarm`)
+      x.onclick = off(at)
+      line.append(x)
+    }
+    list.append(line)
+  }
+  for (const r of alarms.once) {
+    const line = el('div', 'alarm once')
+    line.title = `Set by an agent: rings once at ${time12(r.at)}`
+    line.append(ALARM_CLOCK(), el('span', 'at', time12(r.at)), el('span', 'why', r.note))
+    list.append(line)
+  }
+  if (list.children.length) body.append(list)
+  if (alarmCall && alarmDraft === null) {
+    const add = el('button', 'card-act alarm-add')
+    add.append(ALARM_CLOCK(true), el('span', '', list.children.length ? 'Add alarm' : 'Set an alarm'))
+    add.onclick = () => {
+      const now = new Date()
+      alarmDraft = { h: now.getHours(), m: now.getMinutes(), days: [...WEEK] }
+      redrawNow()
+    }
+    body.append(add)
+  }
+}
+
+// An alarm clock: a face, its hands and two bells; with a plus, for adding.
+const ALARM_CLOCK = plus =>
+  icon([
+    ['circle', { cx: 12, cy: 13, r: 7.5 }],
+    ['path', { d: plus ? 'M12 10v6M9 13h6' : 'M12 9.5V13l2.5 1.5' }],
+    ['path', { d: 'M4.5 5.5 7 3.5M19.5 5.5 17 3.5' }],
+  ])
+
+function alarmEditor() {
+  const pad = n => String(n).padStart(2, '0')
+  const d = alarmDraft
+  const box = el('div', 'alarm-pick')
+  box.tabIndex = -1
+  const lbl = el('div', 'lbl', `New alarm · ${daysLabel(d.days)}`)
+  box.append(lbl)
+  const wheels = el('div', 'wheels')
+  wheels.append(el('div', 'band'))
+  // Twelve hours and AM or PM, kept as a 24-hour time underneath.
+  const pm = d.h >= 12
+  const hours = timeWheel(Array.from({ length: 12 }, (_, i) => String(i + 1)), (d.h % 12 || 12) - 1, 'Hour', i => (d.h = ((i + 1) % 12) + (d.h >= 12 ? 12 : 0)))
+  const mins = timeWheel(Array.from({ length: 60 }, (_, i) => pad(i)), d.m, 'Minute', i => (d.m = i))
+  const half = timeWheel(['AM', 'PM'], pm ? 1 : 0, 'AM or PM', i => (d.h = (d.h % 12) + (i ? 12 : 0)), 'ampm')
+  wheels.append(hours, el('span', 'colon', ':'), mins, half)
+  box.append(wheels)
+  // The days: each a toggle; at least one stays on.
+  const days = el('div', 'alarm-days')
+  const save = el('button', 'primary', 'Set')
+  for (const x of WEEK) {
+    const b = el('button', null, DAY_SHORT[x][0])
+    b.title = DAY_SHORT[x]
+    b.setAttribute('aria-label', DAY_SHORT[x])
+    b.setAttribute('aria-pressed', String(d.days.includes(x)))
+    b.onclick = () => {
+      d.days = d.days.includes(x) ? d.days.filter(y => y !== x) : [...d.days, x]
+      b.setAttribute('aria-pressed', String(d.days.includes(x)))
+      lbl.textContent = d.days.length ? `New alarm · ${daysLabel(d.days)}` : 'New alarm · pick a day'
+      save.disabled = !d.days.length
+    }
+    days.append(b)
+  }
+  box.append(days)
+  const actions = el('div', 'alarm-actions')
+  const cancel = el('button', '', 'Cancel')
+  actions.append(cancel, save)
+  box.append(actions)
+  const close = () => {
+    alarmDraft = null
+    redrawNow()
+  }
+  const set = async () => {
+    if (!d.days.length) return
+    save.disabled = true
+    const at = `${pad(d.h)}:${pad(d.m)}`
+    const r = await alarmCall({ set: at, ...(d.days.length < 7 ? { days: [...d.days].sort() } : {}) })
+    say(r.ok ? `alarm set for ${time12(at)}, ${daysLabel(d.days).toLowerCase()}` : r.said, r.ok ? 'muted' : 'error')
+    if (r.ok) close()
+    else save.disabled = false
+  }
+  cancel.onclick = close
+  save.onclick = set
+  save.disabled = !d.days.length
+  box.onkeydown = e => {
+    if (e.key === 'Escape') close()
+    else if (e.key === 'Enter' && e.target.tagName !== 'BUTTON') set()
+  }
+  // The wheel you were on keeps the focus when the card is drawn again.
+  hours.onfocus = () => (d.on = 'h')
+  mins.onfocus = () => (d.on = 'm')
+  half.onfocus = () => (d.on = 'p')
+  setTimeout(() => ({ m: mins, p: half }[d.on] ?? hours).focus({ preventScroll: true }))
+  return box
+}
+
+// One wheel of the time picker: its values, the one in the middle picked.
+// Scroll, drag or click a value, or the arrow keys.
+function timeWheel(values, index, label, pick, cls = '') {
+  const ROW = 34
+  const n = values.length
+  const w = el('div', `awheel ${cls}`.trim())
+  w.tabIndex = 0
+  w.setAttribute('role', 'spinbutton')
+  w.setAttribute('aria-label', label)
+  values.forEach((v, i) => {
+    const o = el('div', 'o', v)
+    o.onclick = () => w.scrollTo({ top: i * ROW, behavior: 'smooth' })
+    w.append(o)
+  })
+  const mark = i => {
+    w.setAttribute('aria-valuetext', values[i])
+    for (const [j, o] of [...w.children].entries()) o.classList.toggle('on', j === i)
+  }
+  const at = () => Math.max(0, Math.min(n - 1, Math.round(w.scrollTop / ROW)))
+  let settle
+  w.onscroll = () => {
+    mark(at())
+    clearTimeout(settle)
+    settle = setTimeout(() => pick(at()), 80)
+  }
+  w.onkeydown = e => {
+    const step = e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0
+    if (!step) return
+    e.preventDefault()
+    const i = (at() + step + n) % n
+    w.scrollTo({ top: i * ROW, behavior: Math.abs(i - at()) === 1 ? 'smooth' : 'auto' })
+  }
+  mark(index)
+  requestAnimationFrame(() => (w.scrollTop = index * ROW))
+  return w
+}
+
+// The chime: two soft tones, made in the page (nothing to load). A browser
+// plays sound only after the page has been pressed once, so the first press
+// anywhere wakes it.
+let audio = null
+const wakeAudio = () => {
+  try {
+    audio ??= new AudioContext()
+    if (audio.state === 'suspended') audio.resume()
+  } catch {}
+}
+document.addEventListener('pointerdown', wakeAudio, true)
+function chime() {
+  try {
+    wakeAudio()
+    const t = audio.currentTime
+    for (const [after, freq] of [[0, 880], [0.2, 1318.5]]) {
+      const o = audio.createOscillator()
+      const g = audio.createGain()
+      o.type = 'sine'
+      o.frequency.value = freq
+      g.gain.setValueAtTime(0.0001, t + after)
+      g.gain.exponentialRampToValueAtTime(0.25, t + after + 0.02)
+      g.gain.exponentialRampToValueAtTime(0.0001, t + after + 0.6)
+      o.connect(g).connect(audio.destination)
+      o.start(t + after)
+      o.stop(t + after + 0.65)
+    }
+  } catch {}
+}
+
+let chimeTimer = null
+// A set time chimes for a minute; anything else a few times. Either stays
+// in the Clock block a minute, unless stopped first.
+function ring(text, { loop }) {
+  stopRing(false)
+  ringing = { text, until: Date.now() + RING_MS, loop }
+  say(`⏰ ${text}`)
+  let left = loop ? Infinity : CHIMES
+  const once = () => {
+    if (!ringing || Date.now() > ringing.until || left-- <= 0) return
+    chime()
+    chimeTimer = setTimeout(once, 1500)
+  }
+  once()
+  redrawNow()
+}
+function stopRing(redraw = true) {
+  clearTimeout(chimeTimer)
+  ringing = null
+  if (redraw) redrawNow()
+}
+
+// Each second (from tick): a daily time as its minute turns, a one-off once
+// it is due (taken first, so no other board rings it too), and a ringing
+// line that has had its minute.
+let minuteSeen = null
+let taking = false
+function checkAlarms(now) {
+  if (ringing && now.getTime() > ringing.until) stopRing()
+  const minute = `${two(now.getHours())}:${two(now.getMinutes())}`
+  if (minute !== minuteSeen) {
+    const first = minuteSeen === null
+    minuteSeen = minute
+    if (!first && alarms.times.includes(minute) && ringsToday(minute, now)) ring(time12(minute), { loop: true })
+  }
+  if (alarmCall && !taking && alarms.once.some(r => r.due <= now.getTime())) {
+    taking = true
+    alarmCall({ take: true })
+      .then(r => {
+        const { due = [], missed = [] } = r.taken ?? {}
+        alarms = { ...alarms, once: alarms.once.filter(o => o.due > now.getTime()) }
+        if (due.length) ring(due.map(d => `${d.at} · ${d.note}`).join(' · '), { loop: false })
+        if (missed.length) say(`⏰ missed: ${missed.map(d => `${d.at} · ${d.note}`).join(' · ')} (nothing was open then)`)
+      })
+      .finally(() => (taking = false))
+  }
+}
+
+// A task added to ring when done, seen turning done since this page opened.
+let rungSeen = null
+function ringFinished(blocks) {
+  const tasks = blocks.find(b => b.type === 'tasks')
+  const rung = Array.isArray(tasks?.data?.rung) ? tasks.data.rung : null
+  if (!rung) return
+  const ids = rung.map(t => t.id)
+  if (rungSeen) for (const t of rung) if (!rungSeen.includes(t.id)) ring(`${t.id} done · ${t.title}${t.by ? ` (by ${t.by})` : ''}`, { loop: false })
+  rungSeen = ids
+}
+
+// Branch, changes, CI, PRs and tests under one heading, as the mod's
+// Project group shows them: each its name, then its line, green or red when
+// it says how it went, yellow when it needs you, grey when there's nothing.
+function drawProject(block, body) {
+  const rows = el('div', 'rows')
+  for (const m of block.members) {
+    const text = m.status === 'error' ? m.error : m.status === 'loading' ? 'loading…' : String(m.data?.text ?? '')
+    const dot = projectDot(m, text)
+    // Plain text for what it reports; grey for nothing yet, or a message
+    // about why it couldn't read (its dot says how bad).
+    const quiet = dot === 'none' || ((dot === 'bad' || dot === 'warn') && m.data?.state !== 'ok')
+    const line = el('span', `line dotted${quiet ? ' quiet' : ''}`)
+    line.append(el('span', `sdot ${dot}`), el('span', '', text))
+    rows.append(el('span', 'name', m.title), line)
+  }
+  body.append(rows)
+}
+
+// How a Project row stands, from what it says: good, warn, bad, none
+// (nothing yet) or blank (the branch, which has no state).
+function projectDot(m, text) {
+  if (m.status === 'error') return 'bad'
+  if (m.status === 'loading') return 'none'
+  const state = m.data?.state
+  if (state === 'error') return 'bad'
+  if (WARN.has(state)) return 'warn'
+  if (state === 'empty') return 'none'
+  const t = text.toLowerCase()
+  if (m.id === 'branch') return 'blank'
+  if (m.id === 'changes') return t === 'clean' ? 'good' : 'warn'
+  if (m.id === 'ci') return /^success\b/.test(t) ? 'good' : /^(running|queued|in progress|pending)\b/.test(t) ? 'warn' : 'bad'
+  if (m.id === 'prs') return /changes requested/.test(t) ? 'bad' : /approved/.test(t) ? 'good' : /to review|review required/.test(t) ? 'warn' : 'none'
+  if (m.id === 'tests') return /\bfail/.test(t) ? 'bad' : /\bpassed\b/.test(t) ? 'good' : 'none'
+  const tone = toneOf(text)
+  return tone === ' good' ? 'good' : tone === ' bad' ? 'bad' : 'blank'
+}
+
+// Bars, as the mod's Limits shows them: each its name, how full, and when it
+// resets; yellow from 70%, red from 90%. Grouped by the agent they belong to.
+function drawMeters(block, body) {
+  // Under each agent's name, when they say whose they are; a reading no
+  // session has refreshed in half an hour says how old it is.
+  const agents = [...new Set(block.data.meters.map(m => m.agent))]
+  const since = iso => {
+    const min = Math.floor((Date.now() - Date.parse(iso)) / 60_000)
+    return min < 60 ? `${min} min ago` : min < 1440 ? `${Math.floor(min / 60)} h ago` : `${Math.floor(min / 1440)} d ago`
+  }
+  // Context is how full one conversation is, not a plan's limit: every
+  // agent's goes in a group of its own at the end, named by agent, or in the
+  // Context card when that is on (then Limits leaves it out).
+  const isContext = m => /(^|_)context$/.test(String(m.kind ?? ''))
+  const contexts = block.id === 'limits' && contextCard ? [] : block.data.meters.filter(isContext)
+  const named = contexts.map(m => {
+    // "context · claude 1" from Claude → "Claude · claude 1"; Codex's → "Codex".
+    const rest = String(m.label ?? '').replace(/^context\s*·?\s*/i, '')
+    return { ...m, label: [m.agent, rest].filter(Boolean).join(' · ') || 'Context' }
+  })
+  if (block.id === 'context') {
+    const grid = el('div', 'meters')
+    drawBars(named, grid)
+    return body.append(grid)
+  }
+  // One grid for every group, so all the bars start in one place.
+  const grid = el('div', 'meters')
+  for (const agent of agents) {
+    const own = block.data.meters.filter(m => m.agent === agent && !isContext(m))
+    if (!own.length) continue
+    if (agent) {
+      const head = el('div', 'meter-agent')
+      head.append(el('span', '', agent))
+      const at = own[0].readAt
+      if (at && Date.now() - Date.parse(at) > 30 * 60_000) head.append(el('span', 'muted', `read ${since(at)}`))
+      grid.append(head)
+    }
+    drawBars(own, grid)
+  }
+  if (named.length) {
+    const head = el('div', 'meter-agent')
+    head.append(el('span', '', 'Context'))
+    grid.append(head)
+    drawBars(named, grid)
+  }
+  body.append(grid)
+}
+function drawBars(meters, grid) {
+  const pad = n => String(n).padStart(2, '0')
+  // "6d", or the time today: short, in the column at the end.
+  const resets = iso => {
+    const d = new Date(iso)
+    const days = Math.floor((d - Date.now()) / 86_400_000)
+    return days >= 1 ? [`${days}d`, `resets in ${days} day${days === 1 ? '' : 's'}`] : [`${pad(d.getHours())}:${pad(d.getMinutes())}`, `resets at ${pad(d.getHours())}:${pad(d.getMinutes())}`]
+  }
+  // "Gemini · weekly limit" → "Gemini · weekly"; "context" → "Context".
+  const short = label => {
+    const t = String(label).replace(/ limit\b/g, '')
+    return t[0].toUpperCase() + t.slice(1)
+  }
+  for (const m of meters) {
+    const pct = Math.min(100, Math.max(0, Number(m.percent) || 0))
+    const tone = pct >= 90 ? ' bad' : pct >= 70 ? ' warn' : ''
+    const label = String(m.label ?? m.kind)
+    const name = el('span', 'name', short(label))
+    name.title = label
+    const bar = el('div', `bar${tone}`)
+    bar.setAttribute('role', 'meter')
+    bar.setAttribute('aria-label', label)
+    bar.setAttribute('aria-valuenow', String(pct))
+    const fill = el('div')
+    fill.style.width = `${pct}%`
+    bar.append(fill)
+    const when = el('span', 'when')
+    if (m.resetsAt && !Number.isNaN(Date.parse(m.resetsAt))) {
+      const [text, title] = resets(m.resetsAt)
+      when.textContent = text
+      when.title = title
+    }
+    const row = el('div', 'mrow')
+    row.append(name, bar, el('span', `pct${tone}`, `${pct}%`), when)
+    grid.append(row)
+  }
+}
+
 // One view per block type. An unknown type still shows, as its raw data.
 const VIEWS = {
+  // Who is on the board, as the mod's Live line: a green dot while an agent
+  // checks in (seen in the last 90 seconds), grey once it goes quiet; live
+  // ones first, each group newest first. The board drops one quiet 3 minutes.
+  live(block, body) {
+    const agents = Array.isArray(block.data.agents) ? block.data.agents : []
+    if (!agents.length) return body.append(el('div', 'muted', String(block.data.text ?? 'no agent on the board yet')))
+    const on = a => Date.now() - Date.parse(a.lastSeen) < ACTIVE_MS
+    const seen = a => Date.parse(a.lastSeen) || 0
+    const sorted = [...agents].sort((a, b) => Number(on(b)) - Number(on(a)) || seen(b) - seen(a))
+    const h2 = body.querySelector('h2')
+    if (h2) {
+      h2.classList.add('split')
+      h2.append(el('span', 'count', `${sorted.filter(on).length} of ${sorted.length} live`))
+    }
+    const list = el('div', 'live card-list')
+    for (const a of sorted) {
+      const who = el('span')
+      who.append(el('span', on(a) ? 'on' : 'off', on(a) ? '● ' : '○ '), a.you ? `${a.name} (you)` : a.name)
+      list.append(who)
+    }
+    body.append(list)
+  },
   tasks(block, body) {
     const { counts, tasks } = block.data
+    const pad = n => String(n).padStart(2, '0')
     const row = el('div', 'counts')
-    for (const [n, label] of [[counts.inProgress, 'In progress'], [counts.waiting, 'Waiting'], [counts.done, 'Done']]) {
-      const c = el('div', '', String(n))
-      c.append(el('span', '', label))
+    for (const [n, label, cls] of [[counts.inProgress, 'In progress', ''], [counts.waiting, 'Waiting', ''], [counts.done, 'Completed', 'good']]) {
+      const c = el('div', cls)
+      c.append(el('span', 'n', pad(n)), el('span', '', label))
       row.append(c)
     }
     body.append(row)
-    if (!tasks.length) body.append(el('div', 'muted', 'No open tasks'))
-    for (const t of tasks) {
-      const r = el('div', 'task')
-      r.append(el('span', 'id', t.id), el('span', 'title', t.title))
-      if (t.kind) r.append(el('span', 'muted', t.kind))
-      if (t.owner) r.append(el('span', 'who', t.owner))
-      else if (t.waitingOn.length) r.append(el('span', 'muted', `after ${t.waitingOn.join(', ')}`))
-      else if (t.handedOff) r.append(el('span', 'muted', 'unfinished'))
-      for (const a of block.actions.filter(a => a.target === t.id)) r.append(actionButton(a, r))
-      body.append(r)
-      if (note?.target === t.id && block.actions.some(a => a.id === 'note' && a.target === t.id)) {
-        body.append(note.form)
-        noteKept = true
+    const total = counts.inProgress + counts.waiting + counts.done
+    if (total) {
+      const bar = el('div', 'bar slim')
+      const fill = el('div')
+      fill.style.width = `${Math.round((counts.done / total) * 100)}%`
+      bar.setAttribute('aria-label', `${counts.done} of ${total} tasks completed`)
+      bar.append(fill)
+      body.append(bar)
+    }
+    // Who is live, on the title line. What needs you is the Unfinished group.
+    drawLive(block.data.agents, body.querySelector('h2') ?? body)
+    if (!total) return body.append(el('div', 'muted', 'No tasks yet. Ask an agent to add some, or run board add.'))
+    const done = Array.isArray(block.data.done) ? block.data.done : []
+    // As the mod's pane: in progress, then work someone left partway, then
+    // what nobody has started, then what is done, newest first.
+    const groups = [
+      ['in-progress', tasks.filter(t => t.status === 'claimed')],
+      ['partway', tasks.filter(t => t.status !== 'claimed' && t.handedOff)],
+      ['not-started', tasks.filter(t => t.status !== 'claimed' && !t.handedOff)],
+      ['done', done],
+    ].filter(([, list]) => list.length)
+    for (const [name, list] of groups) {
+      const open = groupOpen(name)
+      const head = el('button', 'group-head')
+      head.append(el('span', 'chev'), GROUP_TITLES[name])
+      head.setAttribute('aria-expanded', String(open))
+      head.onclick = () => {
+        groupsPick[name] = !open
+        keepGroups()
+        redrawNow()
       }
+      const h = el('div', `group${name === 'partway' ? ' warn' : ''}`)
+      h.append(head, el('span', 'count', String(name === 'done' ? counts.done : list.length)))
+      body.append(h)
+      if (!open) continue
+      const rows = el('div', `group-rows ${name}`)
+      for (const t of list) taskRow(block, t, name, rows)
+      if (name === 'done' && counts.done > list.length) rows.append(el('div', 'muted more', `… ${counts.done - list.length} more: board list --all`))
+      body.append(rows)
     }
   },
   line(block, body) {
-    body.append(el('div', '', block.data.text))
+    if (Array.isArray(block.data.meters)) return drawMeters(block, body)
+    if (Array.isArray(block.data.items)) return drawTodo(block, body)
+    const text = String(block.data.text ?? '')
+    // Short values read big; a word that says how it went gets its colour.
+    body.append(el('div', `value${text.length > 24 ? ' long' : ''}${toneOf(text)}`, text))
   },
   // The time where the viewer is, ticking in the page.
   clock(block, body) {
+    if (block.data?.alarms) alarms = block.data.alarms
+    // Setting an alarm: the card is the picker until Set or Cancel.
+    if (alarmCall && alarmDraft !== null) return body.append(alarmEditor())
     body.append(el('div', 'big tick-clock'), el('div', 'muted tick-date'))
+    drawAlarms(block, body)
   },
-  // A countdown in the page: it belongs to this window and changes nothing
-  // on the board. Its state outlives redraws (timers, below).
+  // The countdown every board and the Claude Code mod share (lib/timer.mjs):
+  // started here, in the mod, or by an agent, it shows and rings on all.
+  // Without a way to write (a still snapshot), it only shows.
   timer(block, body) {
+    if (block.data && 'timer' in block.data) timers[block.id] = block.data.timer
     const show = el('div', 'big tick-timer')
     show.dataset.timer = block.id
+    const note = el('div', 'muted timer-note')
+    note.dataset.timerNote = block.id
+    body.append(show, note)
+    if (!alarmCall) return
     const row = el('div', 'timer-row')
     for (const min of [5, 15, 25]) {
       const b = el('button', '', `${min} min`)
@@ -104,40 +1427,86 @@ const VIEWS = {
     own.max = '600'
     own.placeholder = 'min'
     own.className = 'minutes'
-    own.onkeydown = e => e.key === 'Enter' && Number(own.value) > 0 && startTimer(block.id, Math.min(600, Number(own.value)))
+    own.onkeydown = e => e.key === 'Enter' && Math.round(Number(own.value)) >= 1 && startTimer(block.id, Math.min(600, Math.round(Number(own.value))))
     const stop = el('button', '', 'Stop')
+    stop.dataset.timerStop = block.id
     stop.onclick = () => {
-      delete timers[block.id]
+      timers[block.id] = null
       tick()
+      alarmCall({ timer: 'off' }).then(r => r.ok || say(r.said, 'error'))
     }
     row.append(own, stop)
-    body.append(show, row)
+    body.append(row)
   },
 }
 
+// Sync: how long a change waits for others in the same burst before the
+// page reads the board once for all of them.
+const BURST_MS = 250
+
 // Clock and timer tick every second by changing their text in place: a
 // redraw of the board would take buttons from under the pointer.
+// timers: each Timer block's shared timer, { endsAt, min, note } or null, as
+// the board last said; a start or stop here shows at once, before it answers.
 const timers = {}
 function startTimer(id, min) {
   timers[id] = { endsAt: Date.now() + min * 60_000, min }
   tick()
+  alarmCall?.({ timer: min }).then(r => r.ok || say(r.said, 'error'))
 }
+// Each timer's end this page saw coming: one it watched run down it offers
+// to ring, not one that ended while it was closed. The board lets the first
+// display that asks ring it (lib/timer.mjs takeRing), so it rings once, not
+// once per open display. A still snapshot, which can't ask, doesn't ring.
+const timerWatched = {}
+const timerRang = {}
 const two = n => String(n).padStart(2, '0')
 function tick() {
   const now = new Date()
-  for (const e of document.querySelectorAll('.tick-clock')) e.textContent = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })
-  for (const e of document.querySelectorAll('.tick-date')) e.textContent = now.toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' })
+  for (const e of document.querySelectorAll('.tick-clock')) {
+    e.textContent = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+    e.append(el('span', 'sec', two(now.getSeconds())))
+  }
+  const day = now.toLocaleDateString([], { weekday: 'short' })
+  const date = now.toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' })
+  for (const e of document.querySelectorAll('.tick-date')) e.textContent = `${day} · ${date}`
+  for (const [id, t] of Object.entries(timers)) {
+    if (!t) continue
+    const left = t.endsAt - now
+    if (left > 0) timerWatched[id] = t.endsAt
+    else if (timerWatched[id] === t.endsAt && timerRang[id] !== t.endsAt) {
+      timerRang[id] = t.endsAt
+      const up = `${t.min} min up${t.note ? ` · ${t.note}` : ''}`
+      // A still snapshot (an app that can't carry the page's calls) can't
+      // ask, and can't see a timer stopped elsewhere since: it shows the
+      // timer up but leaves the ringing to the displays that can.
+      if (alarmCall) alarmCall({ timerTake: t.endsAt }).then(r => r.ring && ring(up, { loop: false }))
+    }
+  }
   for (const e of document.querySelectorAll('.tick-timer')) {
     const t = timers[e.dataset.timer]
     if (!t) {
-      e.textContent = 'not running'
-      e.className = 'big tick-timer muted'
+      e.textContent = 'Not running'
+      e.className = 'big tick-timer muted idle'
       continue
     }
     const left = Math.max(0, Math.round((t.endsAt - now) / 1000))
     e.textContent = left ? `${two(Math.floor(left / 60))}:${two(left % 60)}` : `${t.min} min up`
     e.className = `big tick-timer${left ? '' : ' done'}`
   }
+  for (const e of document.querySelectorAll('.timer-note')) {
+    const t = timers[e.dataset.timerNote]
+    const up = t && t.endsAt <= now
+    e.textContent = t ? [up ? '' : `of ${t.min} min`, t.note].filter(Boolean).join(' · ') : ''
+  }
+  for (const e of document.querySelectorAll('[data-timer-stop]')) {
+    const t = timers[e.dataset.timerStop]
+    e.textContent = t && t.endsAt <= now ? 'Clear' : 'Stop'
+    e.disabled = !t
+    // Red while it stops a running timer, as in the mod.
+    e.classList.toggle('timer-stop', !!t && t.endsAt > now)
+  }
+  checkAlarms(now)
 }
 setInterval(tick, 1000)
 
@@ -194,6 +1563,116 @@ function closeNote() {
   note = null
 }
 
+// The Blocks list: which blocks show, and in what order, like Claude Code's.
+// The page keeps the catalog the board last sent; arrange(ids) is how this
+// mode saves it (set below, where the page can write).
+let catalog = null
+let arrange = null
+// setPlace({ place } | { here: true }) → whether the board took it: the
+// weather's place, set where the page can write (set below, as arrange is).
+let setPlace = null
+function gotCatalog(list) {
+  if (!Array.isArray(list)) return
+  catalog = list
+  document.getElementById('blocks-btn').hidden = !arrange
+  // Only where moving a block can be saved.
+  document.getElementById('drag-hint').hidden = !arrange
+}
+function openBlocks() {
+  if (!catalog || !arrange) return
+  // A working copy: ticks change here, and only Save sends them. The order is
+  // the board's own: blocks are moved by dragging them on the board.
+  const rows = catalog.map(b => ({ ...b }))
+  const sheet = document.getElementById('sheet')
+  const panel = el('div', 'sheet')
+  const list = el('div', 'picks')
+  // Grouped by what they are about; your own blocks last.
+  const GROUP = { clock: 'Time', weather: 'Time', timer: 'Time', branch: 'Project', changes: 'Project', ci: 'Project', prs: 'Project', tests: 'Project', todo: 'Work', limits: 'Agents', context: 'Agents', live: 'Agents' }
+  const groupOf = b => (b.source === 'yours' ? 'Yours' : GROUP[b.id] ?? 'More')
+  for (const name of ['Work', 'Time', 'Project', 'Agents', 'More', 'Yours']) {
+    const own = rows.filter(b => groupOf(b) === name)
+    if (!own.length) continue
+    const group = el('div', 'pick-group')
+    const pills = el('div', 'pills')
+    for (const b of own) {
+      const pill = el('button', 'pick')
+      pill.append(el('span', 'tick'), el('span', '', b.title || b.id))
+      pill.title = b.source === 'yours' ? `your own · ${b.id}` : b.about || b.id
+      pill.setAttribute('aria-pressed', String(!!b.enabled))
+      pill.onclick = () => {
+        b.enabled = !b.enabled
+        pill.setAttribute('aria-pressed', String(b.enabled))
+      }
+      pills.append(pill)
+    }
+    group.append(el('h3', '', name), pills)
+    list.append(group)
+  }
+  const close = () => {
+    sheet.hidden = true
+    sheet.replaceChildren()
+  }
+  const save = el('button', 'primary', 'Save')
+  const cancel = el('button', '', 'Cancel')
+  cancel.onclick = close
+  save.onclick = async () => {
+    save.disabled = true
+    const ok = await arrange(rows.filter(b => b.enabled).map(b => b.id))
+    if (ok) close()
+    else save.disabled = false
+  }
+  const foot = el('div', 'foot')
+  foot.append(cancel, save)
+  panel.append(el('h2', '', 'Blocks'), el('div', 'muted', 'Tap to show or hide. Drag blocks on the board to move them.'), list, foot)
+  sheet.replaceChildren(panel)
+  sheet.hidden = false
+  // A click on the dimmed background closes the list. (A handler that returns
+  // false cancels the click, so this one returns nothing.)
+  sheet.onclick = e => {
+    if (e.target === sheet) close()
+  }
+}
+document.getElementById('blocks-btn').onclick = openBlocks
+
+// The sun and moon: switch light and dark, and keep the pick for next time.
+// Until you pick, the board follows the system, as it changes.
+// The icons are drawn as elements, never parsed from markup.
+const icon = shapes => {
+  const ns = 'http://www.w3.org/2000/svg'
+  const svg = document.createElementNS(ns, 'svg')
+  svg.setAttribute('viewBox', '0 0 24 24')
+  svg.setAttribute('aria-hidden', 'true')
+  for (const [tag, attrs] of shapes) {
+    const e = document.createElementNS(ns, tag)
+    for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v)
+    svg.append(e)
+  }
+  return svg
+}
+const MOON = () => icon([['path', { d: 'M20.5 14.5A8.5 8.5 0 0 1 9.5 3.5a8.5 8.5 0 1 0 11 11z' }]])
+const SUN = () => icon([['circle', { cx: 12, cy: 12, r: 4 }], ['path', { d: 'M12 2.5v2M12 19.5v2M4.6 4.6l1.4 1.4M18 18l1.4 1.4M2.5 12h2M19.5 12h2M4.6 19.4 6 18M18 6l1.4-1.4' }]])
+const themeBtn = document.getElementById('theme-btn')
+const drawTheme = () => {
+  const dark = document.documentElement.dataset.theme === 'dark'
+  themeBtn.replaceChildren(dark ? SUN() : MOON())
+  themeBtn.title = dark ? 'Light mode' : 'Dark mode'
+  themeBtn.setAttribute('aria-label', themeBtn.title)
+}
+themeBtn.onclick = () => {
+  const to = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'
+  document.documentElement.dataset.theme = to
+  try { localStorage.setItem('modboard.theme', to) } catch {}
+  drawTheme()
+}
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', e => {
+  let picked = null
+  try { picked = localStorage.getItem('modboard.theme') } catch {}
+  if (picked) return
+  document.documentElement.dataset.theme = e.matches ? 'dark' : 'light'
+  drawTheme()
+})
+drawTheme()
+
 function setBusy(on) {
   busy = on
   if (act) for (const b of document.querySelectorAll('button.act')) b.disabled = on
@@ -219,7 +1698,8 @@ document.addEventListener('pointercancel', released, true)
 
 // What a board looks like on screen: its blocks without their read times,
 // and whether its buttons can act.
-const looksOf = blocks => JSON.stringify([!!act, blocks.map(({ updatedAt, ...b }) => b)])
+// The minute too: who is live and which claims are idle change as time goes.
+const looksOf = blocks => JSON.stringify([!!act, Math.floor(Date.now() / 30_000), blocks.map(({ updatedAt, ...b }) => b)])
 
 function draw(blocks) {
   const key = looksOf(blocks)
@@ -235,18 +1715,28 @@ function draw(blocks) {
   const caret = focused && [note.input.selectionStart, note.input.selectionEnd]
   noteKept = false
   const root = document.getElementById('blocks')
+  contextCard = blocks.some(b => b.id === 'context')
+  liveCard = blocks.some(b => b.id === 'live')
   root.replaceChildren(
-    ...blocks.map(block => {
-      const card = el('section', `block${block.type === 'tasks' ? ' wide' : ''}`)
+    ...gather(blocks).map(block => {
+      const card = el('section', `block${block.type === 'tasks' ? ' wide' : SQUARE.has(block.id) ? ' square' : ''}`)
+      card.dataset.id = block.id
+      // What the card stands for in the saved order: its blocks, in order.
+      card.dataset.ids = (block.members ?? [block]).map(b => b.id).join(' ')
       card.append(el('h2', '', block.title))
       if (block.schemaVersion !== 1) card.append(el('div', 'error', `needs a newer modBOARD (block schema ${block.schemaVersion})`))
       else if (block.status === 'error') card.append(el('div', 'error', block.error))
       else if (block.status === 'loading') card.append(el('div', 'muted', 'loading…'))
+      else if (block.type === 'project') drawProject(block, card)
+      else if (block.id === 'weather') drawWeather(block, card)
       else if (VIEWS[block.type]) VIEWS[block.type](block, card)
       else card.append(el('pre', '', JSON.stringify(block.data, null, 2)))
       return card
     }),
   )
+  // Squares pair up on a narrow screen; one left over goes to the bottom.
+  const squares = root.querySelectorAll('.block.square')
+  if (squares.length % 2) squares[squares.length - 1].classList.add('odd')
   tick()
   if (note && !noteKept) note = null
   if (note && focused) {
@@ -255,26 +1745,172 @@ function draw(blocks) {
   }
 }
 
+// Moving blocks on the board itself, like widgets on a Mac desktop: press
+// anywhere on a block that isn't a control, drag it, and the others slide
+// aside; letting go saves the new order (through arrange, so only where the
+// page can save). A press that moves less than a few pixels is still a click.
+{
+  const grid = document.getElementById('blocks')
+  const CONTROLS = 'button, input, textarea, select, a, label, .note, .wx-form, .todo-seg'
+  // Slides each card from where it was (before) to where it is now.
+  const slide = (before, skip) => {
+    for (const c of grid.children) {
+      const was = before.get(c)
+      if (!was || c === skip) continue
+      const now = c.getBoundingClientRect()
+      const dx = was.left - now.left
+      const dy = was.top - now.top
+      if (dx || dy) c.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'none' }], { duration: 220, easing: 'cubic-bezier(.2, .8, .2, 1)' })
+    }
+  }
+  grid.addEventListener('pointerdown', e => {
+    // Only the blocks the Blocks list orders can move; Tasks always leads.
+    const ordered = id => !!catalog?.some(b => b.id === id)
+    const movable = c => c.dataset.ids.split(' ').every(ordered)
+    const card = e.target.closest('.block')
+    if (!card || !arrange || !movable(card) || e.button !== 0 || e.target.closest(CONTROLS)) return
+    const startOrder = [...grid.children].map(c => c.dataset.id).join()
+    const sx = e.clientX
+    const sy = e.clientY
+    const r0 = card.getBoundingClientRect()
+    const grabX = sx - r0.left
+    const grabY = sy - r0.top
+    let lifted = false
+    let lastTarget = null
+    // Where the card sits in the grid without its transform, so it can be
+    // drawn under the pointer wherever the grid has put it.
+    const follow = (x, y) => {
+      card.style.translate = ''
+      const at = card.getBoundingClientRect()
+      card.style.translate = `${x - grabX - at.left}px ${y - grabY - at.top}px`
+    }
+    const move = ev => {
+      if (!lifted) {
+        if (Math.hypot(ev.clientX - sx, ev.clientY - sy) < 6) return
+        lifted = true
+        card.classList.add('lifted')
+        document.body.classList.add('moving')
+        getSelection()?.removeAllRanges()
+      }
+      const over = [...grid.children].find(c => {
+        if (c === card || !movable(c)) return false
+        const b = c.getBoundingClientRect()
+        return ev.clientX >= b.left && ev.clientX <= b.right && ev.clientY >= b.top && ev.clientY <= b.bottom
+      })
+      // One swap per block the pointer enters: the grid reflows under it, and
+      // without this the two would trade places back and forth.
+      if (over && over !== lastTarget) {
+        const kids = [...grid.children]
+        const before = new Map(kids.map(c => [c, c.getBoundingClientRect()]))
+        grid.insertBefore(card, kids.indexOf(card) > kids.indexOf(over) ? over : over.nextSibling)
+        slide(before, card)
+      }
+      lastTarget = over ?? null
+      follow(ev.clientX, ev.clientY)
+    }
+    const end = async () => {
+      window.removeEventListener('pointermove', move)
+      window.removeEventListener('pointerup', end)
+      window.removeEventListener('pointercancel', end)
+      if (!lifted) return
+      document.body.classList.remove('moving')
+      // Settle into its place, then drop.
+      const from = card.style.translate
+      card.style.translate = ''
+      card.classList.remove('lifted')
+      if (from) card.animate([{ translate: from }, { translate: '0 0' }], { duration: 200, easing: 'cubic-bezier(.2, .8, .2, 1)' })
+      const ids = [...grid.children].flatMap(c => c.dataset.ids.split(' '))
+      if ([...grid.children].map(c => c.dataset.id).join() === startOrder) return
+      // Draw what is on screen now, so a refresh due at the release doesn't
+      // put the old order back while the new one saves.
+      if (lastBlocks) {
+        const byId = new Map(lastBlocks.map(b => [b.id, b]))
+        lastBlocks = ids.map(id => byId.get(id)).filter(Boolean)
+        drawnKey = looksOf(lastBlocks)
+      }
+      waitingDraw = null
+      busy = true
+      try { await arrange(ids.filter(ordered)) } finally { busy = false }
+    }
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', end)
+    window.addEventListener('pointercancel', end)
+  })
+}
+
 let lastBlocks = null
 let project = null
 function shown(blocks) {
   lastBlocks = blocks
+  const clock = blocks.find(b => b.id === 'clock')
+  if (clock?.data?.alarms) alarms = clock.data.alarms
+  ringFinished(blocks)
   draw(blocks)
+  // Live: just the project's name, when there is one. No clock: a board
+  // that stops updating says so instead.
   const state = document.getElementById('state')
-  state.textContent = `updated ${new Date().toLocaleTimeString()}${project ? ` · ${project}` : ''}`
+  state.textContent = project ?? ''
+  state.title = `updated ${new Date().toLocaleTimeString()}`
   state.className = 'muted'
+  lastOk = new Date()
+  document.getElementById('notice').hidden = true
+  document.getElementById('blocks').classList.remove('stale')
 }
+
+// When the board last answered, how to try again at once, how often it
+// tries by itself, and what to do about it: each way of getting the blocks
+// (below) sets these.
+let lastOk = null
+let retryNow = null
+let retryEvery = 10
+let fixText = null
 
 function failed(err) {
+  const why = String(err?.message ?? err)
   const state = document.getElementById('state')
-  state.textContent = `not updating: ${err.message ?? err}`
-  state.className = 'error'
+  state.textContent = 'Offline'
+  state.title = `Not updating: ${why}`
+  state.className = 'offline'
+  // The notice: what went wrong, since when, what to do, and Retry.
+  const notice = document.getElementById('notice')
+  const body = el('div', 'body')
+  const since = lastOk ? `last updated ${lastOk.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} · ` : ''
+  body.append(el('div', 'head', "Can't reach the board"), el('div', 'why', `${why} · ${since}retrying every ${retryEvery}s`))
+  if (fixText) body.append(fixText())
+  const again = el('button', '', 'Retry now')
+  again.onclick = async () => {
+    again.disabled = true
+    again.textContent = 'Retrying…'
+    await retryNow?.()
+    again.disabled = false
+    again.textContent = 'Retry now'
+  }
+  notice.replaceChildren(body, ...(retryNow ? [again] : []))
+  notice.hidden = false
+  document.getElementById('blocks').classList.toggle('stale', !!lastBlocks)
 }
 
+// A word about what just happened, at the foot of the window: a note goes
+// after a few seconds, an error stays until closed. It's about a moment,
+// not the board.
+let sayTimer = null
 function say(text, cls = 'muted') {
-  const said = document.getElementById('said')
-  said.textContent = text
-  said.className = cls
+  const toast = document.getElementById('toast')
+  clearTimeout(sayTimer)
+  if (!text) return void (toast.hidden = true)
+  const error = cls === 'error'
+  const x = el('button', 'x', '×')
+  x.setAttribute('aria-label', 'Close')
+  x.onclick = () => (toast.hidden = true)
+  toast.replaceChildren(el('span', '', text), x)
+  toast.className = error ? 'error' : ''
+  toast.setAttribute('role', error ? 'alert' : 'status')
+  toast.hidden = false
+  // Restart the entrance for a new message over an old one.
+  toast.style.animation = 'none'
+  void toast.offsetWidth
+  toast.style.animation = ''
+  if (!error) sayTimer = setTimeout(() => (toast.hidden = true), 4000)
 }
 
 // Three ways to get the blocks, same drawing:
@@ -288,6 +1924,16 @@ function say(text, cls = 'muted') {
 //    (lib/sidecar.mjs);
 //  - on its own (board serve), it reads /blocks.json.
 const sidecar = window.sidecar
+
+// The page this tab loaded, as the board last said it was; when the board
+// says it has a newer one, the tab reloads to it (lib/reload.mjs reloads the
+// board's own code; this is the page's part).
+let pageSeen = null
+function newPage(stamp) {
+  if (typeof stamp !== 'string' || !stamp) return
+  if (pageSeen === null) pageSeen = stamp
+  else if (stamp !== pageSeen) location.reload()
+}
 const inHost = !!sidecar || window.parent !== window
 
 if (inHost) {
@@ -354,18 +2000,68 @@ if (inHost) {
   let sent = 0
   let drawn = 0
   const fromResult = (result, seq) => {
+    // A side panel keeps this page open for as long as it runs: a new page
+    // (lib/web/board.html changed) reloads it. A host's own frame gets the
+    // page fresh each time it shows the board, so only the panel needs this.
+    if (sidecar) newPage(result?._meta?.page)
     if (result?.isError) throw new Error(result.content?.[0]?.text ?? 'board_view failed')
     if (!Array.isArray(result?.structuredContent?.blocks)) throw new Error('no blocks in the result')
     if (seq < drawn) return
     drawn = seq
     // A side panel may show a board other than the conversation's: say whose.
     project = typeof result._meta?.project === 'string' ? result._meta.project : project
+    gotCatalog(result.structuredContent.catalog)
     shown(result.structuredContent.blocks)
     tellSize()
   }
 
+  // Saving the Blocks list: through board_blocks, which the host offers only
+  // to a widget. Answers with the board as it now is.
+  arrange = async enabled => {
+    const seq = ++sent
+    try {
+      const result = await callTool('board_blocks', { enabled }, 0)
+      say(result?.content?.[0]?.text ?? '', result?.isError ? 'error' : 'muted')
+      if (result?.structuredContent?.blocks) fromResult({ structuredContent: result.structuredContent, _meta: result._meta }, seq)
+      return !result?.isError
+    } catch (err) {
+      say(err.message, 'error')
+      return false
+    }
+  }
+
+  // The weather's place: through board_weather, offered only to a widget.
+  setPlace = async args => {
+    const seq = ++sent
+    try {
+      const result = await callTool('board_weather', args, 0)
+      placeSaid(result?.content?.[0]?.text ?? '', !result?.isError)
+      if (result?.structuredContent?.blocks) fromResult({ structuredContent: result.structuredContent, _meta: result._meta }, seq)
+      return !result?.isError
+    } catch (err) {
+      placeSaid(err.message, false)
+      return false
+    }
+  }
+
+  // The alarms: through board_alarms, offered only to a widget. take answers
+  // with the one-offs due, for this page alone to ring.
+  alarmCall = async args => {
+    const seq = ++sent
+    try {
+      const result = await callTool('board_alarms', args, 0)
+      if (args.take) return { ok: !result?.isError, taken: result?.structuredContent?.taken }
+      if (args.timerTake !== undefined) return { ok: !result?.isError, ring: !!result?.structuredContent?.ring }
+      if (result?.structuredContent?.blocks) fromResult({ structuredContent: result.structuredContent, _meta: result._meta }, seq)
+      return { ok: !result?.isError, said: result?.content?.[0]?.text ?? '' }
+    } catch (err) {
+      return { ok: false, said: err.message }
+    }
+  }
+
   // Refresh only while someone can see the board: in view, in a window that
   // is showing, and with no action out (its answer brings the board).
+  fixText = () => el('div', 'fix', 'The app may have lost the board. Close the board and open it again, or press Retry.')
   let onScreen = true
   const looking = () => onScreen && document.visibilityState === 'visible'
   const refresh = () => {
@@ -393,6 +2089,11 @@ if (inHost) {
     if (err?.code !== -32601) return then(err)
     snapshotOnly = true
     act = null
+    arrange = null
+    setPlace = null
+    alarmCall = null
+    document.getElementById('blocks-btn').hidden = true
+    document.getElementById('drag-hint').hidden = true
     if (lastBlocks) draw(lastBlocks)
     const state = document.getElementById('state')
     state.textContent = 'a snapshot: this app doesn\'t let the board refresh or act'
@@ -430,7 +2131,48 @@ if (inHost) {
     .then(() => {
       // A sidecar gets no tool result to start from: it asks at once.
       if (sidecar) refresh()
-      setInterval(refresh, 10000)
+      // Sync inside an app (Codex, Claude Desktop, Antigravity's panel):
+      // nothing can be pushed to the widget, so it asks board_changes, which
+      // answers the moment the board changes, with the board, and asks
+      // again. While that works it reads on its own only every 30 s; when it
+      // doesn't (an older board, an app that ends a waiting call at once or
+      // fails it), every 5 s as before, trying the wait again now and then.
+      let waiting = false
+      let ticks = 0
+      setInterval(() => (!waiting || ++ticks % 6 === 0) && refresh(), 5000)
+      void (async () => {
+        let since = null
+        let quick = 0
+        let failures = 0
+        for (;;) {
+          if (!looking() || snapshotOnly) {
+            await new Promise(r => setTimeout(r, 1000))
+            continue
+          }
+          const asked = Date.now()
+          try {
+            const r = await callTool('board_changes', since ? { since } : {}, 20000)
+            if (r?.isError) throw new Error(r.content?.[0]?.text ?? 'board_changes failed')
+            const got = r?.structuredContent ?? {}
+            failures = 0
+            // Numbered as it lands, not as it was asked: it is the newest.
+            if (got.changed?.length && Array.isArray(got.blocks)) fromResult(r, ++sent)
+            else if (got.changed?.length) refresh()
+            since = got.stamp ?? null
+            // An app that answers every wait at once isn't holding it: poll.
+            quick = !got.changed?.length && Date.now() - asked < 1000 ? quick + 1 : 0
+            waiting = quick < 3
+            if (!waiting) await new Promise(r => setTimeout(r, 60_000))
+          } catch {
+            waiting = false
+            await new Promise(r => setTimeout(r, Math.min(60_000, 5_000 * 2 ** failures++)))
+          }
+        }
+      })()
+      retryNow = () => {
+        const seq = ++sent
+        return callTool('board_view', {}).then(r => fromResult(r, seq)).catch(unlessUnsupported(failed))
+      }
       // Back in view after a pause: catch up at once, not on the next tick.
       document.addEventListener('visibilitychange', refresh)
       window.addEventListener('focus', refresh)
@@ -448,10 +2190,12 @@ if (inHost) {
   const token = document.querySelector('meta[name="modboard-token"]')?.content
   let sent = 0
   let drawn = 0
-  const paint = (blocks, seq) => {
+  const paint = (body, seq) => {
+    newPage(body.page)
     if (seq < drawn) return
     drawn = seq
-    shown(blocks)
+    gotCatalog(body.catalog)
+    shown(body.blocks)
   }
   const refresh = async () => {
     if (busy) return
@@ -460,7 +2204,7 @@ if (inHost) {
       const res = await fetch('/blocks.json', { cache: 'no-store' })
       const body = await res.json()
       if (!res.ok) throw new Error(body.error ?? res.statusText)
-      paint(body.blocks, seq)
+      paint(body, seq)
     } catch (err) {
       failed(err)
     }
@@ -478,15 +2222,106 @@ if (inHost) {
         })
         const body = res.headers.get('content-type')?.startsWith('application/json') ? await res.json() : { said: await res.text() }
         say(body.said ?? res.statusText, res.ok ? 'muted' : 'error')
-        if (Array.isArray(body.blocks)) paint(body.blocks, seq)
+        if (Array.isArray(body.blocks)) paint(body, seq)
       } catch (err) {
         say(err.message, 'error')
       } finally {
         setBusy(false)
       }
     }
+  if (token)
+    arrange = async enabled => {
+      const seq = ++sent
+      try {
+        const res = await fetch('/api/blocks', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', 'x-modboard-token': token },
+          body: JSON.stringify({ enabled }),
+        })
+        const body = res.headers.get('content-type')?.startsWith('application/json') ? await res.json() : { said: await res.text() }
+        say(body.said ?? res.statusText, res.ok ? 'muted' : 'error')
+        if (Array.isArray(body.blocks)) paint(body, seq)
+        return res.ok
+      } catch (err) {
+        say(err.message, 'error')
+        return false
+      }
+    }
+  if (token)
+    setPlace = async args => {
+      const seq = ++sent
+      try {
+        const res = await fetch('/api/weather', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', 'x-modboard-token': token },
+          body: JSON.stringify(args),
+        })
+        const body = res.headers.get('content-type')?.startsWith('application/json') ? await res.json() : { said: await res.text() }
+        placeSaid(body.said ?? res.statusText, res.ok)
+        if (Array.isArray(body.blocks)) paint(body, seq)
+        return res.ok
+      } catch (err) {
+        placeSaid(err.message, false)
+        return false
+      }
+    }
+  if (token)
+    alarmCall = async args => {
+      const seq = ++sent
+      try {
+        const res = await fetch('/api/alarms', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', 'x-modboard-token': token },
+          body: JSON.stringify(args),
+        })
+        const body = res.headers.get('content-type')?.startsWith('application/json') ? await res.json() : { said: await res.text() }
+        if (args.take) return { ok: res.ok, taken: res.ok ? body.said : undefined }
+        if (args.timerTake !== undefined) return { ok: res.ok, ring: res.ok && !!body.said?.ring }
+        if (Array.isArray(body.blocks)) paint(body, seq)
+        return { ok: res.ok, said: body.said ?? res.statusText }
+      } catch (err) {
+        return { ok: false, said: err.message }
+      }
+    }
+  retryEvery = 5
+  retryNow = refresh
+  fixText = () => {
+    const fix = el('div', 'fix')
+    fix.append('The board server may have stopped. Start it again with ', el('code', '', `board serve${location.port ? ` --port ${location.port}` : ''}`), ', then press Retry.')
+    return fix
+  }
   refresh()
-  setInterval(refresh, 5000)
+  // Sync (lib/sync.mjs): the server says the moment the board, the alarms or
+  // the task file change, and the page reads them then. While it can, the
+  // page reads on its own only every 30 s (a lease running out changes no
+  // file); without it (an older server, the stream dropped, a board kept in
+  // a storage block), every 5 s as before.
+  // A burst of changes (several agents checking in at once) is read once:
+  // a change waits a moment for the rest. When the stream drops (the server
+  // reloading after an update, the machine waking), the page polls until it
+  // is back, then reads once, for anything missed while it was gone.
+  let pushed = false
+  let polls = 0
+  if (window.EventSource) {
+    const changes = new EventSource('/api/changes')
+    let heard = false
+    let soon = null
+    const changed = () => {
+      if (!soon) soon = setTimeout(() => ((soon = null), refresh()), BURST_MS)
+    }
+    changes.addEventListener('hello', e => {
+      try {
+        pushed = !!JSON.parse(e.data).board
+      } catch {
+        pushed = false
+      }
+      if (heard) changed()
+      heard = true
+    })
+    changes.addEventListener('change', changed)
+    changes.onerror = () => (pushed = false)
+  }
+  setInterval(() => (!pushed || ++polls % 6 === 0) && refresh(), 5000)
   document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && refresh())
 }
 </script>

@@ -34,6 +34,7 @@ test('serves the blocks and the page', async t => {
   const json = await ask(`${b.url}blocks.json`)
   assert.equal(json.status, 200)
   assert.equal(JSON.parse(json.body).blocks[0].type, 'tasks')
+  assert.match(JSON.parse(json.body).page, /^\d+(\.\d+)?$/, "the page's version, so an open tab reloads to a new page")
   const page = await ask(b.url)
   assert.equal(page.status, 200)
   assert.match(page.headers['content-security-policy'], /default-src 'none'/)
@@ -172,4 +173,106 @@ test('each run has its own token; a read-only dashboard has none and no buttons'
   t.after(ro.close)
   assert.doesNotMatch((await ask(ro.url)).body, /<meta name="modboard-token"/)
   assert.equal((await ask(`${ro.url}api/act`, { method: 'POST' })).status, 405)
+})
+
+test("the dashboard's Blocks list saves through its token, and only names that exist", async t => {
+  const saved = []
+  const arrange = ids => {
+    if (ids.includes('nope')) throw Object.assign(new Error('no block "nope"'), { code: 2 })
+    saved.push(ids)
+  }
+  const server = createBench(async () => [tasksBlock([])], { act: async () => 'ok', arrange, catalog: () => [{ id: 'clock', title: 'Clock', about: '', source: 'built-in', enabled: false }] })
+  const url = await listen(server, 0)
+  t.after(() => server.close())
+  const token = /name="modboard-token" content="([0-9a-f]{48})"/.exec((await ask(url)).body)[1]
+  assert.equal(JSON.parse((await ask(`${url}blocks.json`)).body).catalog[0].id, 'clock')
+  const post = (body, tok = token) =>
+    new Promise((resolve, reject) => {
+      const u = new URL(`${url}api/blocks`)
+      const req = http.request({ host: u.hostname, port: u.port, path: u.pathname, method: 'POST', headers: { host: u.host, 'content-type': 'application/json', 'x-modboard-token': tok } }, res => {
+        let out = ''
+        res.on('data', c => (out += c))
+        res.on('end', () => resolve({ status: res.statusCode, body: out }))
+      })
+      req.on('error', reject)
+      req.end(JSON.stringify(body))
+    })
+  assert.equal((await post({ enabled: ['clock'] }, 'f'.repeat(48))).status, 403)
+  assert.equal((await post({ enabled: ['clock'], run: 'x' })).status, 400)
+  assert.equal((await post({ enabled: ['nope'] })).status, 409)
+  const ok = await post({ enabled: ['clock'] })
+  assert.equal(ok.status, 200)
+  assert.equal(JSON.parse(ok.body).said, 'showing 1 blocks')
+  assert.deepEqual(saved, [['clock']])
+})
+
+// Under the reloading front, each fresh worker is given the same token: a tab
+// opened before a reload keeps working.
+test('a token given to the bench is the one its page carries and its writes need', async t => {
+  const token = 'ab'.repeat(24)
+  const server = createBench(async () => [tasksBlock([])], { act: async () => 'did', token })
+  const url = await listen(server, 0)
+  t.after(() => server.close())
+  assert.match((await ask(url)).body, new RegExp(`name="modboard-token" content="${token}"`))
+  const bad = createBench(async () => [tasksBlock([])], { act: async () => 'did', token: 'not-a-token' })
+  const badUrl = await listen(bad, 0)
+  t.after(() => bad.close())
+  assert.doesNotMatch((await ask(badUrl)).body, /content="not-a-token"/, 'only a real token is used')
+})
+
+test("the dashboard's Clock block sets, clears and takes alarms through its token", async t => {
+  const token = 'a'.repeat(48)
+  const alarms = { set: x => ({ set: x }), clear: x => ({ off: x === undefined ? 'all' : [x] }), take: () => ({ due: [], missed: [] }) }
+  const server = createBench(async () => [tasksBlock([])], { act: async () => 'ok', alarms, token })
+  const url = await listen(server, 0)
+  t.after(() => server.close())
+  const post = body =>
+    new Promise((resolve, reject) => {
+      const u = new URL(`${url}api/alarms`)
+      const req = http.request({ host: u.hostname, port: u.port, path: u.pathname, method: 'POST', headers: { 'content-type': 'application/json', 'x-modboard-token': token } }, res => {
+        let out = ''
+        res.on('data', c => (out += c))
+        res.on('end', () => resolve({ status: res.statusCode, body: res.headers['content-type'] === 'application/json' ? JSON.parse(out) : out }))
+      })
+      req.on('error', reject)
+      req.end(JSON.stringify(body))
+    })
+  assert.equal((await post({ set: '07:30' })).body.said, 'alarm set for 07:30, every day')
+  assert.equal((await post({ off: '07:30' })).body.said, 'alarm off for 07:30')
+  assert.equal((await post({ off: 'all' })).body.said, 'alarms off')
+  assert.deepEqual((await post({ take: true })).body.said, { due: [], missed: [] })
+  assert.equal((await post({ set: '1', off: 'all' })).status, 409)
+  assert.equal((await post({ ring: true })).status, 400)
+})
+
+test("the dashboard's Timer block starts, stops and takes its ring through its token", async t => {
+  const token = 'c'.repeat(48)
+  let rung = false
+  const alarms = {
+    timer: args => ({ timer: { endsAt: 1, min: args.minutes, ...(args.note ? { note: args.note } : {}) } }),
+    timerOff: () => ({ timer: null, stopped: true }),
+    timerTake: endsAt => ({ ring: endsAt === 1 && !rung && (rung = true) }),
+  }
+  const server = createBench(async () => [tasksBlock([])], { act: async () => 'ok', alarms, token })
+  const url = await listen(server, 0)
+  t.after(() => server.close())
+  const post = (body, key = token) =>
+    new Promise((resolve, reject) => {
+      const u = new URL(`${url}api/alarms`)
+      const req = http.request({ host: u.hostname, port: u.port, path: u.pathname, method: 'POST', headers: { 'content-type': 'application/json', 'x-modboard-token': key } }, res => {
+        let out = ''
+        res.on('data', c => (out += c))
+        res.on('end', () => resolve({ status: res.statusCode, body: res.headers['content-type'] === 'application/json' ? JSON.parse(out) : out }))
+      })
+      req.on('error', reject)
+      req.end(JSON.stringify(body))
+    })
+  const started = await post({ timer: 25, note: 'tea' })
+  assert.equal(started.body.said, 'timer set for 25 min')
+  assert.ok(Array.isArray(started.body.blocks), 'answers with the board, so the page redraws')
+  assert.equal((await post({ timer: 'off' })).body.said, 'timer stopped')
+  assert.deepEqual((await post({ timerTake: 1 })).body.said, { ring: true })
+  assert.deepEqual((await post({ timerTake: 1 })).body.said, { ring: false }, 'rung once')
+  assert.equal((await post({ off: 'all', note: 'x' })).status, 409, 'a note only with timer')
+  assert.equal((await post({ timer: 5 }, 'd'.repeat(48))).status, 403, 'not without the page\'s token')
 })

@@ -83,7 +83,8 @@ through each kind.
   doesn't: under "In progress", a row names only who ("claude 2").
 - **Colour only when something needs the person**: theme `warning` from
   70%, `error` from 90%, and alerts. Green is kept for the `modBOARD` logo
-  and for work that is moving (`1 active`), never for "fine". A task's kind
+  and for work that is moving (`1 active` on the band, `1 in progress` on
+  the pane), never for "fine". A task's kind
   is the one exception, in soft colours that stay quieter than the yellow.
 - **Bold means it opens**: the group headings, and a task title with a
   handoff, which carries the headings' arrow (`▾`/`▸`). Other titles are

@@ -18,6 +18,8 @@ more.
 | App | How | Board as | Tried |
 |---|---|---|---|
 | Claude Code | the modBOARD mod (`/plugin install`) | band and `/board` pane | yes |
+| Claude desktop app (Code tab) | the mod, plus `board launch` for the browser pane | the live board page beside the chat, buttons | yes (2026-11-28) |
+| Any browser | `board serve --open` | the live board page, buttons | yes |
 | Codex desktop app | the Codex plugin, below | live widget, buttons | yes, as the plugin: widget, Claim and Release |
 | Codex CLI | the Codex plugin, below | text | yes |
 | Claude Desktop | its MCP config, below | live widget, buttons | yes |
@@ -130,13 +132,42 @@ them isn't documented.
 
 ## Who can press the buttons
 
-The buttons go through `board_act`, which acts for the person. MCP Apps
-marks it for the widget only, but not every app keeps it from its model:
-Antigravity handed it to its model. So `board mcp` offers `board_act` only
-to an app that says, when it connects, that it draws MCP Apps (the
-`io.modelcontextprotocol/ui` extension). Codex's desktop app and Claude
-Desktop say so, and their buttons work; the Codex CLI and Antigravity
-don't, and their models see only `board_view`.
+The buttons go through tools that act for the person: `board_act` (Claim,
+Note, Release), `board_blocks` (the Blocks list), `board_weather`,
+`board_alarms` (the Clock and Timer blocks) and `board_changes` (staying in
+step, below). MCP Apps marks them for the widget only, but not every app
+keeps them from its model: Antigravity handed one to its model. So `board
+mcp` offers them only to an app that says, when it connects, that it draws
+MCP Apps (the `io.modelcontextprotocol/ui` extension). Codex's desktop app
+and Claude Desktop say so, and their buttons work; the Codex CLI doesn't,
+and its model sees only `board_view`. Antigravity's panel reaches them
+through its own bridge (`lib/sidecar.mjs`), which passes only `board_*`
+tools and names itself, so `board mcp` treats it as a display, never an
+agent.
+
+Two tools are for agents: `board_alarm` (ring the person, with a note) and
+`board_timer` (start or stop the shared timer). They are offered to every
+agent except Claude Code, where the mod gives its own, and never to
+Antigravity's panel.
+
+## Staying in step
+
+A change shows on every display at once, whoever made it:
+
+- **The board page** (`board serve`, and the Claude desktop app's pane)
+  hears from the server the moment the board, your alarms or the task file
+  change (`GET /api/changes`, server-sent events), and reads them once for
+  a burst of changes.
+- **The widget** in Codex and Claude Desktop, and **Antigravity's panel**,
+  can't be told, so they keep one `board_changes` call open, which `board
+  mcp` answers when something changes. If an app won't hold that call, the
+  widget checks every 5 seconds instead.
+- **The Claude Code mod** watches the same files itself, every second.
+
+Measured on a real board: under a second in Claude Desktop, Codex and
+Antigravity's panel; about a quarter of a second on the board page.
+Everything is read again every 30 seconds besides, for what changes no file
+(a claim running out).
 
 ## Presence
 

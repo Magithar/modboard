@@ -3,13 +3,76 @@
 All notable changes to modboard. Versions follow [semantic versioning](https://semver.org/).
 modboard was called agent-board until 0.5.0.
 
-## Unreleased
+## 0.12.0 — 2026-11-29
+
+The board leaves the terminal: the same live board, with its buttons, in the
+Claude desktop app, Codex, Claude Desktop, Antigravity and your browser, and
+every one of them in step.
+
+### Added
+
+- **The board in every app.** `board mcp` serves it as an MCP App: Codex's
+  desktop app and Claude Desktop draw it as a live widget with Claim, Note
+  and Release buttons, and a terminal host gets it as text. A Codex plugin
+  (`codex plugin add modboard@modboard`) brings the board and the skill;
+  `board antigravity` adds a side panel to Antigravity. `docs/HOSTS.md`
+  says, per app, how to connect and whether it has been tried.
+- **In the Claude desktop app, beside the chat.** Ask Claude to *open the
+  board*: `board launch` adds a `modboard` entry to the project's
+  `.claude/launch.json`, and the live board opens in the browser pane. The
+  first session in the desktop app says so once.
+- **A dashboard in your browser.** `board serve --open`: this machine only,
+  its buttons act for you, and only the page it served can press them (a
+  per-run token, its own origin, JSON only). `--read-only` turns them off.
+- **Every display in step.** A change shows everywhere at once, whoever made
+  it: the board page hears it from the server (`/api/changes`), the widgets
+  and Antigravity's panel keep one `board_changes` call open, and the mod
+  watches the files itself. Measured on a real board: under a second in
+  every app, about a quarter of a second on the page.
+- **Blocks everywhere.** A Blocks list on the board page ticks what shows,
+  for every app at once; drag a card to move it. Ready-made blocks for the
+  clock, the weather (Open-Meteo, nothing sent until you name a place), the
+  timer, your `task.md`, each agent's context, and who is live.
+- **Blocks of your own, in every app.** `board blocks add deploy --run
+  "<command>"` shows a command's first line on every display. Kept in your
+  own settings, never a project's, confirmed at a terminal, and run with the
+  project's own folders off `PATH`.
+- **Network guard.** A block that needs the network names its hosts and gets
+  HTTPS to those alone, no redirects; `board blocks network off` stops all
+  of it.
+- **Alarms on every display.** `board alarm 7:30 --days mon-fri` rings on
+  every open board page and in Claude Code. An agent rings you once with
+  `board_alarm` (now, at a time, or in some minutes), on the first display
+  open.
+- **One timer for every display.** `board timer 25 --note "the build"`, the
+  Timer block's buttons, `/board timer`, or an agent's `board_timer`. In the
+  mod its length turns like `P0` (5 to 60 min); stop is red while it runs.
+  It rings once, on the first display that watched it run down.
+- **The board picks up new code by itself.** `board mcp` and `board serve`
+  run a small front and a worker; when the board's code changes, a fresh
+  worker takes over between requests, so an app never needs restarting after
+  an update.
+
+### Changed
+
+- **The mod's task section is called Tasks**, as on the board page, on the
+  Blocks and Order tabs. Under the pane's title, a Tasks line gives the
+  page's three totals: `Tasks  1 in progress · 7 waiting · 21 done`. The
+  counts left the title line. Settings that say `work` keep working.
+- **Buttons only where a person presses them.** The widget's tools are
+  offered only to an app that draws MCP Apps, since Antigravity showed that
+  an app may hand a widget-only tool to its model. Antigravity's panel is
+  treated as a display, never an agent.
+- **One block contract (v1)** feeds every display; a malformed block shows
+  as an error card that says why.
 
 ### Fixed
 
 - **The storage contract no longer fails on a slow machine.** Its test for
   a refused stale write gave the new owner a 50 ms lease, which could run
   out before the test read it back. The new owner now holds a minute.
+- **Finding the board no longer runs a project's own `git`**: the lookup
+  leaves the project's folders off `PATH`, as blocks do.
 
 ## 0.11.1 — 2026-11-25
 

@@ -131,7 +131,12 @@ one yourself, start Claude Code with `BOARD_AGENT=frontend`.
 board add "Add a login page" --accept "signing in works"
 ```
 
-Then type `/board` in Claude Code.
+Then type `/board` in Claude Code. In the **Claude desktop app**, ask
+Claude to *open the board*: the live board opens in the browser pane beside
+the chat, with its buttons, and updates as agents work. (Behind it,
+`board launch` adds a `modboard` entry to the project's
+`.claude/launch.json`, which the pane starts. It names this machine's paths,
+so keep it out of git.) The first session in the desktop app says so once.
 
 **4. Choose what's on it (optional).** Open `/config` and list the blocks you
 want in `band` and `pane`, or name a command to make your own. See
@@ -235,7 +240,7 @@ or as `--note=--dry-run was clean`.
 
 **Claude Code** gets these tools: `board_list`, `board_show`, `board_add`,
 `board_claim`, `board_note`, `board_check`, `board_who`, `board_release`, `board_done`,
-`board_alarm`, `board_alarm_off` and `board_location`. Any tool call renews the session's claims.
+`board_alarm`, `board_alarm_off`, `board_timer` and `board_location`. Any tool call renews the session's claims.
 `board_claim` with no id takes the next ready task; `board_add` takes `after`
 and `labels`, and `board_done` takes `review`.
 
@@ -264,7 +269,7 @@ Antigravity ([docs/HOSTS.md](docs/HOSTS.md)).
 board serve --open
 ```
 
-The board in your own browser, refreshing every few seconds: who's on what,
+The board in your own browser, updated the moment it changes: who's on what,
 the blocks you turned on, and Claim, Note and Release buttons that act for
 you (`BOARD_AGENT`, else `human`). It's the same page the apps draw.
 
@@ -274,6 +279,10 @@ you (`BOARD_AGENT`, else `human`). It's the same page the apps draw.
   that only the page it serves carries; a request without it, from another
   site, or not JSON is refused. Every press is then checked like any other
   claim, note or release.
+- **Blocks** (top right) lists every block: tick what shows. To move a
+  block, drag it on the board itself. Saving changes your settings, so every
+  app shows the same. It's the same in the widget in Codex, Claude Desktop
+  and Antigravity. It can switch your own blocks on or off, never add one.
 - `--port 4477` picks the port, `--dir <project>` the project, and
   `--read-only` turns the buttons off. Ctrl-C stops it.
 
@@ -375,6 +384,9 @@ root or in `docs/`, the pane shows what's left in it under **To do**.
 - **Priorities** are read from a heading (`## P0 — launch`, `## Sync (P1)`),
   an item (`- [ ] P2 Benchmarks`, which wins over its heading), or a table with
   a Priority column.
+- **Kinds** come from a tag at the end of an item (`- [ ] Login loops #bug`)
+  or a Kind column in a table. On the board page, a pill for each kind
+  filters the list, and priority is a control you click, drag or swipe across.
 - **Only what's left shows.** Checked-off items, struck-through items
   (`~~old~~`) and done table rows stay out of the list.
 - **It's read-only.** The board never writes the file, and its items can't be
@@ -416,7 +428,7 @@ pane: work,todo,compact,usage           (the default)
 |---|:-:|:-:|---|
 | `summary` | ✓ | | what's waiting and active, and the unfinished boxes |
 | `board` | ✓ | | the `blocks` and `modBOARD` buttons |
-| `work` | | ✓ | who's doing what: In progress, Unfinished, Not started and Done |
+| `work` | | ✓ | who's doing what, under a Tasks line with the board page's totals (in progress, waiting, done): In progress, Unfinished, Not started and Done. Listed as **Tasks** on the Blocks and Order tabs |
 | `todo` | | ✓ | your task.md under To do |
 | `project` | | ✓ | where the project stands, under a Project heading: the ready-made blocks you turned on and your command blocks, each with its age, or `not updating` when its command keeps failing (`checks` still works as its old name) |
 | `compact` | ✓ | ✓ | the context window as a bar, and a button that compacts the conversation |
@@ -425,6 +437,7 @@ pane: work,todo,compact,usage           (the default)
 | `effort` | ✓ | ✓ | the effort level; click to step through |
 | `clock` | ✓ | ✓ | the time |
 | `pixel-clock` | ✓ | ✓ | the time in large pixel digits, the weather beside it, and the alarm |
+| `timer` | ✓ | ✓ | the timer every board shares: `⏱ 14:52` on the band; on the pane, its length and start, stop or clear |
 | `weather` | ✓ | | the temperature and conditions: `☀ 18°` |
 | `context` | ✓ | ✓ | context fill and the session's cost, as text |
 | `agents` | | ✓ | who is live on the board |
@@ -509,6 +522,12 @@ In the band it shows the time plainly, and the next alarm: `09:41  ⏰ 07:30`.
   asked or something needs you, and it rings now at most once a minute.
   Ask Claude to turn the alarm off and it uses `board_alarm_off`: it stops one
   ringing and clears the alarms, all of them or just one time (`2pm`).
+- **Timer.** Put `timer` on the pane for the board's one timer: the length is a
+  button that turns like To do's `P0` (5, 10, 15, 25, 45, 60 min), then
+  **start**; while it runs, **stop**; once it's up, **clear**. The band shows
+  `⏱ 14:52`. For any other length, `/board timer 40 the build`, or ask
+  Claude ("set a 40 min timer for the build"): it uses `board_timer`.
+  `/board timer off` stops it. It is the same timer as the board page's.
 
 ### Model and effort
 
@@ -561,6 +580,7 @@ the CLI directly.
 | **Ready work** | A task added `--after` other tasks waits until they are done; `claim` refuses it until then. `claim --next` picks the first ready task (lowest id, with every `--label` asked for) and claims it in the same locked step, so racing agents each get a different one. |
 | **Lease lengths** | `--lease 1h` on `claim` or `heartbeat` sets how long that claim lasts between renewals; the claim keeps it until it ends. |
 | **A ledger** | Every change, lost claims included, is appended to `ledger.jsonl`. `board doctor` checks it against the board. |
+| **Every display in step** | A change shows everywhere at once, whoever made it. `board serve` watches the board, `alarms.json` and the task file, and tells each open page the moment one changes; the Claude Code mod watches the same files itself; the board inside Claude Desktop, Codex and Antigravity keeps one call open that `board mcp` answers when they change. Bursts (several agents at once) are read once. Each display still reads everything every 30 s, for what changes no file (a claim running out). |
 
 <details>
 <summary><b>More detail</b></summary>
@@ -633,7 +653,10 @@ tests    npm test passed · 4 min ago · T-004
 | `tests` | the last check an agent recorded with `board check`; it never runs your tests | nothing |
 | `weather` | the weather where you set, from Open-Meteo: `☀ 24° clear · H 30° · Bengaluru` | `board weather <place>` |
 | `clock` | the time where you are, ticking (the board page only) | nothing |
-| `timer` | a countdown: 5, 15, 25 min or your own (the board page only) | nothing |
+| `timer` | one countdown for every board page and the Claude Code mod: 5, 15, 25 min, your own, or one an agent starts | nothing |
+| `todo` | what is left in the project's own `task.md` (or `tasks.md`, `todo.md`), most urgent first | nothing |
+| `context` | how full each agent's conversation is: Claude Code sessions (with the mod) and Codex. With it on, the board page's Limits card leaves context out | nothing |
+| `live` | who is on the board: every Claude Code, Codex and Antigravity session, green while it checks in. With it on, the board page's Tasks card counts who is live instead of naming them. The mod has its own Live line | nothing |
 
 **Weather.** `board weather Bengaluru` (or `board weather 12.97,77.59`, and
 `--fahrenheit`) sets the place in your settings and turns the block on;
@@ -641,6 +664,22 @@ tests    npm test passed · 4 min ago · T-004
 place: then the name goes once to Open-Meteo's geocoding, and after that only
 the coordinates, to its forecast, every 15 minutes. No key, no account, and
 no guess from your IP.
+
+**Alarms.** `board alarm 7:30` rings every day at 7:30 on every open board
+page and in Claude Code with the mod; add `--days mon-fri` (or `weekends`,
+`mon,wed,fri`) for only some days. `board alarm off [7:30]` clears them, and
+the Clock block has the same as buttons, with a time picker and the days. An agent rings you with
+`board alarm --note "deploy is green"` (now), `--at 18:00` or `--in 20`, or
+the `board_alarm` tool: that one rings once, on the first board open. A task
+added with `--ring` rings when it is done. Kept in `alarms.json` beside your
+settings.
+
+**Timer.** `board timer 25` starts the one timer every board page and the
+Claude Code mod show (`--note "the build"` says what for), `board timer`
+says how it stands, and `board timer off` stops it. Agents use the
+`board_timer` tool. When it runs out it rings once, on the first open
+display that watched it run down, not on every one; every display then says
+`25 min up` until cleared, for up to an hour. Kept in `alarms.json` too.
 
 **Network.** A block that needs the network names the hosts it reaches, and
 gets only a guarded fetch: HTTPS, to those hosts, on the usual port, with no
@@ -652,8 +691,10 @@ commands you wrote and run with your access, so this doesn't limit them.
 
 **Clock and timer** are drawn by the board page itself (the dashboard, and
 the widget in Codex, Claude Desktop and Antigravity), ticking every second in
-your own time zone. A timer belongs to the window it runs in and changes
-nothing on the board. Claude Code has its own clock, so they don't show there.
+your own time zone. The timer is one for every display: started on any board
+page, in the Claude Code mod or by an agent, it counts down on all of them.
+Claude Code has its own clock blocks, so the board's Clock doesn't show
+there.
 
 On the blocks list the groups sit below the single blocks, folded: `▶ Project`
 holds these, `▶ Limits` the bars. Press a group's row to open or fold it. A
@@ -1070,6 +1111,13 @@ with the latest Claude Code.
   doesn't run the check itself.
 - **The task file is read-only.** Add an item with `board add` to work it
   through the board.
+- **Updates take up to a second.** The board page in the browser, the
+  board inside Claude Desktop and Codex, and the Antigravity panel show a
+  change within about half a second; the Claude Code mod within about a
+  second. Inside an app the board asks it to wait for the next change (it
+  can't be told), and falls back to checking every 5 seconds if the app
+  won't hold that call. A board kept in a storage block has no file to
+  watch, so every display checks it every few seconds.
 
 ---
 

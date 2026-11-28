@@ -1,8 +1,9 @@
 // Ready-made blocks (board blocks): what they show, and what a project can't
 // make them do.
 
-import { execFile, execFileSync } from 'node:child_process'
+import { execFile, execFileSync, spawn } from 'node:child_process'
 import fs from 'node:fs'
+import http from 'node:http'
 import os from 'node:os'
 import path from 'node:path'
 import { test } from 'node:test'
@@ -77,7 +78,7 @@ test('on and off are kept in your own settings, and --all lists every block', ()
   json(root, ['blocks', 'off', 'ci'], { BOARD_SETTINGS_FILE: settings })
   assert.deepEqual(JSON.parse(fs.readFileSync(settings, 'utf8')).blocks.enabled, ['branch'])
   const all = json(root, ['blocks', '--all'], { BOARD_SETTINGS_FILE: settings }).all
-  assert.deepEqual(all.map(b => [b.id, b.enabled]), [['branch', true], ['changes', false], ['ci', false], ['prs', false], ['tests', false], ['clock', false], ['timer', false], ['weather', false]])
+  assert.deepEqual(all.map(b => [b.id, b.enabled]), [['branch', true], ['changes', false], ['ci', false], ['prs', false], ['tests', false], ['clock', false], ['todo', false], ['timer', false], ['limits', false], ['context', false], ['live', false], ['weather', false]])
   assert.equal(board(root, ['blocks', 'on', 'nope'], { BOARD_SETTINGS_FILE: settings }).code, 4)
 })
 
@@ -313,6 +314,178 @@ test('weather says when no place is set, and reads the forecast for the one that
   }
 })
 
+// Limits: each agent's plan usage, read where it keeps it. Claude's is saved
+// by the mod (board limits); Codex's is the last reading in its newest
+// session log. Only kinds, percents and reset times are kept.
+function withLimitHomes(fn) {
+  return async () => {
+    const prior = { s: process.env.BOARD_SETTINGS_FILE, c: process.env.CODEX_HOME, a: process.env.ANTIGRAVITY_DAEMON_DIR }
+    const dir = tmp()
+    process.env.BOARD_SETTINGS_FILE = path.join(dir, 'settings.json')
+    process.env.CODEX_HOME = path.join(dir, 'codex')
+    process.env.ANTIGRAVITY_DAEMON_DIR = path.join(dir, 'antigravity')
+    try {
+      await fn(dir)
+    } finally {
+      prior.s === undefined ? delete process.env.BOARD_SETTINGS_FILE : (process.env.BOARD_SETTINGS_FILE = prior.s)
+      prior.c === undefined ? delete process.env.CODEX_HOME : (process.env.CODEX_HOME = prior.c)
+      prior.a === undefined ? delete process.env.ANTIGRAVITY_DAEMON_DIR : (process.env.ANTIGRAVITY_DAEMON_DIR = prior.a)
+    }
+  }
+}
+
+test('Claude limits are saved by board limits and shown as bars, the weekly one left off', withLimitHomes(async dir => {
+  const { runBlock } = await import('../lib/ready-blocks.mjs')
+  const { lineBlock } = await import('../lib/block-data.mjs')
+  assert.equal((await runBlock('limits', tmp())).state, 'empty')
+  const reading = { limits: [
+    { kind: 'five_hour', percentUsed: 42.4, resetsAt: '2026-11-27T18:00:00Z', tokens: 'not kept' },
+    { kind: 'seven_day', percentUsed: 12 },
+    { kind: 'spend_limit', percentUsed: 140 },
+    { kind: 'Bad Kind!', percentUsed: 5 },
+  ], costUsd: 3 }
+  const env = { BOARD_SETTINGS_FILE: process.env.BOARD_SETTINGS_FILE }
+  const r = board(tmp(), ['limits', '--', JSON.stringify(reading)], env)
+  assert.equal(r.code, 0, r.out)
+  const saved = JSON.parse(fs.readFileSync(path.join(dir, 'limits.json'), 'utf8'))
+  assert.deepEqual(saved.limits, [
+    { kind: 'five_hour', percentUsed: 42.4, resetsAt: '2026-11-27T18:00:00.000Z' },
+    { kind: 'seven_day', percentUsed: 12 },
+    { kind: 'spend_limit', percentUsed: 100 },
+  ])
+  assert.equal('costUsd' in saved, false)
+
+  const at = Date.parse(saved.at)
+  const now = Date.parse('2026-11-27T17:00:00Z') > at ? Date.parse('2026-11-27T17:00:00Z') : at + 60_000
+  const line = await runBlock('limits', tmp(), { now: Math.min(now, at + 60_000) })
+  assert.equal(line.state, 'ok')
+  assert.deepEqual(line.meters.map(m => [m.agent, m.label]), [['Claude', '5-hour limit'], ['Claude', 'spend limit']])
+  assert.equal(line.meters[1].percent, 100)
+  assert.deepEqual(lineBlock(line, { title: 'Limits' }).data.meters, line.meters)
+  // No session has measured in a while: it says so; after a week, it's gone.
+  assert.match((await runBlock('limits', tmp(), { now: at + 2 * 3_600_000 })).text, /^Claude: .* \(read 2 h ago\)$/)
+  assert.equal((await runBlock('limits', tmp(), { now: at + 8 * 86_400_000 })).state, 'empty')
+
+  assert.equal(board(tmp(), ['limits', '--', 'not json'], env).code, 2)
+  assert.equal(board(tmp(), ['limits', '--', '{"nope":1}'], env).code, 2)
+
+  // Each Claude Code session's context, under its board name; gone when the session ends.
+  const say = reading => board(tmp(), ['limits', '--', JSON.stringify(reading)], env)
+  assert.equal(say({ limits: [], context: { session: 'claude 1', percent: 31.6 } }).code, 0)
+  assert.equal(say({ context: { session: 'claude 2', percent: 120 } }).code, 0, 'a context alone is fine')
+  assert.equal(say({ context: { session: '../../etc', percent: 5 } }).code, 2, 'only a board name')
+  const both = await runBlock('limits', tmp())
+  assert.deepEqual(both.meters.filter(m => m.kind === 'context').map(m => [m.label, m.percent]).sort(), [['context · claude 1', 32], ['context · claude 2', 100]])
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(dir, 'limits.json'), 'utf8')).limits.length, 3, 'a reading with no limits keeps the last ones')
+  assert.equal(say({ context: { session: 'claude 2', ended: true } }).code, 0)
+  assert.deepEqual((await runBlock('limits', tmp())).meters.filter(m => m.kind === 'context').map(m => m.label), ['context · claude 1'])
+  // The Context block: the context bars alone, named by agent and session.
+  const context = await runBlock('context', tmp())
+  assert.deepEqual(context.meters.map(m => m.kind), ['context'])
+  assert.match(context.text, /^Claude · claude 1 32%$/)
+}))
+
+test("Codex limits come from the end of its newest session log, and a window that has reset reads 0%", withLimitHomes(async dir => {
+  const { runBlock } = await import('../lib/ready-blocks.mjs')
+  const day = path.join(dir, 'codex', 'sessions', '2026', '11', '20')
+  fs.mkdirSync(day, { recursive: true })
+  const reading = (ts, five, week) => JSON.stringify({ timestamp: ts, type: 'event_msg', payload: { type: 'token_count', info: { total_token_usage: 999, last_token_usage: { input_tokens: 25840 }, model_context_window: 258400 }, rate_limits: {
+    primary: { used_percent: five, window_minutes: 300, resets_at: Date.parse('2026-11-27T18:00:00Z') / 1000 },
+    secondary: { used_percent: week, window_minutes: 10080, resets_at: Date.parse('2026-12-01T00:00:00Z') / 1000 },
+  } } })
+  // An older log, and a newer one that started earlier but was written last.
+  const older = path.join(day, 'rollout-b.jsonl')
+  const newer = path.join(day, 'rollout-a.jsonl')
+  fs.writeFileSync(older, reading('2026-11-27T15:00:00Z', 90, 90) + '\n')
+  fs.utimesSync(older, new Date('2026-11-27T15:00:00Z'), new Date('2026-11-27T15:00:00Z'))
+  fs.writeFileSync(newer, ['{"cut', reading('2026-11-27T16:00:00Z', 10, 20), reading('2026-11-27T16:30:00Z', 16.4, 33), '{"type":"response_item"}'].join('\n') + '\n')
+  fs.utimesSync(newer, new Date('2026-11-27T16:30:00Z'), new Date('2026-11-27T16:30:00Z'))
+
+  const line = await runBlock('limits', tmp(), { now: Date.parse('2026-11-27T16:40:00Z') })
+  assert.equal(line.text, 'Codex: 5-hour limit 16% · weekly limit 33% · context 10%', "and how full the session's context is")
+  assert.deepEqual(line.meters[0], { agent: 'Codex', kind: 'codex_300m', label: '5-hour limit', percent: 16, resetsAt: '2026-11-27T18:00:00.000Z', readAt: '2026-11-27T16:30:00Z' })
+  assert.equal(JSON.stringify(line).includes('999'), false, 'token counts stay in the log')
+
+  const later = await runBlock('limits', tmp(), { now: Date.parse('2026-11-27T19:00:00Z') })
+  assert.deepEqual(later.meters.map(m => [m.label, m.percent, 'resetsAt' in m]), [['5-hour limit', 0, false], ['weekly limit', 33, true], ['context', 10, false]])
+  assert.match(later.text, /\(read 2 h ago\)$/)
+
+  // With Claude's reading too: both, newest first.
+  board(tmp(), ['limits', '--', JSON.stringify({ limits: [{ kind: 'five_hour', percentUsed: 50 }] })], { BOARD_SETTINGS_FILE: process.env.BOARD_SETTINGS_FILE })
+  const saved = Date.parse(JSON.parse(fs.readFileSync(path.join(dir, 'limits.json'), 'utf8')).at)
+  const both = await runBlock('limits', tmp(), { now: saved + 1000 })
+  assert.deepEqual([...new Set(both.meters.map(m => m.agent))], saved > Date.parse('2026-11-27T16:30:00Z') ? ['Claude', 'Codex'] : ['Codex', 'Claude'])
+}))
+
+test("Antigravity limits are asked of its own local server, with the port and token it leaves; anything else is no reading", withLimitHomes(async dir => {
+  const { runBlock } = await import('../lib/ready-blocks.mjs')
+  const seen = []
+  let reply = { response: { groups: [
+    { displayName: 'Gemini Models', buckets: [{ bucketId: 'gemini-weekly', window: 'weekly', remainingFraction: 0.75, resetTime: '2026-12-04T14:59:49Z' }] },
+    { displayName: 'Claude and GPT models', buckets: [
+      { bucketId: '3p-weekly', window: 'weekly', remainingFraction: 1 },
+      { bucketId: '3p-5h', window: '5h', remainingFraction: 0.1, resetTime: '2026-11-27T20:00:00Z' },
+      { bucketId: 'odd', window: 'weekly', remainingFraction: 'lots' },
+    ] },
+  ] } }
+  const server = http.createServer((req, res) => {
+    seen.push({ url: req.url, token: req.headers['x-codeium-csrf-token'], method: req.method })
+    res.setHeader('content-type', 'application/json')
+    res.end(typeof reply === 'string' ? reply : JSON.stringify(reply))
+  })
+  await new Promise(r => server.listen(0, '127.0.0.1', r))
+  try {
+    const now = Date.parse('2026-11-27T19:00:00Z')
+    assert.equal((await runBlock('limits', tmp(), { now })).state, 'empty', 'no daemon file: no reading')
+    fs.mkdirSync(path.join(dir, 'antigravity'))
+    fs.writeFileSync(path.join(dir, 'antigravity', 'hub_1.json'), JSON.stringify({ httpPort: server.address().port, csrfToken: 'tok' }))
+    const line = await runBlock('limits', tmp(), { now })
+    assert.deepEqual(seen.at(-1), { url: '/exa.language_server_pb.LanguageServerService/RetrieveUserQuotaSummary', token: 'tok', method: 'POST' })
+    assert.equal(line.text, 'Antigravity: Gemini · weekly limit 25% · Claude and GPT · weekly limit 0% · Claude and GPT · 5-hour limit 90%')
+    assert.deepEqual(line.meters[0], { agent: 'Antigravity', kind: 'ag_gemini-weekly', label: 'Gemini · weekly limit', percent: 25, resetsAt: '2026-12-04T14:59:49.000Z', readAt: new Date(now).toISOString() })
+    assert.equal(JSON.stringify(line).includes('tok'), false, 'the token stays out of the block')
+
+    reply = 'not json'
+    assert.equal((await runBlock('limits', tmp(), { now })).state, 'empty', 'a reply it does not understand is no reading')
+    reply = { something: 'else' }
+    assert.equal((await runBlock('limits', tmp(), { now })).state, 'empty')
+    fs.writeFileSync(path.join(dir, 'antigravity', 'hub_1.json'), JSON.stringify({ httpPort: 'x', csrfToken: 'tok' }))
+    assert.equal((await runBlock('limits', tmp(), { now })).state, 'empty', 'a bad port is never asked')
+  } finally {
+    server.close()
+  }
+}))
+
+test('in an app, Limits shows only that agent; Antigravity points to its View Usage menu when it has no reading', async () => {
+  const { limitsFor } = await import('../lib/ready-blocks.mjs')
+  const at = '2026-11-27T16:00:00Z'
+  const now = Date.parse(at) + 60_000
+  const line = { id: 'limits', state: 'ok', text: 'both', meters: [
+    { agent: 'Claude', kind: 'five_hour', label: '5-hour limit', percent: 42, readAt: at },
+    { agent: 'Codex', kind: 'codex_300m', label: '5-hour limit', percent: 16, readAt: at },
+  ] }
+  assert.equal(limitsFor(line, null), line, 'no app: every agent')
+  assert.deepEqual(limitsFor(line, 'Codex', now), { ...line, meters: [line.meters[1]], text: 'Codex: 5-hour limit 16%' })
+  assert.equal(limitsFor(line, 'Claude', now).text, 'Claude: 5-hour limit 42%')
+  assert.deepEqual(limitsFor(line, 'Antigravity'), { id: 'limits', state: 'empty', text: 'no reading from Antigravity: its usage is in its View Usage menu (the model picker)' })
+  const ag = { agent: 'Antigravity', kind: 'ag_3p-5h', label: 'Claude and GPT · 5-hour limit', percent: 10, readAt: at }
+  assert.equal(limitsFor({ ...line, meters: [...line.meters, ag] }, 'Antigravity', now).text, 'Antigravity: Claude and GPT · 5-hour limit 10%')
+  assert.deepEqual(limitsFor({ ...line, meters: [line.meters[0]] }, 'Codex'), { id: 'limits', state: 'empty', text: 'no reading from Codex yet' })
+  const other = { id: 'branch', state: 'ok', text: 'main' }
+  assert.equal(limitsFor(other, 'Codex'), other, 'other blocks are left alone')
+})
+
+test("here is this machine's place from its IP, asked of ipapi.co only, and only its city and coordinates kept", async () => {
+  const { placeFromIp } = await import('../lib/ready-blocks.mjs')
+  const urls = []
+  const reply = body => async url => (urls.push(url), body)
+  assert.deepEqual(await placeFromIp({ get: reply({ city: 'Bengaluru', latitude: 12.97, longitude: 77.59, ip: '1.2.3.4', org: 'x' }) }), { name: 'Bengaluru', latitude: 12.97, longitude: 77.59 })
+  assert.deepEqual(urls, ['https://ipapi.co/json/'])
+  assert.deepEqual(await placeFromIp({ get: reply({ latitude: 12.97, longitude: 77.59 }) }), { name: '12.97,77.59', latitude: 12.97, longitude: 77.59 })
+  assert.equal(await placeFromIp({ get: reply({ error: true, reason: 'RateLimited' }) }), null)
+  assert.equal(await placeFromIp({ get: reply({ latitude: 200, longitude: 0 }) }), null)
+})
+
 test('a place is coordinates as given, or a name looked up once; board weather turns the block on and off', async () => {
   const { findPlace } = await import('../lib/ready-blocks.mjs')
   const never = async () => assert.fail('coordinates are not looked up')
@@ -331,19 +504,80 @@ test('a place is coordinates as given, or a name looked up once; board weather t
   const kept = JSON.parse(fs.readFileSync(settings, 'utf8'))
   assert.deepEqual(kept.weather, { name: '12.97,77.59', latitude: 12.97, longitude: 77.59, fahrenheit: true })
   assert.deepEqual(kept.blocks.enabled, ['weather'])
+  // The mod passes the place it found, by coordinates and with its name; the
+  // board says its place back with the coordinates. Setting it again leaves
+  // the block where it is on the board.
+  board(root, ['blocks', 'on', 'clock'], { BOARD_SETTINGS_FILE: settings })
+  board(root, ['weather', '52.52,13.41', '--name', 'Berlin'], { BOARD_SETTINGS_FILE: settings })
+  assert.deepEqual(json(root, ['weather'], { BOARD_SETTINGS_FILE: settings }), { weather: 'Berlin', latitude: 52.52, longitude: 13.41, fahrenheit: false })
+  assert.deepEqual(JSON.parse(fs.readFileSync(settings, 'utf8')).blocks.enabled, ['weather', 'clock'])
+  assert.equal(board(root, ['weather', '52.52,13.41', '--name', 'x'.repeat(61)], { BOARD_SETTINGS_FILE: settings }).code, 2)
   board(root, ['weather', 'off'], { BOARD_SETTINGS_FILE: settings })
   const off = JSON.parse(fs.readFileSync(settings, 'utf8'))
   assert.equal(off.weather, undefined)
-  assert.deepEqual(off.blocks.enabled, [])
+  assert.deepEqual(off.blocks.enabled, ['clock'])
 })
 
 test('clock and timer are drawn by the page, and say what they are as text', () => {
   const settings = withCommands({}, ['clock', 'timer'])
   const lines = json(repo(), ['blocks'], { BOARD_SETTINGS_FILE: settings }).lines
   assert.match(lines.find(l => l.id === 'clock').text, /^\d{1,2}:\d{2}/)
-  assert.equal(lines.find(l => l.id === 'timer').text, 'a timer, in the board page')
+  assert.equal(lines.find(l => l.id === 'timer').text, 'no timer running')
   const all = json(repo(), ['blocks', '--all'], { BOARD_SETTINGS_FILE: settings }).all
   assert.deepEqual(['clock', 'timer', 'weather'].map(id => all.find(b => b.id === id).view), ['clock', 'timer', 'line'])
+})
+
+test("to do lists what is left in the project's task.md, most urgent first", () => {
+  const settings = withCommands({}, ['todo'])
+  const root = repo()
+  const none = json(root, ['blocks'], { BOARD_SETTINGS_FILE: settings }).lines.find(l => l.id === 'todo')
+  assert.deepEqual([none.state, none.text], ['empty', 'no task.md in this project'])
+  fs.writeFileSync(path.join(root, 'task.md'), '## P1 later\n- [ ] docs\n- [x] shipped\n## P0 now\n- [ ] fix login\n')
+  const line = json(root, ['blocks'], { BOARD_SETTINGS_FILE: settings }).lines.find(l => l.id === 'todo')
+  assert.equal(line.text, '2 open in task.md: fix login')
+  assert.deepEqual(line.items.map(i => [i.priority, i.text, i.section]), [[0, 'fix login', 'P0 now'], [1, 'docs', 'P1 later']])
+})
+
+test('to do sorts each priority by kind, shortest pill first, untagged last; a file without priorities keeps its order', () => {
+  const settings = withCommands({}, ['todo'])
+  const root = repo()
+  const items = () => json(root, ['blocks'], { BOARD_SETTINGS_FILE: settings }).lines.find(l => l.id === 'todo').items.map(i => [i.priority, i.kind])
+  fs.writeFileSync(path.join(root, 'task.md'), '## P1\n- [ ] csv #feature\n- [ ] plain\n- [ ] readme #docs\n- [ ] cache #perf\n## P0\n- [ ] ship #feature\n- [ ] login #bug\n')
+  assert.deepEqual(items(), [[0, 'bug'], [0, 'feature'], [1, 'docs'], [1, 'perf'], [1, 'feature'], [1, null]])
+  fs.writeFileSync(path.join(root, 'task.md'), '- [ ] csv #feature\n- [ ] login #bug\n')
+  assert.deepEqual(items(), [[null, 'feature'], [null, 'bug']])
+})
+
+test('board alarm sets, lists and clears the alarms every board rings', () => {
+  const settings = path.join(tmp(), 'settings.json')
+  const env = { BOARD_SETTINGS_FILE: settings }
+  const root = repo()
+  assert.deepEqual(json(root, ['alarm'], env), { times: [], days: {}, once: [] })
+  assert.deepEqual(json(root, ['alarm', '7:30pm'], env).times, ['19:30'])
+  assert.deepEqual(json(root, ['alarm', '6:45', '--days', 'mon-fri'], env).days, { '06:45': [1, 2, 3, 4, 5] })
+  assert.match(board(root, ['alarm'], env).out, /06:45 weekdays\n19:30 every day/)
+  assert.equal(board(root, ['alarm', '6:45', '--days', 'funday'], env).code, 2)
+  assert.equal(json(root, ['alarm', '--note', 'run done', '--in', '5'], env).note, 'run done')
+  assert.equal(json(root, ['alarm'], env).once.length, 1)
+  assert.equal(board(root, ['alarm', 'later'], env).code, 2)
+  assert.equal(board(root, ['alarm', '--note', 'x', '--at', '6pm', '--in', '5'], env).code, 2)
+  assert.deepEqual(json(root, ['alarm', 'off'], env), { off: 'all', times: [], days: {}, once: [] })
+})
+
+test('board timer starts, shows and stops the one timer every board shows', () => {
+  const env = { BOARD_SETTINGS_FILE: path.join(tmp(), 'settings.json') }
+  const root = repo()
+  assert.match(board(root, ['timer'], env).out, /no timer/)
+  assert.deepEqual(json(root, ['timer', '40', '--note', 'the build'], env).timer.min, 40)
+  assert.match(board(root, ['timer'], env).out, /^timer: (40:00|39:5\d) left of 40 min · the build\n?$/)
+  assert.equal(json(root, ['alarm'], env).timer, undefined)
+  assert.equal(json(root, ['timer', '15min'], env).timer.min, 15)
+  assert.equal(board(root, ['timer', 'soon'], env).code, 2)
+  const ends = json(root, ['timer'], env).timer.endsAt
+  assert.deepEqual(json(root, ['timer', '--take', String(ends)], env), { ring: false }, 'not before it ends')
+  assert.equal(board(root, ['timer', '5', '--take', '1'], env).code, 2)
+  assert.match(board(root, ['timer', 'off'], env).out, /timer stopped/)
+  assert.equal(json(root, ['timer'], env).timer, null)
 })
 
 // Network: a block reaches only the hosts it names, over HTTPS, and nothing
@@ -403,4 +637,61 @@ test('board blocks network off and on, and --all says what each block reaches', 
   assert.match(board(root, ['weather', 'Bengaluru'], { BOARD_SETTINGS_FILE: settings }).out, /couldn't reach Open-Meteo/)
   assert.match(board(root, ['blocks', 'network', 'on'], { BOARD_SETTINGS_FILE: settings }).out, /network for blocks: on/)
   assert.equal(JSON.parse(fs.readFileSync(settings, 'utf8')).blocks.network, undefined)
+})
+
+test('your block order is kept: on goes last, off leaves the rest, and the list sets it all', async () => {
+  const { setBlocks, setEnabled, enabledIds } = await import('../lib/ready-blocks.mjs')
+  const prior = process.env.BOARD_SETTINGS_FILE
+  process.env.BOARD_SETTINGS_FILE = path.join(tmp(), 'settings.json')
+  try {
+    setBlocks(['tests', 'branch', 'clock'])
+    assert.deepEqual(enabledIds(), ['tests', 'branch', 'clock'])
+    setEnabled('ci', true)
+    setEnabled('branch', false)
+    assert.deepEqual(enabledIds(), ['tests', 'clock', 'ci'])
+    for (const bad of [['nope'], ['clock', 'clock'], 'clock', [1], Array(65).fill('clock')])
+      assert.throws(() => setBlocks(bad), { code: 2 }, JSON.stringify(bad).slice(0, 30))
+    assert.deepEqual(enabledIds(), ['tests', 'clock', 'ci'], 'a refused list changes nothing')
+    setBlocks([])
+    assert.deepEqual(enabledIds(), [])
+  } finally {
+    prior === undefined ? delete process.env.BOARD_SETTINGS_FILE : (process.env.BOARD_SETTINGS_FILE = prior)
+  }
+})
+
+// The Claude desktop app's browser pane: board launch adds an entry it can
+// start, by absolute paths, and keeps whatever else the file holds.
+test('board launch adds the browser pane entry once, keeps other entries, and refuses a broken file', () => {
+  const root = repo()
+  const file = path.join(root, '.claude', 'launch.json')
+  fs.mkdirSync(path.dirname(file), { recursive: true })
+  fs.writeFileSync(file, JSON.stringify({ version: '0.0.1', configurations: [{ name: 'web', runtimeExecutable: 'npm', runtimeArgs: ['run', 'dev'], port: 3000 }] }))
+  const first = json(root, ['launch'])
+  assert.equal(first.added, true)
+  const config = JSON.parse(fs.readFileSync(file, 'utf8'))
+  assert.deepEqual(config.configurations.map(c => c.name), ['web', 'modboard'], 'theirs kept')
+  const entry = config.configurations[1]
+  assert.equal(entry.runtimeExecutable, process.execPath)
+  assert.ok(path.isAbsolute(entry.runtimeArgs[0]) && entry.runtimeArgs[0].endsWith(path.join('bin', 'board.mjs')))
+  assert.deepEqual(entry.runtimeArgs.slice(1), ['serve'])
+  assert.equal(entry.port, 4477)
+  assert.deepEqual(json(root, ['launch']), { ...first, added: false, changed: false }, 'a second run changes nothing')
+  fs.writeFileSync(file, '{ not json')
+  assert.equal(board(root, ['launch']).code, 2)
+  assert.equal(fs.readFileSync(file, 'utf8'), '{ not json', 'a broken file is left as it was')
+})
+
+test('board serve takes its port from PORT when --port is not given', async () => {
+  const root = repo()
+  const port = 20000 + Math.floor(Math.random() * 20000)
+  const child = spawn(process.execPath, [BOARD, 'serve'], { cwd: root, env: { ...process.env, PORT: String(port), BOARD_NO_RELOAD: '1', BOARD_SETTINGS_FILE: path.join(root, 'settings.json') }, stdio: ['ignore', 'pipe', 'pipe'] })
+  try {
+    const said = await new Promise((resolve, reject) => {
+      child.stdout.on('data', d => resolve(String(d)))
+      child.on('exit', code => reject(new Error(`exited ${code}`)))
+    })
+    assert.match(said, new RegExp(`127\\.0\\.0\\.1:${port}/`))
+  } finally {
+    child.kill()
+  }
 })
