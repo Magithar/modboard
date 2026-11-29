@@ -227,6 +227,8 @@ const DONE_SHOWN = 20
 // What needs you starts open; what nobody has started, and what is done, start
 // closed, one line with its count, so the pane fits on screen.
 export const GROUPS = {
+  // All the task groups at once, under one Tasks heading with the totals.
+  tasks: { title: 'Tasks', open: true },
   'in-progress': { title: 'In progress', open: true },
   partway: { title: 'Unfinished', open: true },
   'not-started': { title: 'Not started', open: false },
@@ -304,12 +306,17 @@ export const tasks: Block = {
         {c.who ? <Text dimColor>{c.who}</Text> : null}
       </Box>
     )
-    // Then the whole board's totals, the three the board page shows on its
-    // Tasks card, before any group is opened.
+    // Then a Tasks heading that folds every group away, as Limits does, with
+    // the board page's three totals beside it, so a folded board still says
+    // where it stands.
+    const tasksOpen = groupOpen(c.groupsOpen, 'tasks')
+    const { Button } = c.ui
     const totals = (
-      <Box marginBottom={1}>
-        <Text bold>Tasks</Text>
-        <Text dimColor>{'  '}</Text>
+      <Box marginBottom={tasksOpen ? 1 : 0}>
+        <Button key="group-tasks" plain onPress={() => c.act.toggleGroup('tasks')}>
+          <Text bold>{`${tasksOpen ? '▾' : '▸'} Tasks`}</Text>
+        </Button>
+        <Text dimColor> · </Text>
         <Text color={working > 0 ? 'success' : undefined} dimColor={!working}>{`${working} in progress`}</Text>
         <Text dimColor>{` · ${todo.length} waiting · ${done.length} done`}</Text>
       </Box>
@@ -339,17 +346,25 @@ export const tasks: Block = {
     // kinds has no column and looks as before.
     const kinds = groups.flatMap(([name, list]) => (name === 'done' ? list.slice(0, DONE_SHOWN) : list).map(t => kindOf(t)?.text.length ?? 0))
     const kindW = Math.max(0, ...kinds) ? Math.max(...kinds) + 2 : 0
+    // The groups sit under the heading, two columns in, as Limits' bars do;
+    // a very narrow pane keeps those columns for the rows.
+    const indent = c.width >= 50 ? 2 : 0
+    const inner = { ...c, width: c.width - indent }
     return (
       <Box flexDirection="column">
         {title}
         {problem}
         {totals}
-        {groups.map(([name, list], i) => {
-          // Each group sits a blank line apart, which an open group above already leaves.
-          const apart = i > 0 && !groupOpen(c.groupsOpen, groups[i - 1]![0])
-          const group = Group(c, name, list, i === groups.length - 1, kindW)
-          return apart ? <Box marginTop={1}>{group}</Box> : group
-        })}
+        {tasksOpen && (
+          <Box flexDirection="column" paddingLeft={indent}>
+            {groups.map(([name, list], i) => {
+              // Each group sits a blank line apart, which an open group above already leaves.
+              const apart = i > 0 && !groupOpen(c.groupsOpen, groups[i - 1]![0])
+              const group = Group(inner, name, list, i === groups.length - 1, kindW)
+              return apart ? <Box marginTop={1}>{group}</Box> : group
+            })}
+          </Box>
+        )}
       </Box>
     )
   },

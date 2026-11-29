@@ -206,6 +206,36 @@ test("the dashboard's Blocks list saves through its token, and only names that e
   assert.deepEqual(saved, [['clock']])
 })
 
+test("the dashboard saves a card's width through its token: columns, or null for its usual one", async t => {
+  const saved = []
+  const resize = (id, size) => {
+    if (id === 'nope') throw Object.assign(new Error('no block "nope"'), { code: 2 })
+    saved.push([id, size])
+    return { id, size }
+  }
+  const server = createBench(async () => [tasksBlock([])], { act: async () => 'ok', resize })
+  const url = await listen(server, 0)
+  t.after(() => server.close())
+  const token = /name="modboard-token" content="([0-9a-f]{48})"/.exec((await ask(url)).body)[1]
+  const post = (body, tok = token) =>
+    new Promise((resolve, reject) => {
+      const u = new URL(`${url}api/size`)
+      const req = http.request({ host: u.hostname, port: u.port, path: u.pathname, method: 'POST', headers: { host: u.host, 'content-type': 'application/json', 'x-modboard-token': tok } }, res => {
+        let out = ''
+        res.on('data', c => (out += c))
+        res.on('end', () => resolve({ status: res.statusCode, body: out }))
+      })
+      req.on('error', reject)
+      req.end(JSON.stringify(body))
+    })
+  assert.equal((await post({ id: 'todo', size: 2 }, 'f'.repeat(48))).status, 403)
+  assert.equal((await post({ id: 'todo', size: 2, run: 'x' })).status, 400)
+  assert.equal((await post({ id: 'nope', size: 2 })).status, 409)
+  assert.equal(JSON.parse((await post({ id: 'todo', size: 2 })).body).said, 'todo is 2 wide')
+  assert.equal(JSON.parse((await post({ id: 'todo', size: null })).body).said, 'todo is back to its usual size')
+  assert.deepEqual(saved, [['todo', 2], ['todo', null]])
+})
+
 // Under the reloading front, each fresh worker is given the same token: a tab
 // opened before a reload keeps working.
 test('a token given to the bench is the one its page carries and its writes need', async t => {

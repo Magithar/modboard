@@ -36,7 +36,8 @@ function host(
     shell,
     ringTaken = false,
     entrypoint,
-  }: { ringTaken?: boolean; entrypoint?: string; ready?: { list: any[]; values?: Record<string, any>; hang?: Set<string> }; untrusted?: boolean; time?: { now: number }; shell?: { failing: Set<string> }; live?: { name: string; lastSeen: string }[]; home?: string; agent?: string; taken?: string[]; effort?: string; envEffort?: string; modelEffort?: string; taskfile?: TaskFile; broken?: { now: boolean } } = {},
+    unrunnable,
+  }: { unrunnable?: { now: boolean }; ringTaken?: boolean; entrypoint?: string; ready?: { list: any[]; values?: Record<string, any>; hang?: Set<string> }; untrusted?: boolean; time?: { now: number }; shell?: { failing: Set<string> }; live?: { name: string; lastSeen: string }[]; home?: string; agent?: string; taken?: string[]; effort?: string; envEffort?: string; modelEffort?: string; taskfile?: TaskFile; broken?: { now: boolean } } = {},
 ) {
   const calls: string[][] = []
   let sharedTimer: any = null
@@ -68,6 +69,8 @@ function host(
   on('settings.read', () => ({ value: { ...(effort === undefined ? {} : { effortLevel: effort }), ...(modelEffort ? { modelSettings: { 'claude-sonnet-5-5': { effortLevel: modelEffort } } } : {}) } }))
   on('process.run', (_$, e: any) => {
     const argv: string[] = [...e.argv]
+    // The board can't be read because the CLI can't start (its folder gone, no node).
+    if (unrunnable?.now && argv[2] === 'view') return Promise.reject(new Error('spawn ENOENT')) as any
     calls.push(argv)
     // Ready-made blocks (board blocks): the registry, on/off, and one block's line.
     if (argv[2] === 'blocks') {
@@ -1010,6 +1013,12 @@ test('a task\'s box on the band opens the pane at its group; pressed again it fo
   // And again, it unfolds it.
   await band.press({ key: 'task-T-005' })
   expect(await label(pane, 'group-partway')).toBe('▾ Unfinished')
+  // With Tasks folded, the box opens Tasks and the group together.
+  await pane.press({ key: 'group-tasks' })
+  expect(await label(pane, 'group-partway')).toBeUndefined()
+  await band.press({ key: 'task-T-005' })
+  expect(await label(pane, 'group-tasks')).toBe('▾ Tasks')
+  expect(await label(pane, 'group-partway')).toBe('▾ Unfinished')
   expect(opened).toHaveLength(1)
   expect(closed).toHaveLength(0)
 })
@@ -1071,6 +1080,16 @@ test('the band never wraps: it narrows its parts, then leaves the last ones out'
 
   const tiny = await bandAt($, 20)
   expect(tiny).toEqual(['2 waiting'])
+})
+
+// blocks is the only way to the list of blocks, and the model and effort are
+// in Claude Code's own header too: on a short line they go first.
+test('on a short line the model and effort go before blocks and modBOARD', async ($, on) => {
+  host(on, [handedOff('T-005', 'frontend'), task('T-001', 'claimed', 'codex'), task('T-002', 'todo')], { effort: 'low' })
+  await $.session.start(START)
+  const short = await bandAt($, 60)
+  expect(short).toEqual(expect.arrayContaining(['blocks', 'modBOARD']))
+  expect(short).not.toContain('Sonnet 5.5')
 })
 
 test('when the line is short, the alert outlasts the counts', async ($, on) => {
@@ -1170,7 +1189,7 @@ test('the bars sit under a Limits heading that folds to their figures, coloured 
   expect(await texts(ui)).toContain('▾ Limits')
 })
 
-test('bars with another block between them still share one Limits heading, where the first bar sits', { options: { pane: 'usage,checks,compact' } } as any, async ($, on) => {
+test('bars with another block between them still share one Limits heading, where the first bar sits', { options: { blocks: '{"ci": "echo green"}', pane: 'usage,checks,compact' } } as any, async ($, on) => {
   host(on, [task('T-001', 'todo')])
   on('session.measure', (_$, e: any) => ({ changed: e.changed }))
   await $.session.start(START)
@@ -1188,8 +1207,17 @@ test('the pane opens with modBOARD, this session\'s name, then a Tasks line with
   await $.session.start(START)
   const ui = await $.ui.mount({ plugin: 'modboard', surface: 'terminal', ...PANE } as any)
   const shown = (await texts(ui)) as string[]
-  expect(shown.slice(0, 7)).toEqual(['modBOARD', ' · ', 'claude 1', 'Tasks', '  ', '1 in progress', ' · 2 waiting · 1 done'])
+  expect(shown.slice(0, 7)).toEqual(['modBOARD', ' · ', 'claude 1', '▾ Tasks', ' · ', '1 in progress', ' · 2 waiting · 1 done'])
   expect((await ui.find({ type: 'Text', text: '1 in progress' }))?.props.color).toBe('success')
+  // Tasks is a heading that folds, as Limits is: the groups go, the totals stay.
+  expect(shown).toContain('▾ In progress')
+  await ui.press({ key: 'group-tasks' })
+  const folded = (await texts(ui)) as string[]
+  expect(folded).toContain('▸ Tasks')
+  expect(folded).toContain(' · 2 waiting · 1 done')
+  expect(folded.some(t => /In progress|Not started|Done$/.test(t))).toBe(false)
+  await ui.press({ key: 'group-tasks' })
+  expect((await texts(ui)) as string[]).toContain('▾ In progress')
   const logo = (await ui.find({ type: 'Text', text: 'modBOARD' }))?.props
   expect([logo?.color, logo?.bold, logo?.size]).toEqual(['success', true, 'heading'])
 })
@@ -1432,11 +1460,14 @@ test('a command that keeps working is not written again every run, so the pane i
   expect(writes.length).toBe(before)
 })
 
-test('checks with no blocks of your own says where to add one', { options: { pane: 'checks' } } as any, async ($, on) => {
+test('project with nothing ticked under it is not on the pane at all', { options: { pane: 'work,checks' } } as any, async ($, on) => {
   host(on, [])
   await $.session.start(START)
   const pane = await $.ui.mount({ plugin: 'modboard', surface: 'terminal', ...PANE } as any)
-  expect(await texts(pane)).toContain('No blocks on yet: tick one on the blocks list (branch, ci, prs…), or add your own under Your own blocks in /config.')
+  const shown = (await texts(pane)) as string[]
+  expect(shown.some(t => /Project/.test(t))).toBe(false)
+  expect(shown.some(t => /No blocks on yet/.test(t))).toBe(false)
+  expect(shown).toContain('modBOARD')
 })
 
 test('agents is one line: Live, then a green dot for each agent seen lately and a grey one for the quiet', { options: { pane: 'agents' } } as any, async ($, on) => {
@@ -2074,6 +2105,25 @@ test('a board that cannot be read is not called empty', { options: {} } as any, 
   expect(shown.some(t => t.startsWith('No tasks yet'))).toBe(false)
 })
 
+// A session whose folder was deleted can't run the board at all: the pane
+// says the folder is gone, not that node is missing. With the folder there,
+// node is the likely cause.
+test("a board that can't run says the session's folder is gone when it is", { options: {} } as any, async ($, on) => {
+  let folderThere = false
+  on('fs.stat', (_$, e: any) => (folderThere && e.path === '/repo' ? { value: { kind: 'dir', size: 0, mtimeMs: 1, isLink: false } } : Promise.reject(new Error('ENOENT'))) as any)
+  host(on, [], { unrunnable: { now: true } })
+  bell(on)
+  await $.session.start(START)
+  const pane = await $.ui.mount({ plugin: 'modboard', surface: 'terminal', ...PANE } as any)
+  const gone = ((await texts(pane)) as string[]).join(' ')
+  expect(gone).toContain("this session's folder no longer exists (/repo)")
+  expect(gone).not.toContain('is node on PATH')
+  folderThere = true
+  await $.session.start(START)
+  const back = ((await texts(pane)) as string[]).join(' ')
+  expect(back).toContain('is node on PATH')
+})
+
 test('a long path in the board error is cut from the start to fit the pane', async ($, on) => {
   host(on, [], { untrusted: true })
   bell(on)
@@ -2250,7 +2300,7 @@ test('a ready block on puts Project on the pane and runs; the last one off takes
   expect(runs()).toBe(1)
 })
 
-test("a pane saved with checks, the group's old name, still shows it as project", async ($, on) => {
+test("a pane saved with checks, the group's old name, still shows it as project", { options: { blocks: '{"ci": "echo green"}' } } as any, async ($, on) => {
   host(on, [])
   store(on, { paneBlocks: { from: 'work,todo,compact,usage', blocks: ['work', 'checks'] } })
   await $.session.start(START)

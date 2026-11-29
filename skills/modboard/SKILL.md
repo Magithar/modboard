@@ -69,6 +69,10 @@ When the person asks to open, show or see the board:
 - **In a terminal**, there is no pane: with the modBOARD mod, `/board` opens
   the board in Claude Code; anywhere, `board serve --open` opens it in the
   browser.
+- **If an app can't show the board** (no modBOARD mod, plugin or panel),
+  tell the person to run `board setup` once, at a terminal. It asks them
+  before it changes each app, so never run it yourself; you may run
+  `board setup --dry-run` to see what is missing, and tell them.
 
 ## Rules
 

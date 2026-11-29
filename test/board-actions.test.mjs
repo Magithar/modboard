@@ -166,6 +166,23 @@ test("board_act is offered only to a host that draws MCP Apps, and can't be call
   assert.equal((await board.show('T-001')).status, 'todo')
 })
 
+// A card's width: board_size, for the widget's edge handle only.
+test('board_size is offered only to a widget host, and passes the size it is given', async () => {
+  const got = []
+  const make = () => createMcp({ read: async () => [], resize: (id, size) => (got.push([id, size]), { id, size }), version: '0' })
+  const plain = make()
+  await plain({ jsonrpc: '2.0', id: 0, method: 'initialize', params: { capabilities: {} } })
+  assert.equal((await plain({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'board_size', arguments: { id: 'todo', size: 2 } } })).error.code, -32602)
+  const widget = make()
+  await widget({ jsonrpc: '2.0', id: 0, method: 'initialize', params: { capabilities: { extensions: { 'io.modelcontextprotocol/ui': {} } } } })
+  const tools = (await widget({ jsonrpc: '2.0', id: 1, method: 'tools/list' })).result.tools
+  assert.deepEqual(tools.find(t => t.name === 'board_size')._meta.ui.visibility, ['app'])
+  assert.equal((await widget({ jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'board_size', arguments: { id: 'todo', size: 2 } } })).result.content[0].text, 'todo is 2 wide')
+  assert.equal((await widget({ jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'board_size', arguments: { id: 'todo', size: null } } })).result.content[0].text, 'todo is back to its usual size')
+  assert.deepEqual(got, [['todo', 2], ['todo', null]])
+  assert.equal((await widget({ jsonrpc: '2.0', id: 4, method: 'tools/call', params: { name: 'board_size', arguments: { id: 'todo', size: 2, run: 'x' } } })).error.code, -32602)
+})
+
 // The Blocks list: board_blocks sets which blocks show and in what order,
 // only for a widget host, and only with names of blocks that exist.
 test('board_blocks is offered only to a widget host, and passes the list it is given', async () => {

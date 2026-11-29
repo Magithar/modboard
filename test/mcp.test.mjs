@@ -1,12 +1,15 @@
 // board mcp: the board as an MCP server and MCP App. Read-only, and nothing
 // a host or widget sends can choose what runs.
 
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
 import { PassThrough } from 'node:stream'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 
 import { lineBlock, tasksBlock } from '../lib/block-data.mjs'
-import { UI_MIME, UI_URI, agentOf, blocksText, createMcp, runStdio } from '../lib/mcp.mjs'
+import { UI_MIME, UI_URI, agentOf, uiUri, blocksText, createMcp, runStdio } from '../lib/mcp.mjs'
 
 const BLOCKS = [
   tasksBlock([{ id: 'T-001', title: 'Fix login', status: 'claimed', claim: { owner: 'codex 1', since: 'x' }, notes: [] }]),
@@ -33,7 +36,7 @@ test('one read-only tool, linked to the board UI, visible to model and app', asy
   const { result } = await call(mcp(), 'tools/list')
   assert.deepEqual(result.tools.map(t => t.name), ['board_view'])
   const [tool] = result.tools
-  assert.equal(tool._meta.ui.resourceUri, UI_URI)
+  assert.equal(tool._meta.ui.resourceUri, uiUri())
   assert.deepEqual(tool._meta.ui.visibility, ['model', 'app'])
   assert.equal(tool.annotations.readOnlyHint, true)
 })
@@ -65,6 +68,25 @@ test('the UI resource is served as an MCP App, and no other resource is', async 
   assert.equal(result.contents[0].mimeType, UI_MIME)
   assert.match(result.contents[0].text, /^<!doctype html>/)
   assert.equal((await call(mcp(), 'resources/read', { uri: 'file:///etc/passwd' })).error.code, -32602)
+})
+
+// Apps keep a widget's page by its address: a new page gets a new one, so an
+// app fetches it again instead of drawing the old one.
+test("the page's address carries a fingerprint of the page, and changes with it", async t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'board-page-'))
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }))
+  const file = path.join(dir, 'board.html')
+  fs.writeFileSync(file, '<!doctype html><p>one')
+  const one = uiUri(file)
+  assert.match(one, /^ui:\/\/modboard\/board-[0-9a-f]{12}\.html$/)
+  assert.equal(uiUri(file), one, 'the same page, the same address')
+  fs.writeFileSync(file, '<!doctype html><p>two, longer')
+  assert.notEqual(uiUri(file), one, 'a new page, a new address')
+  // Every address the page has had still reads the page now; nothing else does.
+  for (const uri of [UI_URI, uiUri(), 'ui://modboard/board-0123456789ab.html'])
+    assert.match((await call(mcp(), 'resources/read', { uri })).result.contents[0].text, /^<!doctype html>/, uri)
+  assert.equal((await call(mcp(), 'resources/read', { uri: 'ui://modboard/board-x.html' })).error.code, -32602)
+  assert.equal((await call(mcp(), 'resources/list')).result.resources[0].uri, uiUri())
 })
 
 test('notifications get no answer; unknown methods and bad messages get errors', async () => {

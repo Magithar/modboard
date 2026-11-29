@@ -184,10 +184,12 @@ test('a claim whose holder is unsure, or that has a presence ping, is not freed 
 test('a heartbeat keeps a lease alive', async () => {
   const b = fresh()
   b.run(['add', 'long'])
-  b.run(['claim', 'T-001', '--as', 'alice'], { BOARD_LEASE_MS: '400' })
-  await new Promise(resolve => setTimeout(resolve, 250))
-  b.run(['heartbeat', '--as', 'alice'], { BOARD_LEASE_MS: '400' })
-  await new Promise(resolve => setTimeout(resolve, 250))
+  // Each wait is well inside the lease, even with a slow runner starting
+  // `board`; both together outlast it, so only the heartbeat kept it.
+  b.run(['claim', 'T-001', '--as', 'alice'], { BOARD_LEASE_MS: '2000' })
+  await new Promise(resolve => setTimeout(resolve, 1300))
+  b.run(['heartbeat', '--as', 'alice'], { BOARD_LEASE_MS: '2000' })
+  await new Promise(resolve => setTimeout(resolve, 1300))
   assert.equal(b.json(['show', 'T-001']).claim.owner, 'alice')
 })
 

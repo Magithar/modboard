@@ -22,11 +22,12 @@ import { readTaskFile } from '../lib/taskfile.mjs'
 import { createSync, waitForChange, watchPaths } from '../lib/sync.mjs'
 import { addOnce, alarmsView, clearAlarms, daysLabel, parseDays, setAlarm, takeDue } from '../lib/alarms.mjs'
 import { readTimer, startTimer, stopTimer, takeRing } from '../lib/timer.mjs'
-import { addCommandBlock, blockById, findPlace, findTool, networkOff, projectRoot, registry, rememberSecret, removeCommandBlock, runBlock, placeFromIp, saveLimits, limitsFor, secretNames, setBlocks, setEnabled, setNetwork, setWeather, enabledIds, viewOf, weatherSettings } from '../lib/ready-blocks.mjs'
+import { addCommandBlock, blockById, findPlace, findTool, networkOff, projectRoot, registry, rememberSecret, removeCommandBlock, runBlock, placeFromIp, saveLimits, limitsFor, secretNames, setBlocks, setEnabled, setSize, blockSizes, setNetwork, setWeather, enabledIds, viewOf, weatherSettings } from '../lib/ready-blocks.mjs'
 import { removeSecret, setSecret } from '../lib/secrets.mjs'
 import { lineBlock, tasksBlock } from '../lib/block-data.mjs'
 import { createBench, listen } from '../lib/serve.mjs'
 import { createMcp, runStdio } from '../lib/mcp.mjs'
+import { setupSteps } from '../lib/setup.mjs'
 import { boardActions } from '../lib/board-actions.mjs'
 import { RELOAD, frontMcp, frontServe, startWorker, watcher } from '../lib/reload.mjs'
 
@@ -499,7 +500,10 @@ const boardBlocks = (board, me) => async ({ agent } = {}) => {
   // Live carries the agents, read fresh too, each marked when it is you.
   const withAlarms = l =>
     l.id === 'clock' ? { ...l, alarms: alarmsView() } : l.id === 'timer' ? { ...l, timer: readTimer() } : l.id === 'live' ? { ...l, agents: agents.map(a => ({ name: a.name, lastSeen: a.lastSeen, you: a.name === me })) } : l
-  return [tasksBlock(tasks, { me, agents }), ...lines.map(l => withAlarms(limitsFor(l, agent))).map(l => lineBlock(l, { title: blockById(l.id)?.title, type: viewOf(l.id) }))]
+  // Each card's size, where you set one (lib/ready-blocks.mjs blockSizes).
+  const sizes = blockSizes()
+  const sized = b => (sizes[b.id] ? { ...b, size: sizes[b.id] } : b)
+  return [tasksBlock(tasks, { me, agents }), ...lines.map(l => withAlarms(limitsFor(l, agent))).map(l => lineBlock(l, { title: blockById(l.id)?.title, type: viewOf(l.id) }))].map(sized)
 }
 
 // Refuse, with the board's own words, unless actor holds the task.
@@ -923,6 +927,60 @@ const commands = {
   // Copies integrations/antigravity/modboard into its plugins folder and names
   // this install in the panel's settings, so updating modboard updates it.
   antigravity: (_, __, flags) => installAntigravity(flags),
+  // board setup [--dir <project>] [--dry-run]: connects every app on this
+  // machine that can show the board (lib/setup.mjs): Claude Code, Codex,
+  // Claude Desktop, Antigravity. It lists what it would change, then asks a
+  // person at a terminal before each app: it changes other apps' settings,
+  // so an agent can't run it for you. --dry-run only lists. The project it
+  // runs in (or --dir) is the default board, for apps that don't know your
+  // project. Safe to run again: what is set up already is left alone.
+  async setup(_, __, flags) {
+    const want = flags.dir === undefined ? projectDir() : typeof flags.dir === 'string' ? path.resolve(flags.dir) : ''
+    if (!want || !fs.statSync(want, { throwIfNoEntry: false })?.isDirectory()) throw new BoardError(2, 'usage: board setup [--dir <project folder>] [--dry-run]')
+    const dir = fs.realpathSync(want)
+    const steps = setupSteps({ home: ROOT, bin: SELF, dir, antigravity: { plugins: antigravityPlugins(), install: d => installAntigravity({ dir: d }) } })
+    const width = Math.max(...steps.map(st => st.app.length)) + 3
+    const state = st => (!st.found ? 'not installed, skipped' : st.done ? 'already set up' : st.change)
+    const plan = [`modBOARD setup · default board: ${dir}`, '', ...steps.map(st => `  ${st.app.padEnd(width)}${state(st)}`), '']
+    const todo = steps.filter(st => st.found && !st.done)
+    if (flags.json && flags['dry-run']) return { dir, steps: steps.map(({ id, app, found, done, change }) => ({ id, app, found, done, change })) }
+    if (flags['dry-run']) return [...plan, todo.length ? 'Nothing changed (--dry-run). Run board setup to make these changes.' : 'Nothing to change.'].join('\n')
+    if (!todo.length) return [...plan, 'Everything here is set up. In any of these apps, ask: "show the board".'].join('\n')
+    if (!process.stdin.isTTY || !process.stderr.isTTY)
+      throw new BoardError(2, 'board setup asks you at a terminal before it changes your apps: run it yourself (board setup --dry-run shows what it would change)')
+    console.error(plan.join('\n'))
+    const rl = readline.createInterface({ input: process.stdin, output: process.stderr })
+    const results = []
+    try {
+      for (const st of todo) {
+        const answer = (await rl.question(`Set up ${st.app}? [Y/n] `).catch(() => 'n')).trim().toLowerCase()
+        if (answer && answer !== 'y' && answer !== 'yes') {
+          results.push({ st, mark: '–', said: 'skipped' })
+          continue
+        }
+        try {
+          results.push({ st, mark: '✓', said: st.apply(), ok: true })
+        } catch (err) {
+          results.push({ st, mark: '✗', said: `failed: ${err.message}`, failed: true })
+        }
+      }
+    } finally {
+      rl.close()
+    }
+    const restart = results.filter(r => r.ok).map(r => `  ${r.st.restart}`)
+    const summary = [
+      '',
+      ...results.map(r => `  ${r.mark} ${r.st.app.padEnd(width)}${r.said}`),
+      ...(restart.length ? ['', 'Restart to load it:', ...restart] : []),
+      '',
+      results.some(r => r.ok) ? 'Then, in any of these apps, ask: "show the board".' : 'Nothing changed. Run board setup again whenever you like.',
+    ].join('\n')
+    if (results.some(r => r.failed)) {
+      console.log(summary)
+      throw new BoardError(1, 'some apps were not set up (see above); fix that, then run board setup again')
+    }
+    return summary
+  },
   // board serve [--port 4477] [--dir <project>] [--open] [--read-only]: the
   // board as a dashboard in your own browser, this machine only, the same page
   // the apps draw. Its buttons act for you (BOARD_AGENT, else "human"), as
@@ -937,7 +995,7 @@ const commands = {
     const act = flags['read-only'] ? undefined : boardActions(board, me)
     let url
     try {
-      url = await listen(createBench(boardBlocks(board, act ? me : undefined), { sync: createSync(syncPaths), act, token: process.env.BOARD_WORKER ? process.env.BOARD_PAGE_TOKEN : undefined, ...(act ? { catalog: blockCatalog, arrange: setBlocks, place: placeWeather, alarms: ALARM_TOOLS } : {}) }), port)
+      url = await listen(createBench(boardBlocks(board, act ? me : undefined), { sync: createSync(syncPaths), act, token: process.env.BOARD_WORKER ? process.env.BOARD_PAGE_TOKEN : undefined, ...(act ? { catalog: blockCatalog, arrange: setBlocks, resize: setSize, place: placeWeather, alarms: ALARM_TOOLS } : {}) }), port)
     } catch (err) {
       throw new BoardError(2, err.code === 'EADDRINUSE' ? `port ${port} is in use; try board serve --port <another>` : err.message)
     }
@@ -960,7 +1018,7 @@ const commands = {
     // The host gone (stdin ended): open waits answer now, so the process can exit.
     const hostGone = new AbortController()
     process.stdin.once('end', () => hostGone.abort())
-    await runStdio(createMcp({ read: boardBlocks(board, me), act: boardActions(board, me), catalog: blockCatalog, arrange: setBlocks, place: placeWeather, alarms: ALARM_TOOLS, changes: since => waitForChange(syncPaths(), since, { waitMs: Number(process.env.BOARD_WAIT_MS) || undefined, signal: hostGone.signal }), version }))
+    await runStdio(createMcp({ read: boardBlocks(board, me), act: boardActions(board, me), catalog: blockCatalog, arrange: setBlocks, resize: setSize, place: placeWeather, alarms: ALARM_TOOLS, changes: since => waitForChange(syncPaths(), since, { waitMs: Number(process.env.BOARD_WAIT_MS) || undefined, signal: hostGone.signal }), version }))
     process.exit(0)
   },
 }
@@ -984,6 +1042,7 @@ const FLAGS = {
   serve: ['port', 'dir', 'open', 'read-only'],
   mcp: ['dir'],
   antigravity: ['dir'],
+  setup: ['dir', 'dry-run'],
   weather: ['fahrenheit', 'name'],
   alarm: ['note', 'at', 'in', 'take', 'days'],
   timer: ['note', 'take'],
@@ -1040,7 +1099,7 @@ function writeLaunch(root) {
 // Commands that work but aren't offered yet, or are for programs.
 const HIDDEN = new Set(['secret', 'limits', 'sync'])
 
-const BOARDLESS = new Set(['launch', 'where', 'taskfile', 'block', 'blocks', 'antigravity', 'weather', 'alarm', 'timer', 'secret', 'limits', 'sync'])
+const BOARDLESS = new Set(['setup', 'launch', 'where', 'taskfile', 'block', 'blocks', 'antigravity', 'weather', 'alarm', 'timer', 'secret', 'limits', 'sync'])
 // Displays act for a person, who has no process to watch: their claims end by
 // lease alone, not when the app showing the board quits (lib/holder.mjs).
 const DISPLAYS = new Set(['serve', 'mcp'])

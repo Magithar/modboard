@@ -110,8 +110,8 @@
         4  still too long?  narrow the first block (the summary); its alert outlasts its counts
         5  never wraps; with nothing to say, the line disappears
 
-        66 cols   2 waiting · 1 active   [T-005]   Sonnet 5.5   low   modBOARD
-        60 cols   2 waiting · 1 active   [T-005]   Sonnet 5.5   modBOARD
+        66 cols   2 waiting · 1 active   [T-005]   blocks   modBOARD
+        60 cols   2 waiting · 1 active   [T-005]   blocks   modBOARD
         48 cols   2 waiting · 1 active   [T-005]   modBOARD
         36 cols   2 waiting · 1 active   [T-005]
         20 cols   [T-005]

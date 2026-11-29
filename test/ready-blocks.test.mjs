@@ -659,6 +659,25 @@ test('your block order is kept: on goes last, off leaves the rest, and the list 
   }
 })
 
+test('a card keeps the width you dragged it to, for every app, and goes back to its usual one', async () => {
+  const { setSize, blockSizes, setBlocks } = await import('../lib/ready-blocks.mjs')
+  const prior = process.env.BOARD_SETTINGS_FILE
+  process.env.BOARD_SETTINGS_FILE = path.join(tmp(), 'settings.json')
+  try {
+    setBlocks(['todo', 'clock'])
+    assert.deepEqual(setSize('todo', 2), { id: 'todo', size: 2 })
+    setSize('tasks', 1)
+    assert.deepEqual(blockSizes(), { todo: 2, tasks: 1 })
+    for (const [id, n] of [['nope', 2], ['todo', 0], ['todo', 5], ['todo', 1.5], ['todo', '2'], [3, 2]])
+      assert.throws(() => setSize(id, n), { code: 2 }, `${id} ${n}`)
+    setSize('todo', null)
+    assert.deepEqual(blockSizes(), { tasks: 1 }, 'null puts it back to its usual width')
+    assert.deepEqual(JSON.parse(fs.readFileSync(process.env.BOARD_SETTINGS_FILE, 'utf8')).blocks.enabled, ['todo', 'clock'], 'the order is kept')
+  } finally {
+    prior === undefined ? delete process.env.BOARD_SETTINGS_FILE : (process.env.BOARD_SETTINGS_FILE = prior)
+  }
+})
+
 // The Claude desktop app's browser pane: board launch adds an entry it can
 // start, by absolute paths, and keeps whatever else the file holds.
 test('board launch adds the browser pane entry once, keeps other entries, and refuses a broken file', () => {

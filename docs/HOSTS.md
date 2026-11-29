@@ -11,6 +11,17 @@ Every app reaches the board one of two ways:
 
 Both need the CLI installed: `npm install -g modboard`.
 
+**The quick way: `board setup`.** Run it once in your project. It finds the
+apps below that you have and connects each one you say yes to, so you don't
+need the per-app steps. They are here for doing it by hand, and for what each
+app does. After `npm update -g modboard`, run `board setup` again: it updates
+each app that still holds the old version.
+
+**After an update, restart each app once.** Apps keep the board page they
+loaded. Each new version of the page has a new address
+(`ui://modboard/board-<hash>.html`), so an app fetches it again when it next
+starts, but not while it is still running.
+
 Nothing is listed as working until it has been tried in that app. "Not yet
 tried" means the setup below follows the app's own documentation, and no
 more.
@@ -18,7 +29,7 @@ more.
 | App | How | Board as | Tried |
 |---|---|---|---|
 | Claude Code | the modBOARD mod (`/plugin install`) | band and `/board` pane | yes |
-| Claude desktop app (Code tab) | the mod, plus `board launch` for the browser pane | the live board page beside the chat, buttons | yes (2026-11-28) |
+| Claude desktop app (Code tab) | the mod, below (`board launch` also opens the page in the browser pane) | live widget beside the session, buttons | yes (2026-11-29) |
 | Any browser | `board serve --open` | the live board page, buttons | yes |
 | Codex desktop app | the Codex plugin, below | live widget, buttons | yes, as the plugin: widget, Claim and Release |
 | Codex CLI | the Codex plugin, below | text | yes |
@@ -29,6 +40,11 @@ more.
 | OpenClaw | `openclaw mcp add` | unknown | not yet (not installed here) |
 | Gemini CLI | — | — | no: it has stopped working for individual Google accounts, which now go to Antigravity |
 | Cursor, Aider, Amp, OpenCode, any shell agent | the `board` CLI and `docs/AGENT-SETUP.md` | text, from `board list` | the CLI works anywhere a shell does |
+
+Every app draws the same page. In a side panel it narrows to this: the
+task's ID and kind, then its title under them, and the cards in two columns.
+
+<img src="page-panel.png" width="340" alt="The board page at side-panel width: Tasks with three in progress and two unfinished handoffs, then Timer and Weather side by side, then To do"/>
 
 ## Codex (desktop app and CLI)
 
@@ -42,6 +58,12 @@ Restart the ChatGPT app, then ask "show the board". The plugin brings two
 things: the board server (`board mcp`) and the skill that teaches Codex to
 work from the board. Codex asks before it calls a plugin's tool; allow
 modboard's.
+
+![Codex with the chat on the left, where "show board" opened modBOARD, and the board in the side panel on the right: Tasks with two not started and Claim buttons, Clock, and Project with the branch, git changes, CI, pull requests and tests](host-codex.png)
+
+**Blocks** (top right of the board) picks what shows, for every app at once:
+
+<img src="host-codex-blocks.png" alt="The Blocks sheet in Codex: To do under Work; Clock, Timer and Weather under Time; Branch, Git Changes, CI, Pull Requests and Tests under Project; Limits, Context and Live under Agents; Cancel and Save"/>
 
 What we learned installing it (Codex 0.172), which is why the plugin is the
 way it is:
@@ -78,6 +100,24 @@ Use absolute paths: Claude Desktop doesn't load your shell's PATH (nvm,
 Homebrew). One entry shows one project's board. Restart Claude, then ask in
 a chat "show the board".
 
+![Claude Desktop with a chat on the left, where "show board" opened modBOARD, and the board in the side pane on the right: Tasks with two waiting and 21 completed, Project with the branch, git changes, CI, pull requests and tests, then Limits and Context](host-claude-desktop.png)
+
+![The Blocks sheet in Claude Desktop: To do under Work; Clock, Timer and Weather under Time; Branch, Git Changes, CI, Pull Requests and Tests under Project; Limits, Context and Live under Agents; Cancel and Save](host-claude-desktop-blocks.png)
+
+![Further down the pane: Limits, Context, and the project's To do list with its priorities and kinds](host-claude-desktop-todo.png)
+
+## Claude desktop app (Code tab)
+
+The Code tab loads the same plugins as Claude Code, so the mod (`board setup`,
+or `/plugin install`) is all it needs. Ask "show board": the board opens as a
+live widget in the pane beside the session, with the same Blocks and buttons.
+
+![The Claude desktop app's Code tab: the session on the left, where "show board" opened modBOARD, and the board in the pane on the right: Tasks, Project, Limits and Context](host-claude-code-tab.png)
+
+![The Blocks sheet in the Code tab's pane](host-claude-code-tab-blocks.png)
+
+![Further down the pane: Limits and the project's To do list](host-claude-code-tab-todo.png)
+
 ## VS Code (not yet tried)
 
 VS Code draws MCP Apps in Copilot Chat. In the project, `.vscode/mcp.json`:
@@ -102,12 +142,20 @@ board antigravity
 Then in Antigravity: **Customizations → Installed**, turn **modboard** on
 (off and on again after an update), and in a conversation open **⋮ →
 Plugins → modBOARD**. The panel is the same page Codex and Claude Desktop
-draw, in Antigravity's theme, with the same buttons.
+draw, in Antigravity's theme, with the same buttons. It follows
+Antigravity's light or dark setting, so the page's own light and dark button
+is hidden there.
+
+![Antigravity with a conversation on the left and the modBOARD panel on the right: Tasks with two not started and Claim buttons, Clock, and Project with the branch, git changes, CI, pull requests and tests](host-antigravity.png)
+
+![The Blocks sheet in Antigravity's panel: To do under Work; Clock, Timer and Weather under Time; Branch, Git Changes, CI, Pull Requests and Tests under Project; Limits, Context and Live under Agents](host-antigravity-blocks.png)
+
+![Further down the panel: Limits with Antigravity's own usage, Context, and the project's To do list with its priorities and kinds](host-antigravity-todo.png)
 
 It shows the board of the conversation's project when that folder has one;
 otherwise (Antigravity's CLI Project, the welcome screen, a folder without
 a board) it shows the default board: the project you ran `board antigravity`
-in, or `board antigravity --dir <project>`. Its header names the project.
+in, or `board antigravity --dir <project>`.
 
 How it works: the panel's server (`lib/sidecar.mjs`) starts `board mcp` for
 that project and passes the page's calls through, only `board_view` and
@@ -133,7 +181,8 @@ them isn't documented.
 ## Who can press the buttons
 
 The buttons go through tools that act for the person: `board_act` (Claim,
-Note, Release), `board_blocks` (the Blocks list), `board_weather`,
+Note, Release), `board_blocks` (the Blocks list), `board_size` (a card's
+width), `board_weather`,
 `board_alarms` (the Clock and Timer blocks) and `board_changes` (staying in
 step, below). MCP Apps marks them for the widget only, but not every app
 keeps them from its model: Antigravity handed one to its model. So `board

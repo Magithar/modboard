@@ -1,7 +1,7 @@
 // Draws pictures of the /board pane for the README with headless Chrome, in
 // the look of the pane in a terminal: the same background, font and colours,
 // and the text each block draws, as the mod lays it out.
-//   node docs/pane.mjs [pane-board] [pane-done] [pane-all] [blocks-list] [blocks-order] [pane-clock] [clock-ringing] [pane-checks]
+//   node docs/pane.mjs [pane-board] [pane-done] [pane-all] [blocks-list] [blocks-order] [pane-clock] [clock-ringing] [pane-checks] [taskfile-p0] [taskfile-all]
 //
 // The pixel clock's digits are drawn as cells, not font glyphs, so the half
 // blocks meet as they do in a terminal.
@@ -51,7 +51,7 @@ const rule = () => line([[' '], ['─'.repeat(COLS - 2), 'rule']])
 
 // Shown capitalised, as the list draws them; settings keep the lowercase names.
 const TICKED = [
-  ['Work', "who's doing what", true],
+  ['Tasks', "who's doing what", true],
   ['Todo', 'your task.md', true],
   ['Pixel-clock', 'big clock, weather, alarm', true],
   ['Agents', 'who is live', false],
@@ -81,12 +81,13 @@ const clockColumn = (time, rows, { ringing } = {}) => {
 const KIND = { feature: 'feature', bug: 'bug', review: 'review' }
 const task = (id, kind, title, who, { warn, handoff } = {}) =>
   line(
-    [['  '], [id, 'dim'], ['  '], [(kind ?? '').padEnd(9), kind ? KIND[kind] : ''], ...(handoff ? [[`${handoff === 'open' ? '▾' : '▸'} ${title}`, 'bold']] : [[title]])],
+    [['    '], [id, 'dim'], ['  '], [(kind ?? '').padEnd(9), kind ? KIND[kind] : ''], ...(handoff ? [[`${handoff === 'open' ? '▾' : '▸'} ${title}`, 'bold']] : [[title]])],
     [[who, warn ? 'warn' : 'dim']],
   )
 // Under a handoff, lined up with the title's words past its arrow: its
 // points, then its facts.
-const UNDER = ' '.repeat(2 + 7 + 9 + 2)
+// Two more columns in: the groups sit under the Tasks heading.
+const UNDER = ' '.repeat(2 + 2 + 7 + 9 + 2)
 const point = text => line([[UNDER], [`· ${text}`, 'dim']])
 const fact = (label, value) => line([[UNDER], [label.padEnd(7), 'dim'], [value]])
 // A Limits row: label, a 10-cell bar, the figure, then what goes with it.
@@ -97,9 +98,15 @@ const bar = (label, pct, after, cls = 'dim') => {
 
 // The three pane pictures share one board: its top, In progress, and the
 // groups, folded or open.
-const heading = (title, count, open) => line([[`${open ? '▾' : '▸'} ${title}`, 'bold'], [` · ${count}`, 'dim']])
+const heading = (title, count, open) => line([['  '], [`${open ? '▾' : '▸'} ${title}`, 'bold'], [` · ${count}`, 'dim']])
+// The tasks block's title, then its Tasks line: the board page's three totals.
+const title = () => line([['modBOARD', 'okbold'], [' · claude 1', 'dim']])
+// The Tasks heading folds every group, as Limits does; the totals stay beside it.
+const totals = (working, waiting, done) => line([['▾ Tasks', 'bold'], [' · ', 'dim'], [`${working} in progress`, working ? 'ok' : 'dim'], [` · ${waiting} waiting · ${done} done`, 'dim']])
 const TOP = [
-  line([['modBOARD', 'okbold'], [' · claude 1', 'dim']], [['10 waiting', 'dim'], [' · ', 'dim'], ['3 active', 'ok']]),
+  title(),
+  blank(),
+  totals(3, 10, 6),
   blank(),
   heading('In progress', 3, true),
   blank(),
@@ -126,18 +133,35 @@ const DONE = [
   ['T-018', 'feature', 'Add a favicon', 'codex 1'],
   ['T-019', 'review', 'Review T-001: Add a login page', 'claude 2'],
 ]
+// The project's task.md: priority, kind (its #tag), item.
 const TODO = [
-  ['P0', 'Fix the signup crash'],
-  ['P0', 'Rate-limit the login API'],
-  ['P0', 'Rotate the leaked staging key'],
-  ['P1', 'Empty states for the inbox'],
-  ['P1', 'Loading skeletons'],
-  ['P2', 'Animate the sidebar'],
-  ['P2', 'Offline mode'],
-  ['—', 'Dark mode'],
-  ['—', 'Keyboard shortcuts'],
+  ['P0', 'bug', 'Fix the signup crash'],
+  ['P0', 'feature', 'Rate-limit the login API'],
+  ['P0', 'chore', 'Rotate the leaked staging key'],
+  ['P1', 'feature', 'Empty states for the inbox'],
+  ['P1', 'feature', 'Loading skeletons'],
+  ['P2', 'feature', 'Animate the sidebar'],
+  ['P2', null, 'Offline mode'],
+  ['–', 'feature', 'Dark mode'],
+  ['–', null, 'Keyboard shortcuts'],
 ]
-const todoHeading = (open, filter) => line([[`${open ? '▾' : '▸'} To do`, 'bold'], [' · 9 open', 'dim'], ['   '], [filter, 'bold']])
+// To do, as hooks/blocks/taskfile.tsx draws it: the heading with the
+// priority's button and, open, the tags button; every row its priority, then
+// its kind in a column as wide as the longest shown, then the item; under the
+// list, the file it came from.
+const todo = (tier, { open = true } = {}) => {
+  const items = TODO.filter(([p]) => tier === 'all' || p === tier)
+  const head = line([[`${open ? '▾' : '▸'} To do`, 'bold'], [' · 9 open', 'dim'], ['   '], [tier, 'bold'], ...(open ? [['   '], ['all tags', 'bold']] : [])])
+  if (!open) return [head]
+  const kindW = Math.max(0, ...items.map(([, k]) => k?.length ?? 0)) + 2
+  return [
+    head,
+    blank(),
+    ...items.map(([p, kind, item]) => line([[p.padEnd(4), 'dim'], [(kind ?? '').padEnd(kindW), KIND[kind] ?? 'dim'], [item]])),
+    blank(),
+    line([['from TASKS.md', 'dim']]),
+  ]
+}
 const LIMITS = [
   line([['▾ Limits', 'bold']]),
   blank(),
@@ -150,7 +174,7 @@ const LIMITS = [
 const PAGES = {
   'pane-board': [
     ...TOP,
-    line([['▾ Unfinished', 'bold'], [' · 2', 'dim']]),
+    line([['  '], ['▾ Unfinished', 'bold'], [' · 2', 'dim']]),
     blank(),
     task('T-005', 'feature', 'Ghost task: settings screen', 'claude 1', { warn: true, handoff: 'open' }),
     blank(),
@@ -173,7 +197,7 @@ const PAGES = {
     blank(),
     rule(),
     blank(),
-    todoHeading(false, 'P0'),
+    ...todo('P0', { open: false }),
     blank(),
     rule(),
     blank(),
@@ -191,11 +215,7 @@ const PAGES = {
     blank(),
     rule(),
     blank(),
-    todoHeading(true, 'P0'),
-    blank(),
-    line([['  '], ['from TASKS.md', 'dim']]),
-    blank(),
-    ...TODO.filter(([p]) => p === 'P0').map(([, item]) => line([['  · '], [item]])),
+    ...todo('P0'),
     blank(),
     rule(),
     blank(),
@@ -213,11 +233,7 @@ const PAGES = {
     blank(),
     rule(),
     blank(),
-    todoHeading(true, 'all'),
-    blank(),
-    line([['  '], ['from TASKS.md', 'dim']]),
-    blank(),
-    ...TODO.map(([p, item]) => line([[p.padEnd(4), 'dim'], [item]])),
+    ...todo('all'),
     blank(),
     rule(),
     blank(),
@@ -239,7 +255,7 @@ const PAGES = {
   'blocks-order': [
     ...tabs('order', 'saved · order changed'),
     blank(),
-    ...['Pixel-clock', 'Work', 'Todo', 'Project', 'Limits'].map((name, at, all) =>
+    ...['Pixel-clock', 'Tasks', 'Todo', 'Project', 'Limits'].map((name, at, all) =>
       line([
         ['   '],
         [`${String(at + 1).padStart(2)}  ${name.padEnd(14)}`, at === 0 ? 'capbold' : ''],
@@ -251,9 +267,9 @@ const PAGES = {
     ),
     blank(),
   ],
+  // The clock first, as the order puts it; the tasks block, with its title,
+  // under the rule.
   'pane-clock': [
-    line([['modBOARD', 'okbold'], [' · claude 1', 'dim']], [['2 waiting', 'dim'], [' · ', 'dim'], ['1 active', 'ok']]),
-    blank(),
     line([['▾ Clock', 'bold']]),
     blank(),
     ...clockColumn('09:41', [
@@ -264,13 +280,17 @@ const PAGES = {
     blank(),
     rule(),
     blank(),
-    line([['▾ In progress', 'bold'], [' · 1', 'dim']]),
+    title(),
+    blank(),
+    totals(1, 2, 6),
+    blank(),
+    line([['  '], ['▾ In progress', 'bold'], [' · 1', 'dim']]),
     blank(),
     task('T-004', 'feature', 'Ship release', 'claude 2'),
     blank(),
-    line([['▸ Not started', 'bold'], [' · 2', 'dim']]),
+    line([['  '], ['▸ Not started', 'bold'], [' · 2', 'dim']]),
     blank(),
-    line([['▸ Done', 'bold'], [' · 6', 'dim']]),
+    line([['  '], ['▸ Done', 'bold'], [' · 6', 'dim']]),
     blank(),
   ],
   'pane-checks': [
@@ -283,6 +303,9 @@ const PAGES = {
     line([['  '], ['deploy  ', 'dim'], ['✓ live · v0.9.0', 'ok'], [' · not updating since 14:02', 'warn']]),
     blank(),
   ],
+  // To do on its own, narrow, for the task.md section.
+  'taskfile-p0': [...todo('P0'), blank()],
+  'taskfile-all': [...todo('all'), blank()],
   'clock-ringing': [
     line([['▾ Clock', 'bold']]),
     blank(),
@@ -299,14 +322,17 @@ const PAGES = {
   ],
 }
 
+// The To do pictures are a block alone, narrower and without the pane's ✕.
+const NARROW = { 'taskfile-p0': 44, 'taskfile-all': 44 }
 const names = process.argv.slice(2).length ? process.argv.slice(2) : Object.keys(PAGES)
 for (const name of names) {
   const lines = PAGES[name]
+  const cols = NARROW[name] ?? COLS
   // The pane's own ✕, at the top right, as Claude Code draws it.
   const page = `<!doctype html><html><head><meta charset="utf-8"><title>modboard ${name}</title>
 <style>
 body{margin:0;background:#262626}
-.pane{position:relative;padding:${PAD + 8}px ${PAD}px ${PAD}px;width:${COLS}ch;
+.pane{position:relative;padding:${PAD + 8}px ${PAD}px ${PAD}px;width:${cols}ch;
 font:13.5px/${LINE}px Menlo,"SF Mono",monospace;color:#e6e6e6;white-space:pre}
 .x{position:absolute;right:6px;top:2px;color:#cfcfcf;font-size:12px}
 .l{height:${LINE}px}
@@ -318,10 +344,10 @@ font:13.5px/${LINE}px Menlo,"SF Mono",monospace;color:#e6e6e6;white-space:pre}
 .px.t{background:linear-gradient(currentColor 50%,transparent 50%)}
 .px.b{background:linear-gradient(transparent 50%,currentColor 50%)}
 .px.f{background:currentColor}
-</style></head><body><div class="pane"><span class="x">✕</span>${lines.join('')}</div></body></html>`
+</style></head><body><div class="pane">${NARROW[name] ? '' : '<span class="x">✕</span>'}${lines.join('')}</div></body></html>`
   const html = path.join(DIR, `${name}.html`)
   fs.writeFileSync(html, page)
-  const width = Math.ceil(COLS * 8.13 + 2 * PAD)
+  const width = Math.ceil(cols * 8.13 + 2 * PAD)
   const height = lines.length * LINE + 2 * PAD + 8
   execFileSync(
     CHROME,

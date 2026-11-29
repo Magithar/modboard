@@ -3,6 +3,79 @@
 All notable changes to modboard. Versions follow [semantic versioning](https://semver.org/).
 modboard was called agent-board until 0.5.0.
 
+## Unreleased
+
+### Added
+
+- **`board setup` connects every app in one go.** It finds Claude Code,
+  Codex, Claude Desktop and Antigravity, says what it would change in each,
+  and connects the ones you say yes to: the mod, the Codex plugin, Claude
+  Desktop's settings (backed up first) and the Antigravity panel. It asks at
+  a terminal, so an agent can't run it for you; `--dry-run` only lists; and
+  running it again leaves what is set up alone. Both installs come from your
+  copy of modBOARD, so they always match the `board` command. After
+  `npm update -g modboard`, it offers to update each app still holding the
+  old version: the mod, the Codex plugin and the Antigravity panel.
+- **A Claude Code marketplace in the repo** (`.claude-plugin/marketplace.json`),
+  so the mod installs with `claude plugin install` instead of `--plugin-dir`.
+
+- **Size a card by its right edge.** On the board page, drag a card's right
+  edge to make it wider or narrower: it snaps to whole columns and the
+  others slide aside. Double-click the edge for its usual width. Sizes are
+  kept with your block order, so every app shows the same; a card is never
+  wider than the columns there are. In a narrow side panel it is half or
+  full width: one you never sized is full, and the squares pair up.
+
+### Changed
+
+- **A task's kind comes right after its ID on the board page**, in a column
+  of its own, as in the mod (`T-005  feature  Ghost task`), so titles line
+  up and a handoff sits under its title.
+- **Tasks folds in the mod, as Limits does.** `▾ Tasks · 3 in progress ·
+  5 waiting · 21 done` is a heading: a click folds every group away and the
+  totals stay; the band's task box opens it again with the task's group.
+- **`blocks` stays on a short band.** When the line is short, the model and
+  effort go first (Claude Code shows them in its own header), and `blocks`
+  and `modBOARD` stay to the end: `blocks` is the only way to the list.
+- **No project name beside the logo in Antigravity's panel.** The header
+  is the logo and its buttons, as in every other app.
+- **No empty Project section in the mod.** With nothing ticked under it,
+  the Project heading isn't drawn; the Blocks tab lists what can go there.
+- **The Limits card lines up:** its bars run up to the figures, the last
+  figure ends at the card's edge, and an empty bar's track shows.
+
+### Fixed
+
+- **Antigravity's panel follows Antigravity's theme.** Antigravity styles a
+  plugin's panel with its own colours, so the light and dark button there
+  did nothing you could see, or left white text on white cards. In the panel
+  the board now follows Antigravity's light or dark theme, and the button is
+  hidden; everywhere else it works as before.
+- **Apps show the new board page after an update.** Codex kept drawing the
+  page it first loaded, through updates and restarts, because apps keep a
+  widget's page by its address. The address now carries a fingerprint of the
+  page (`ui://modboard/board-<hash>.html`), so a new page is fetched fresh.
+- **A deleted project folder is named as the cause.** When the board can't
+  run at all, the mod checks the session's folder: if it is gone, the pane
+  says so instead of asking whether node is on PATH.
+- **The header has room under an app's own bar.** Codex resets a page's
+  body padding to nothing, which put the logo and buttons hard against its
+  tabs; the page's spacing now lives on a wrapper of its own.
+
+### Docs
+
+- Pictures of the board page (`docs/page.mjs`, from a demo board it seeds
+  itself), and the pane pictures and system diagram brought up to date.
+- Screenshots of the board in Codex, Antigravity, Claude Desktop and the
+  Claude desktop app's Code tab, in the README and `docs/HOSTS.md`.
+- The To do pictures show the list as it is now: each row's priority and
+  kind, the `all tags` button, and the file it came from under the list.
+  `docs/pane.mjs` draws them, and the tutorial's examples match.
+- The live demo is re-recorded, and `docs/live.mjs` records it again in one
+  command: three real Claude Code sessions on a demo project of its own.
+- The quick start is now install, `board setup`, "show the board"; the
+  tutorial, the agent setup guide, `docs/HOSTS.md` and the skill follow it.
+
 ## 0.12.0 — 2026-11-29
 
 The board leaves the terminal: the same live board, with its buttons, in the

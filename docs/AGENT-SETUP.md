@@ -66,11 +66,11 @@ npx skills add Magithar/modboard
 
 ## 5. Claude Code (optional, the person does this)
 
-Claude Code also gets a line above the prompt, the `/board` pane and
-`board_*` tools from the modBOARD mod. That needs Claude Code 2.1.295 or newer
-and a clone of the repo, started with
-`claude --plugin-dir /path/to/modboard`. Tell the person. Don't change their
-Claude Code settings yourself.
+Claude Code, Codex, Claude Desktop and Antigravity can also show the board:
+the person runs `board setup` once, at a terminal. It asks them before it
+changes each app's settings, so you can't run it for them. Tell the person.
+`board setup --dry-run` shows what it would change, and you may run that.
+The Claude Code mod needs Claude Code 2.1.295 or newer.
 
 ## 6. Check it works
 

@@ -6,7 +6,8 @@
   │ tools   board_list  board_show          │      │ board claim T-001                       │
   │         board_add   board_claim         │      │ board note · release · done             │
   │         board_note  board_release       │      │                                         │
-  │         board_done                      │      │                                         │
+  │         board_done  board_alarm         │      │                                         │
+  │         board_timer                     │      │                                         │
   │ name    claude 1, claude 2 … or         │      │ name    codex 1 … by its thread, or     │
   │         BOARD_AGENT                     │      │         BOARD_AGENT, or --as            │
   │ alive   heartbeat on tool calls,        │      │ alive   board heartbeat, or a note      │
@@ -41,17 +42,34 @@
                                                                   e.g. Supabase: not built
 
 
-  WHAT YOU SEE  (inside each Claude session)
+  GETTING IT INTO YOUR APPS  (once, at a terminal)
 
-        every 3 s    board view --json      ──▶  tasks and live agents
-        every 30 s   your command blocks    ──▶  first line of each command's output
-                                     │
-                 ┌───────────────────┴────────────────────┐
-                 ▼                                        ▼
-        band above the prompt                    /board pane
-        summary · model · effort · modBOARD      work · todo · compact · usage
-        usage · compact · clock · context        agents · model · effort · clock · context
-        + your own blocks                        + your own blocks
+        npm install -g modboard   ──▶   board setup   ──▶   asks before each app it finds:
+
+        Claude Code              installs the mod            claude plugin install modboard
+        Codex                    adds the plugin             codex plugin add modboard@modboard
+        Claude Desktop           adds the board              its settings, backed up first
+        Antigravity              installs the side panel     board antigravity
+
+        run again after npm update -g modboard: it updates each app still on the old version
+
+
+  WHAT YOU SEE  (the same board in every app, in step)
+
+        board.json · alarms.json · task.md change  ──▶  every display reads them again, in under a second
+
+        Claude Code              the mod: band and /board pane          stats the files every second
+        Claude desktop app       the board page in the browser pane     told at once  (GET /api/changes)
+        your browser             board serve --open                     told at once  (GET /api/changes)
+        Codex · Claude Desktop   live widget  (board mcp, an MCP App)   one board_changes call held open
+        Antigravity              side panel  (board antigravity)        one board_changes call held open
+
+        and every display reads everything every 30 s, for what changes no file (a lease running out)
+
+        In Claude Code, the mod's blocks:
+        band     summary · model · effort · modBOARD · usage · compact · clock · timer · context
+        pane     tasks · todo · timer · compact · usage · agents · model · effort · clock · context
+        + your own blocks, in every app  (board blocks add)
 
 
   A TASK'S LIFE

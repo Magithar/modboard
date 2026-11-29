@@ -5,6 +5,17 @@ promised by a date. Shipped work goes in the [changelog](CHANGELOG.md).
 
 ## Next
 
+### Limits: a clearer card, and fresher figures
+
+The Limits card on the board page reads as a list of thin bars. A clearer
+layout, big figures like the Tasks card's counts, is drafted and waiting.
+The figures also go stale: Claude's come from a Claude Code session that
+measures them, and Codex's from its own logs, so with neither running the
+card says `read 1 h ago`. Planned: say `as of 02:04` instead, show "no recent
+reading" once a limit's window has passed, and save every reading a session
+takes. Usage elsewhere (claude.ai, the Claude app) stays out of view: there
+is no published way to read it.
+
 ### Colours: `/board colours`
 
 Change the board's colours without touching a setting. `/board colours`

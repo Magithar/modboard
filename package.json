@@ -3,7 +3,9 @@
   "version": "0.12.0",
   "description": "One board for every agent and every person. You decide what's on it.",
   "type": "module",
-  "bin": { "board": "bin/board.mjs" },
+  "bin": {
+    "board": "bin/board.mjs"
+  },
   "exports": {
     "./lib/contract.mjs": "./lib/contract.mjs",
     "./lib/engine.mjs": "./lib/engine.mjs",
@@ -11,14 +13,48 @@
     "./examples/store-memory.mjs": "./examples/store-memory.mjs",
     "./package.json": "./package.json"
   },
-  "files": ["bin/", "lib/", "examples/", "hooks/", "skills/", "types/", "integrations/", ".claude-plugin/plugin.json", "tsconfig.json", "README.md", "CHANGELOG.md", "ROADMAP.md", "LICENSE"],
+  "files": [
+    "bin/",
+    "lib/",
+    "examples/",
+    "hooks/",
+    "skills/",
+    "types/",
+    "integrations/",
+    ".claude-plugin/plugin.json",
+    ".claude-plugin/marketplace.json",
+    "tsconfig.json",
+    "README.md",
+    "CHANGELOG.md",
+    "ROADMAP.md",
+    "LICENSE"
+  ],
   "scripts": {
     "test": "node --test test/*.test.mjs",
     "test:mod": "claude plugin test .",
     "prepublishOnly": "npm test"
   },
-  "keywords": ["modboard", "claude", "claude-code", "claude-code-plugin", "codex", "opencode", "llm-agents", "coding-agents", "multi-agent", "agent-coordination", "dashboard", "configurable", "cli"],
-  "repository": { "type": "git", "url": "git+https://github.com/Magithar/modboard.git" },
-  "engines": { "node": ">=18" },
+  "keywords": [
+    "modboard",
+    "claude",
+    "claude-code",
+    "claude-code-plugin",
+    "codex",
+    "opencode",
+    "llm-agents",
+    "coding-agents",
+    "multi-agent",
+    "agent-coordination",
+    "dashboard",
+    "configurable",
+    "cli"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Magithar/modboard.git"
+  },
+  "engines": {
+    "node": ">=18"
+  },
   "license": "MIT"
 }

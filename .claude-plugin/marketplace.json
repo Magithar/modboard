@@ -1,0 +1,17 @@
+{
+  "name": "modboard",
+  "owner": {
+    "name": "Magithar",
+    "url": "https://github.com/Magithar"
+  },
+  "metadata": {
+    "description": "modBOARD: one shared task board for every agent and person on a project."
+  },
+  "plugins": [
+    {
+      "name": "modboard",
+      "source": "./",
+      "description": "One board for every agent and every person: who's on what, handoffs, checks, and the board beside the chat."
+    }
+  ]
+}

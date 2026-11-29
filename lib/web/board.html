@@ -13,8 +13,11 @@
 -->
 <script>
   // Light or dark before the first paint: the one you picked, else the system's.
+  // In Antigravity's panel (its preload, before this, sets window.sidecar),
+  // always the app's: it styles the panel with its own theme.
   try {
-    const picked = localStorage.getItem('modboard.theme')
+    if (window.sidecar) document.documentElement.dataset.hostTheme = ''
+    const picked = window.sidecar ? null : localStorage.getItem('modboard.theme')
     document.documentElement.dataset.theme = picked === 'light' || picked === 'dark' ? picked : matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
   } catch {
     document.documentElement.dataset.theme = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
@@ -43,9 +46,19 @@
     --mb-shadow: 0 1px 2px rgba(0, 0, 0, .3);
     --mb-hover: rgba(255, 255, 255, .07); --mb-lens: #3a3b3a;
   }
+  /* Antigravity's panel styles the page with Antigravity's own theme, which
+     a light or dark pick here can't fully override: there the board follows
+     Antigravity, and the sun and moon button is hidden. */
+  :root[data-host-theme] #theme-btn { display: none }
+  /* The sun and moon button pushed both buttons to the right; without it,
+     Blocks does, so it stays at the right edge. */
+  :root[data-host-theme] #blocks-btn { margin-left: auto }
   * { box-sizing: border-box }
-  body { margin: 0; padding: 24px 24px 36px; background: var(--mb-page); color: var(--mb-fg); font: 15px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; -webkit-font-smoothing: antialiased }
-  header { display: flex; align-items: baseline; gap: 12px; margin: 0 4px 18px }
+  /* The page's own spacing is on #page, not body: an app may reset body's
+     padding (Codex sets it to 0), which put the header hard under its bar. */
+  body { margin: 0; background: var(--mb-page); color: var(--mb-fg); font: 15px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; -webkit-font-smoothing: antialiased }
+  #page { padding: 36px 24px 36px }
+  header { display: flex; align-items: center; gap: 12px; margin: 0 4px 18px }
   /* The name in the logo's colours: mod in its green, BOARD in its cream.
      On a light page cream would vanish, so BOARD is ink and mod a deeper green. */
   h1 { margin: 0; font-size: 18px; letter-spacing: -.01em; color: var(--mb-fg) } h1 b { color: #1f9a4c }
@@ -59,6 +72,14 @@
   .block.wide h2 { font-size: 26px; margin-bottom: 18px }
   /* Moving a block: it lifts off the board and follows the pointer, and the
      others slide out of its way. */
+  /* Sizing a card: its right edge is a handle. Drag it right for more
+     columns, left for fewer; double-click for its usual width. */
+  .block { position: relative }
+  .resize-grip { position: absolute; top: 18px; bottom: 18px; right: -9px; width: 18px; cursor: ew-resize; touch-action: none; z-index: 2 }
+  .resize-grip::after { content: ''; position: absolute; top: 50%; right: 7px; width: 4px; height: 44px; translate: 0 -50%; border-radius: 4px; background: var(--mb-muted); opacity: 0; transition: opacity .15s }
+  .block:hover > .resize-grip::after, .resize-grip.on::after { opacity: .6 }
+  body.sizing, body.sizing * { cursor: ew-resize; user-select: none }
+  .block.square.spanned { aspect-ratio: auto }
   .block.lifted { position: relative; z-index: 5; cursor: grabbing; box-shadow: 0 18px 50px rgba(0, 0, 0, .28); scale: 1.03; transition: scale .15s, box-shadow .15s }
   body.moving, body.moving * { user-select: none; cursor: grabbing }
   .error { color: var(--mb-bad) }
@@ -113,13 +134,15 @@
   /* Limits */
   /* Limits: one line each, the name, a thin bar, how full and when it
      resets; amber from 70%, red from 90%. Grouped under small capitals. */
-  .meters { display: grid; grid-template-columns: minmax(0, max-content) minmax(60px, 1fr) 3.2em 2.6em; align-items: center; gap: 10px 12px }
+  /* The figures as wide as they are, so the bar runs up to them and the
+     last figure ends at the card's edge, under the agent's "read … ago". */
+  .meters { display: grid; grid-template-columns: minmax(0, max-content) minmax(60px, 1fr) max-content max-content; align-items: center; gap: 10px 12px }
   .meters .name { color: var(--mb-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
-  .meters .bar { height: 5px }
+  .meters .bar { height: 5px; background: color-mix(in srgb, var(--mb-muted) 28%, transparent) }
   .meters .pct { text-align: right; font-weight: 600; font-variant-numeric: tabular-nums }
   .meters .pct.warn { color: var(--mb-warn) }
   .meters .pct.bad { color: var(--mb-bad) }
-  .meters .when { font-size: 12px; color: var(--mb-muted); font-variant-numeric: tabular-nums; white-space: nowrap }
+  .meters .when { text-align: right; font-size: 12px; color: var(--mb-muted); font-variant-numeric: tabular-nums; white-space: nowrap }
   .bar.warn > div { background: var(--mb-warn) }
   .bar.bad > div { background: var(--mb-bad) }
   .meter-agent { grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: baseline; margin: 0; font-size: 12px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--mb-muted) }
@@ -314,6 +337,9 @@
   .group-rows .more { padding: 10px 0 0; font-size: 14px }
   .group-rows.done .title { color: var(--mb-muted); font-weight: 400 }
   .task .tid { flex: none; width: 46px; color: var(--mb-muted); font-variant-numeric: tabular-nums; font-size: 13px }
+  /* The kind, in a column after the ID as in the mod, as wide as the widest
+     kind on the card (--kindw, measured after drawing), so titles line up. */
+  .task .tkind { flex: none; width: var(--kindw, auto); display: flex; align-items: center; align-self: center }
   .task .tags { margin-left: auto; display: flex; align-items: center; gap: 6px; flex: none; align-self: center }
   .task .what { flex: 1; display: flex; align-items: baseline; gap: 10px; min-width: 0; padding: 11px 0 }
   .task .what .title { display: block; font-size: 16px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
@@ -339,12 +365,13 @@
     .group-rows .task .what { display: contents }
     .group-rows .task .what .title { grid-row: 2; grid-column: 1 / -1; justify-self: start; margin-top: 4px; margin-bottom: 10px }
     .group-rows .task .what button.title { margin: 2px -6px 8px }
-    .group-rows .task .tags { grid-row: 1; grid-column: 2 }
+    .group-rows .task .tkind { grid-row: 1; grid-column: 2; width: auto }
+    .group-rows .task .tags { grid-row: 3; grid-column: 1 / -1; margin-bottom: 8px }
     .group-rows .task .tags > * { font-size: 13px }
     .task .what .title { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: break-word; min-width: 0 }
   }
   /* Under an unfinished task, in a panel of its own, lined up with the title. */
-  .handoff { margin: 0 0 12px 56px; padding: 12px 14px; border-radius: 14px; background: var(--mb-page); font-size: 14px; color: var(--mb-muted) }
+  .handoff { margin: 0 0 12px calc(56px + var(--kindgap, 0px)); padding: 12px 14px; border-radius: 14px; background: var(--mb-page); font-size: 14px; color: var(--mb-muted) }
   @container (max-width: 520px) { .handoff { margin-left: 0 } }
   .handoff .points { display: grid; gap: 2px; color: var(--mb-fg) }
   .handoff .points + .facts { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--mb-line) }
@@ -401,12 +428,14 @@
 </style>
 </head>
 <body>
+<div id="page">
 <header><h1><b>mod</b>BOARD</h1><span class="muted" id="state">loading…</span><button id="theme-btn"></button><button id="blocks-btn" hidden>Blocks</button></header>
 <div id="toast" role="status" aria-live="polite" hidden></div>
 <div id="sheet" hidden></div>
 <div id="notice" hidden></div>
 <main class="grid" id="blocks"></main>
 <footer id="drag-hint" hidden>Drag blocks to rearrange</footer>
+</div>
 <script type="module">
 const el = (tag, cls, text) => {
   const e = document.createElement(tag)
@@ -427,6 +456,36 @@ let contextCard = false
 let liveCard = false
 // Blocks drawn as small squares.
 const SQUARE = new Set(['clock', 'weather', 'timer'])
+
+// Each card as wide as its span, never wider than the columns there are. On
+// a narrow screen every card is full width, whatever its size.
+const narrow = matchMedia('(max-width: 665px)')
+const columnCount = grid => getComputedStyle(grid).gridTemplateColumns.split(' ').filter(Boolean).length
+// The kind column as wide as the widest kind chip shown on each card.
+function fitKinds() {
+  for (const card of document.querySelectorAll('#blocks > .block')) {
+    const widths = [...card.querySelectorAll('.tkind .kchip')].map(c => c.offsetWidth)
+    if (!widths.length) continue
+    card.style.setProperty('--kindw', `${Math.max(...widths)}px`)
+    // A handoff lines up with the titles, past the kind column and its gap.
+    card.style.setProperty('--kindgap', `${Math.max(...widths) + 10}px`)
+  }
+}
+// A narrow screen (a side panel) has two columns, half and full: a card you
+// sized keeps its size there (up to full), and one you didn't is full width,
+// except the squares, which pair up.
+function fitSpans() {
+  const grid = document.getElementById('blocks')
+  const cols = columnCount(grid)
+  for (const card of grid.children) {
+    const saved = Number(card.dataset.saved) || 0
+    const want = narrow.matches && !saved ? (card.classList.contains('square') ? 1 : 2) : Number(card.dataset.span) || 1
+    const span = Math.max(1, Math.min(want, cols))
+    card.style.gridColumn = `span ${span}`
+    card.dataset.shown = String(span)
+    card.classList.toggle('spanned', span > 1)
+  }
+}
 const GROUPS = [
   { id: 'project', title: 'Project', ids: ['branch', 'changes', 'ci', 'prs', 'tests'] },
 ]
@@ -632,6 +691,12 @@ function whoOf(t, group) {
 function taskRow(block, t, group, rows) {
   const r = el('div', 'task')
   r.append(el('span', 'tid', t.id))
+  // Its kind right after the ID; a column on every row once any task has one.
+  if ([...(block.data?.tasks ?? []), ...(block.data?.done ?? [])].some(x => x?.kind)) {
+    const kind = el('span', 'tkind')
+    if (t.kind) kind.append(el('span', `kchip ${KIND_COLOR[t.kind] ?? ''}`, t.kind))
+    r.append(kind)
+  }
   const what = el('div', 'what')
   const h = t.handoff
   const open = h && handoffOpen(t.id)
@@ -646,10 +711,9 @@ function taskRow(block, t, group, rows) {
     }
   }
   what.append(title)
-  // Its labels, then its kind as the To do's chip, at the end of the row.
+  // Its other labels at the end of the row.
   const tags = el('span', 'tags')
   for (const l of (t.labels ?? []).filter(l => !l.startsWith('kind='))) tags.append(el('span', 'tlabel', l))
-  if (t.kind) tags.append(el('span', `kchip ${KIND_COLOR[t.kind] ?? ''}`, t.kind))
   if (tags.childElementCount) what.append(tags)
   r.append(what)
   const { text, warn } = whoOf(t, group)
@@ -1568,6 +1632,8 @@ function closeNote() {
 // mode saves it (set below, where the page can write).
 let catalog = null
 let arrange = null
+// resizeCall(id, size): saves a card's width in columns (null: its usual).
+let resizeCall = null
 // setPlace({ place } | { here: true }) → whether the board took it: the
 // weather's place, set where the page can write (set below, as arrange is).
 let setPlace = null
@@ -1666,7 +1732,7 @@ themeBtn.onclick = () => {
 }
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', e => {
   let picked = null
-  try { picked = localStorage.getItem('modboard.theme') } catch {}
+  try { picked = window.sidecar ? null : localStorage.getItem('modboard.theme') } catch {}
   if (picked) return
   document.documentElement.dataset.theme = e.matches ? 'dark' : 'light'
   drawTheme()
@@ -1699,7 +1765,7 @@ document.addEventListener('pointercancel', released, true)
 // What a board looks like on screen: its blocks without their read times,
 // and whether its buttons can act.
 // The minute too: who is live and which claims are idle change as time goes.
-const looksOf = blocks => JSON.stringify([!!act, Math.floor(Date.now() / 30_000), blocks.map(({ updatedAt, ...b }) => b)])
+const looksOf = blocks => JSON.stringify([!!act, !!resizeCall, Math.floor(Date.now() / 30_000), blocks.map(({ updatedAt, ...b }) => b)])
 
 function draw(blocks) {
   const key = looksOf(blocks)
@@ -1723,6 +1789,12 @@ function draw(blocks) {
       card.dataset.id = block.id
       // What the card stands for in the saved order: its blocks, in order.
       card.dataset.ids = (block.members ?? [block]).map(b => b.id).join(' ')
+      // Its width in columns: as you sized it, else its usual one.
+      card.dataset.usual = String(block.type === 'tasks' ? 2 : 1)
+      const size = (block.members?.[0] ?? block).size
+      card.dataset.span = String(size ?? card.dataset.usual)
+      card.dataset.saved = size ? String(size) : ''
+      if (resizeCall) card.append(el('div', 'resize-grip'))
       card.append(el('h2', '', block.title))
       if (block.schemaVersion !== 1) card.append(el('div', 'error', `needs a newer modBOARD (block schema ${block.schemaVersion})`))
       else if (block.status === 'error') card.append(el('div', 'error', block.error))
@@ -1737,6 +1809,8 @@ function draw(blocks) {
   // Squares pair up on a narrow screen; one left over goes to the bottom.
   const squares = root.querySelectorAll('.block.square')
   if (squares.length % 2) squares[squares.length - 1].classList.add('odd')
+  fitSpans()
+  fitKinds()
   tick()
   if (note && !noteKept) note = null
   if (note && focused) {
@@ -1751,7 +1825,7 @@ function draw(blocks) {
 // page can save). A press that moves less than a few pixels is still a click.
 {
   const grid = document.getElementById('blocks')
-  const CONTROLS = 'button, input, textarea, select, a, label, .note, .wx-form, .todo-seg'
+  const CONTROLS = 'button, input, textarea, select, a, label, .note, .wx-form, .todo-seg, .resize-grip'
   // Slides each card from where it was (before) to where it is now.
   const slide = (before, skip) => {
     for (const c of grid.children) {
@@ -1763,6 +1837,75 @@ function draw(blocks) {
       if (dx || dy) c.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'none' }], { duration: 220, easing: 'cubic-bezier(.2, .8, .2, 1)' })
     }
   }
+  new ResizeObserver(fitSpans).observe(grid)
+  narrow.addEventListener('change', fitSpans)
+  // Sizing: the right edge snaps to whole columns as it is dragged, and the
+  // other cards slide out of the way; letting go saves it for every app.
+  const saveSpan = async (card, size) => {
+    const id = card.dataset.ids.split(' ')[0]
+    if (lastBlocks) {
+      lastBlocks = lastBlocks.map(b => (b.id === id ? (size ? { ...b, size } : (({ size: _, ...rest }) => rest)(b)) : b))
+      drawnKey = looksOf(lastBlocks)
+    }
+    waitingDraw = null
+    busy = true
+    try { await resizeCall(id, size) } finally { busy = false }
+  }
+  grid.addEventListener('pointerdown', e => {
+    const grip = e.target.closest('.resize-grip')
+    if (!grip || !resizeCall || e.button !== 0) return
+    const card = grip.parentElement
+    const cols = columnCount(grid)
+    if (cols < 2) return
+    e.preventDefault()
+    e.stopPropagation()
+    const gap = parseFloat(getComputedStyle(grid).columnGap) || 0
+    const colW = (grid.getBoundingClientRect().width - gap * (cols - 1)) / cols
+    const left = card.getBoundingClientRect().left
+    const start = Number(card.dataset.shown) || 1
+    const was = { span: card.dataset.span, saved: card.dataset.saved }
+    let span = start
+    grip.classList.add('on')
+    document.body.classList.add('sizing')
+    const move = ev => {
+      const n = Math.max(1, Math.min(cols, Math.round((ev.clientX - left + gap) / (colW + gap))))
+      if (n === span) return
+      const before = new Map([...grid.children].map(c => [c, c.getBoundingClientRect()]))
+      span = n
+      card.dataset.span = String(n)
+      card.dataset.saved = String(n)
+      fitSpans()
+      slide(before, null)
+    }
+    const end = () => {
+      window.removeEventListener('pointermove', move)
+      window.removeEventListener('pointerup', end)
+      window.removeEventListener('pointercancel', end)
+      grip.classList.remove('on')
+      document.body.classList.remove('sizing')
+      if (span !== start) void saveSpan(card, span)
+      else {
+        // Back where it started: as it was, sized or not.
+        card.dataset.span = was.span
+        card.dataset.saved = was.saved
+        fitSpans()
+      }
+    }
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', end)
+    window.addEventListener('pointercancel', end)
+  })
+  grid.addEventListener('dblclick', e => {
+    const grip = e.target.closest('.resize-grip')
+    if (!grip || !resizeCall) return
+    const card = grip.parentElement
+    const before = new Map([...grid.children].map(c => [c, c.getBoundingClientRect()]))
+    card.dataset.span = card.dataset.usual
+    card.dataset.saved = ''
+    fitSpans()
+    slide(before, null)
+    void saveSpan(card, null)
+  })
   grid.addEventListener('pointerdown', e => {
     // Only the blocks the Blocks list orders can move; Tasks always leads.
     const ordered = id => !!catalog?.some(b => b.id === id)
@@ -1839,17 +1982,16 @@ function draw(blocks) {
 }
 
 let lastBlocks = null
-let project = null
 function shown(blocks) {
   lastBlocks = blocks
   const clock = blocks.find(b => b.id === 'clock')
   if (clock?.data?.alarms) alarms = clock.data.alarms
   ringFinished(blocks)
   draw(blocks)
-  // Live: just the project's name, when there is one. No clock: a board
-  // that stops updating says so instead.
+  // Live: nothing beside the logo. No clock, no project name: a board that
+  // stops updating says so here instead.
   const state = document.getElementById('state')
-  state.textContent = project ?? ''
+  state.textContent = ''
   state.title = `updated ${new Date().toLocaleTimeString()}`
   state.className = 'muted'
   lastOk = new Date()
@@ -2008,8 +2150,6 @@ if (inHost) {
     if (!Array.isArray(result?.structuredContent?.blocks)) throw new Error('no blocks in the result')
     if (seq < drawn) return
     drawn = seq
-    // A side panel may show a board other than the conversation's: say whose.
-    project = typeof result._meta?.project === 'string' ? result._meta.project : project
     gotCatalog(result.structuredContent.catalog)
     shown(result.structuredContent.blocks)
     tellSize()
@@ -2022,6 +2162,20 @@ if (inHost) {
     try {
       const result = await callTool('board_blocks', { enabled }, 0)
       say(result?.content?.[0]?.text ?? '', result?.isError ? 'error' : 'muted')
+      if (result?.structuredContent?.blocks) fromResult({ structuredContent: result.structuredContent, _meta: result._meta }, seq)
+      return !result?.isError
+    } catch (err) {
+      say(err.message, 'error')
+      return false
+    }
+  }
+
+  // A card's width: through board_size, offered only to a widget.
+  resizeCall = async (id, size) => {
+    const seq = ++sent
+    try {
+      const result = await callTool('board_size', { id, size }, 0)
+      if (result?.isError) say(result?.content?.[0]?.text ?? '', 'error')
       if (result?.structuredContent?.blocks) fromResult({ structuredContent: result.structuredContent, _meta: result._meta }, seq)
       return !result?.isError
     } catch (err) {
@@ -2240,6 +2394,24 @@ if (inHost) {
         })
         const body = res.headers.get('content-type')?.startsWith('application/json') ? await res.json() : { said: await res.text() }
         say(body.said ?? res.statusText, res.ok ? 'muted' : 'error')
+        if (Array.isArray(body.blocks)) paint(body, seq)
+        return res.ok
+      } catch (err) {
+        say(err.message, 'error')
+        return false
+      }
+    }
+  if (token)
+    resizeCall = async (id, size) => {
+      const seq = ++sent
+      try {
+        const res = await fetch('/api/size', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', 'x-modboard-token': token },
+          body: JSON.stringify({ id, size }),
+        })
+        const body = res.headers.get('content-type')?.startsWith('application/json') ? await res.json() : { said: await res.text() }
+        if (!res.ok) say(body.said ?? res.statusText, 'error')
         if (Array.isArray(body.blocks)) paint(body, seq)
         return res.ok
       } catch (err) {

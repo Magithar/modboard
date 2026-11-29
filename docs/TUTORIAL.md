@@ -33,8 +33,7 @@ Every agent, Claude Code included, works the board through one command,
 npm install -g modboard
 ```
 
-Or from a clone, if you want the Claude Code mod too (part 3 needs the
-folder):
+Or from a clone, to work on modBOARD itself:
 
 ```bash
 git clone https://github.com/Magithar/modboard.git
@@ -227,15 +226,18 @@ VERIFIED: ran the app, signed in at /login, landed on /home
 
 The Claude Code mod gives a session the board's tools, a line above the
 prompt, and a `/board` pane. The line and the pane are both made of blocks you
-can change later ([part 8](#8-making-the-board-yours)). Start a session with
-the mod:
+can change later ([part 8](#8-making-the-board-yours)). Connect it once, in
+your project, then start a session as usual:
 
 ```bash
 cd ~/code/my-app
-claude --plugin-dir /path/to/modboard
+board setup        # say yes to Claude Code (and any other app it finds)
+claude
 ```
 
-`/path/to/modboard` is the clone from part 1. The board names the session
+`board setup` installs the mod for every Claude Code session on this machine,
+and connects Codex, Claude Desktop and Antigravity too if you have them. The
+board names the session
 `claude 1`, and the `/board` pane's top line says so. To pick a name
 instead, start it with `BOARD_AGENT=frontend`.
 
@@ -257,6 +259,8 @@ buttons. Behind it, `board launch` adds a `modboard` entry to the project's
 machine's paths, so keep it out of git. The same board shows in Codex,
 Claude Desktop and Antigravity too: [docs/HOSTS.md](HOSTS.md) says how.
 
+<img src="page-wide.png" alt="The board page: Tasks with three in progress and two unfinished handoffs, each with where, path, files and the check that passed; Clock, Weather, a To do list across two columns, and the Timer"/>
+
 ---
 
 ## 4. Two sessions, one board
@@ -265,7 +269,7 @@ Open a second terminal in the same repository, or in a worktree of it.
 Worktrees share the board:
 
 ```bash
-claude --plugin-dir /path/to/modboard
+claude
 ```
 
 This one is `claude 2`. Each session's `/board` pane names it at the top
@@ -326,31 +330,31 @@ waiting or in progress, it disappears.
 ```
  modBOARD · claude 1
 
- Tasks  3 in progress · 13 waiting · 3 done
+ ▾ Tasks · 3 in progress · 13 waiting · 3 done
 
- ▾ In progress · 3
+   ▾ In progress · 3
 
-   T-004  Add a test script                          you
-   T-007  Write the README                      claude 2
-   T-006  Add a LICENSE file                codex 1 · idle
+     T-004  Add a test script                          you
+     T-007  Write the README                      claude 2
+     T-006  Add a LICENSE file                codex 1 · idle
 
- ▾ Unfinished · 1
+   ▾ Unfinished · 1
 
-   T-005  ▾ Ghost task                          claude 3
-            · layout done
-            · saving isn't wired yet
+     T-005  ▾ Ghost task                          claude 3
+              · layout done
+              · saving isn't wired yet
 
-            where  settings @ 4f2a9c1, uncommitted changes
+              where  settings @ 4f2a9c1, uncommitted changes
 
-            path   ~/code/app-settings
+              path   ~/code/app-settings
 
-            files  src/settings.tsx, src/settings.css
+              files  src/settings.tsx, src/settings.css
 
-            check  npm test passed at 4f2a9c1, before uncommitted changes
+              check  npm test passed at 4f2a9c1, before uncommitted changes
 
- ▸ Not started · 12
+   ▸ Not started · 12
 
- ▸ Done · 3
+   ▸ Done · 3
 
  ───────────────────────────────────────────────────────
 
@@ -367,7 +371,7 @@ waiting or in progress, it disappears.
 
 <table>
   <tr>
-    <td><img src="pane-board.png" alt="The /board pane as it opens: In progress with each task's kind (feature in soft blue, review in soft violet) and an idle codex 1 row in yellow; Unfinished with ▾ Ghost task: settings screen in bold, open to its handoff points and where, path, files and check, and ▸ Fix login redirect, a bug, folded; Not started and Done folded, To do, and the Limits bars"/></td>
+    <td><img src="pane-board.png" alt="The /board pane as it opens: modBOARD · claude 1, then the ▾ Tasks heading with 3 in progress in green · 10 waiting · 6 done, its groups indented under it; In progress with each task's kind (feature in soft blue, review in soft violet) and an idle codex 1 row in yellow; Unfinished with ▾ Ghost task: settings screen in bold, open to its handoff points and where, path, files and check, and ▸ Fix login redirect, a bug, folded; Not started and Done folded, To do, and the Limits bars"/></td>
     <td><img src="pane-done.png" alt="Done opened, listing each task's kind and who finished it, and To do opened at P0, showing the task file's most urgent items"/></td>
     <td><img src="pane-all.png" alt="Not started opened, each task with its kind, To do turned to all with each item's priority, and Limits folded to its figures"/></td>
   </tr>
@@ -378,6 +382,9 @@ waiting or in progress, it disappears.
   </tr>
 </table>
 
+- **`▾ Tasks` sits over every group**, with the board's totals beside it.
+  Click it to fold all the groups away; the totals stay, so a folded board
+  still says where it stands.
 - **The headings say what's happening; each row says who.** Bold means it
   opens: the headings, and the title of a task with a handoff
   (`▾ Ghost task`), which shows or hides it. Other titles are plain; your
@@ -432,8 +439,8 @@ The pane shows one line:
  ▸ To do · 5 open   P0
 ```
 
-Click `To do` to see what's left. Opened, a dim line under it names the
-file it read (`from TASKS.md`). Checked-off items stay in the file and out
+Click `To do` to see what's left. Opened, a dim line under the list names
+the file it read (`from TASKS.md`). Checked-off items stay in the file and out
 of the pane.
 
 ### Priorities
@@ -445,33 +452,35 @@ press shows the next tier, then `all`, then round again:
 ```
  ▾ To do · 5 open   P0               ▾ To do · 5 open   P1
 
-   from TASKS.md                     from TASKS.md
-
-   · Fix the signup crash            · Empty states for the inbox
-   · Rate-limit the login API
+ P0  Fix the signup crash            P1  Empty states for the inbox
+ P0  Rate-limit the login API
+                                     from TASKS.md
+ from TASKS.md
 ```
 
 ```
  ▾ To do · 5 open   all
-
-   from TASKS.md
 
  P0  Fix the signup crash
  P0  Rate-limit the login API
  P1  Empty states for the inbox
  P2  Animate the sidebar
  –   Dark mode
+
+ from TASKS.md
 ```
 
 In `all`, every row shows its own priority, so each line is one task. Items
 with no priority come last, marked with a dash.
 
-In a real session, with a longer `TASKS.md`, it looks like this:
+In a real session, with a longer `TASKS.md` whose items carry tags (`#bug`),
+it looks like this. Each tag shows in its own column, and the `all tags`
+button beside the priority turns through them to show one kind:
 
 <table>
   <tr>
-    <td valign="top"><img src="taskfile-p0.png" alt="To do open at P0: 9 open, from TASKS.md, and the three P0 items, each after a grey dot" width="380"/></td>
-    <td valign="top"><img src="taskfile-all.png" alt="To do turned to all: each open item with its priority, P0 first, then P1, P2, and items without one marked with a dash" width="380"/></td>
+    <td valign="top"><img src="taskfile-p0.png" alt="To do open at P0, with the all tags button beside it: the three P0 items, each with its priority and its kind (bug in red, feature in blue, chore in grey), and from TASKS.md under the list" width="380"/></td>
+    <td valign="top"><img src="taskfile-all.png" alt="To do turned to all: each open item with its priority and kind, P0 first, then P1, P2, and items without a priority marked with a dash" width="380"/></td>
   </tr>
   <tr>
     <td align="center"><code>P0</code>: the most urgent tier</td>
@@ -560,7 +569,8 @@ Two settings list the display's blocks, in order:
 | Pane blocks (`/board`) | `work,todo,compact,usage` | `agents`, `pixel-clock`, `timer`, `model`, `effort`, `clock`, `context` |
 
 The band's order is its order of importance: when the line is short, the
-last blocks go first, so model and effort are the first to drop. Clicking
+last blocks go first, so model and effort are the first to drop, while
+`blocks` and `modBOARD` stay to the end. Clicking
 them steps through the **Models to switch between** and **Effort levels to
 switch between** settings. Leave them out of the band if you'd rather not
 see them; Claude Code shows both in its own header too.
@@ -575,8 +585,8 @@ of the tabs says what changed (`saved · added agents · order changed`). Click
 
 <table>
   <tr>
-    <td><img src="blocks-list.png" alt="The Blocks tab: Work, Todo and Pixel-clock ticked in orange, Agents unticked in grey; below them the Project group open, Branch, Changes and Ci ticked, Prs and Tests not, and the Limits group folded; saved · added pixel-clock in yellow at the right of the tabs"/></td>
-    <td><img src="blocks-order.png" alt="The Order tab: the ticked blocks numbered 1 to 5, Pixel-clock, Work, Todo, Project and Limits, Pixel-clock just moved to the top and lit in orange, each row with ▲ and ▼, the first row's ▲ and the last row's ▼ in grey, and saved · order changed in yellow"/></td>
+    <td><img src="blocks-list.png" alt="The Blocks tab: Tasks, Todo and Pixel-clock ticked in orange, Agents unticked in grey; below them the Project group open, Branch, Changes and Ci ticked, Prs and Tests not, and the Limits group folded; saved · added pixel-clock in yellow at the right of the tabs"/></td>
+    <td><img src="blocks-order.png" alt="The Order tab: the ticked blocks numbered 1 to 5, Pixel-clock, Tasks, Todo, Project and Limits, Pixel-clock just moved to the top and lit in orange, each row with ▲ and ▼, the first row's ▲ and the last row's ▼ in grey, and saved · order changed in yellow"/></td>
   </tr>
   <tr>
     <td align="center">Blocks</td>
@@ -589,7 +599,7 @@ of the tabs says what changed (`saved · added agents · order changed`). Click
 Tick `pixel-clock` and the pane gets a big clock under a `▾ Clock` heading,
 the weather and the next alarm beside it:
 
-<img src="pane-clock.png" width="604" alt="The pane with the pixel clock on top under a Clock heading: 09:41 in large orange digits, and beside it ☁ 24° Bengaluru, partly cloudy · H 27°, and the next alarm, ⏰ 18:00 · check the deploy"/>
+<img src="pane-clock.png" width="604" alt="The pane with the pixel clock on top under a Clock heading: 09:41 in large orange digits, and beside it ☁ 24° Bengaluru, partly cloudy · H 27°, and the next alarm, ⏰ 18:00 · check the deploy; below a rule, modBOARD · claude 1, Tasks with 1 in progress · 2 waiting · 6 done, and the groups"/>
 
 - **Weather.** Ticking the clock asks once where you are: your city from
   your IP, a city you type, or not now. Nothing is sent before you answer.

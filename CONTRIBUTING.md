@@ -20,6 +20,10 @@ claude --plugin-dir "$PWD"              # runs your copy of the mod
 There is nothing to install: the CLI and engine use only Node's standard
 library.
 
+If you run `board setup` on this machine, say no to Claude Code: your
+session already loads the mod from your copy with `--plugin-dir`, and
+installing it as well would load it twice.
+
 ## Before you open a pull request
 
 Run all three, and make sure they pass:
@@ -43,7 +47,15 @@ Then:
   `node docs/render.mjs` to rebuild the images. Never edit the `.png` by hand.
 - **If you change what the band or the pane draws**, update the pictures
   that show it: `node docs/band.mjs` for the band, `node docs/pane.mjs` for
-  the board as it opens, the list of blocks, the pixel clock and Checks. Both need Google Chrome.
+  the board as it opens, the list of blocks, the To do list, the pixel clock
+  and Checks, and `node docs/page.mjs` for the board page (it seeds a demo
+  board of its own).
+  All need Google Chrome.
+- **The live demo** (`docs/board-live.gif`) is re-recorded with
+  `node docs/live.mjs`: three real Claude Code sessions on a demo project of
+  its own, recorded and cut to a GIF in one go. It uses a few minutes of
+  your Claude usage, and each take differs, so look at the GIF before you
+  keep it. It also needs ffmpeg.
 
 ## Where things go
 

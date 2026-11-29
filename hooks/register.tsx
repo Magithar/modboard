@@ -370,6 +370,14 @@ function reason(text: string) {
 // is still running (a slow disk, a big board) waits for the next one.
 let refreshing: Promise<void> | null = null
 
+// The folder this session runs in (session.start), so a board that can't run
+// at all can say why when the cause is that the folder was deleted.
+let sessionDir = ''
+async function cannotRun($: EngineInterface) {
+  if (sessionDir && !(await $.fs.stat(sessionDir).catch(() => null))) return `this session's folder no longer exists (${sessionDir}); start Claude Code in a folder that does`
+  return 'the board CLI could not run (is node on PATH?)'
+}
+
 function refresh($: EngineInterface) {
   if (!refreshing) refreshing = readBoard($).finally(() => (refreshing = null))
   return refreshing
@@ -386,7 +394,7 @@ async function readBoard($: EngineInterface) {
       if (!same(await read($, agents), view.agents)) await update($, agents, () => view.agents)
     } else problem = reason(out.text) || `the board CLI exited with ${out.code}`
   } catch {
-    problem = 'the board CLI could not run (is node on PATH?)'
+    problem = await cannotRun($)
   }
   if ((await read($, boardError)) !== problem) await update($, boardError, () => problem)
   if (readsTaskfile) {
@@ -572,16 +580,30 @@ const CONTROL = 4
 // The band never wraps. The `band` setting's order is the order of importance,
 // so the first block (the board's summary, by default) holds its full form
 // longest: first the others narrow, last first; then the others go, last
-// first; only then does the first block narrow.
+// first; only then does the first block narrow. The board's own buttons at
+// the right end (blocks, modBOARD) are kept out of that until the rest have
+// gone: blocks is the only way to the list of blocks, and the model and
+// effort are in Claude Code's header too.
 function fit(offered: BandForm[][], columns: number): BandForm[] {
   const chosen = offered.map(() => 0)
-  let kept = offered.length
-  const width = () => offered.slice(0, kept).reduce((sum, forms, i) => sum + forms[chosen[i]!]!.width, 0) + GAP * Math.max(0, kept - 1)
-  for (let i = kept - 1; i >= 1 && width() > columns; i--) while (chosen[i]! < offered[i]!.length - 1 && width() > columns) chosen[i]!++
-  while (kept > 1 && width() > columns) kept--
-  while (kept === 1 && chosen[0]! < offered[0]!.length - 1 && width() > columns) chosen[0]!++
-  if (width() > columns) kept = 0
-  return offered.slice(0, kept).map((forms, i) => forms[chosen[i]!]!)
+  const on = offered.map(() => true)
+  const width = () => {
+    const shown = offered.map((forms, i) => (on[i] ? forms[chosen[i]!]!.width : -1)).filter(w => w >= 0)
+    return shown.reduce((sum, w) => sum + w, 0) + GAP * Math.max(0, shown.length - 1)
+  }
+  const isEnd = (i: number) => offered[i]!.every(f => f.end)
+  const narrow = (i: number) => {
+    while (on[i] && chosen[i]! < offered[i]!.length - 1 && width() > columns) chosen[i]!++
+  }
+  const others = offered.map((_, i) => i).filter(i => i >= 1 && !isEnd(i)).reverse()
+  const ends = offered.map((_, i) => i).filter(i => i >= 1 && isEnd(i)).reverse()
+  for (const i of others) narrow(i)
+  for (const i of others) if (width() > columns) on[i] = false
+  for (const i of ends) narrow(i)
+  for (const i of ends) if (width() > columns) on[i] = false
+  if (width() > columns) narrow(0)
+  if (width() > columns) on.fill(false)
+  return offered.flatMap((forms, i) => (on[i] ? [forms[chosen[i]!]!] : []))
 }
 
 const list = (setting: unknown, fallback: string) =>
@@ -831,12 +853,15 @@ function actions($: EngineInterface, cycles: { models: string[]; efforts: string
     // the group that holds the task, unfolded, so the task and its note are
     // in view. With the pane open, it folds or unfolds that group, and the
     // pane stays open: modBOARD is what closes it.
+    // Tasks, folded, opens with it: the task is never hidden under it.
     showGroup: async (name: string) => {
       if (!(await read($, paneOpen))) {
-        await update($, groupsOpen, chosen => ({ ...chosen, [name]: true }))
+        await update($, groupsOpen, chosen => ({ ...chosen, tasks: true, [name]: true }))
         return void (await openBoard($))
       }
-      await update($, groupsOpen, chosen => ({ ...chosen, [name]: !groupOpen(chosen, name as GroupName) }))
+      await update($, groupsOpen, chosen =>
+        groupOpen(chosen, 'tasks') ? { ...chosen, [name]: !groupOpen(chosen, name as GroupName) } : { ...chosen, tasks: true, [name]: true },
+      )
     },
     // The same call /compact makes. Claude Code refuses it while a turn runs.
     compact: async () => {
@@ -1000,6 +1025,7 @@ export const register: Register = (on, options) => {
   const cycles = { models: list(options.models, 'opus,sonnet,haiku'), efforts: list(options.efforts, 'low,medium,high,xhigh,max') }
 
   on('session.start', async ($, e, next) => {
+    sessionDir = typeof (e as { cwd?: unknown }).cwd === 'string' ? (e as { cwd: string }).cwd : ''
     // Clears a status line an earlier version of this mod left behind.
     $.ui.status(undefined)
     const startModel = await $.session.model()

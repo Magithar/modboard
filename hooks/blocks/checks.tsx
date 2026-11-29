@@ -38,6 +38,9 @@ export const checks: Block = {
   about: 'where the project stands',
   pane: c => {
     const { Box, Button, Text } = c.ui
+    // Nothing ticked under it: no Project heading at all. The Blocks tab
+    // lists what can go here.
+    if (!c.commands.length && !c.ready.length) return null
     const open = groupOpen(c.groupsOpen, 'checks')
     const rows = c.commands.map(name => ({ name, s: standing(c, name) }))
     // Folded, the names; one that needs you (not updating, a tool missing,
@@ -65,7 +68,7 @@ export const checks: Block = {
         </Box>
         {open ? (
           <Box flexDirection="column" marginTop={1} paddingLeft={2}>
-            {c.commands.length || c.ready.length ? (
+            {
               // A blank line between the rows, as between a handoff's facts.
               [...c.commands.map((name, i) => (
                 <Box marginTop={i ? 1 : 0}>
@@ -80,9 +83,7 @@ export const checks: Block = {
                 </Box>
               )),
               ...c.ready.map((b, i) => <Box marginTop={c.commands.length || i ? 1 : 0}>{readyRow(c, b.id)}</Box>)]
-            ) : (
-              <Text dimColor>No blocks on yet: tick one on the blocks list (branch, ci, prs…), or add your own under Your own blocks in /config.</Text>
-            )}
+            }
           </Box>
         ) : null}
       </Box>
