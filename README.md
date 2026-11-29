@@ -16,47 +16,40 @@
 </p>
 
 <p align="center">
+  <a href="#why-modboard">Why</a> ·
   <a href="#see-it-in-action">Demo</a> ·
-  <a href="#quick-start">Quick start</a> ·
+  <a href="#get-started">Get started</a> ·
+  <a href="#in-every-app">In every app</a> ·
   <a href="#everyday-use">Everyday use</a> ·
-  <a href="#what-you-see">What you see</a> ·
   <a href="#settings">Settings</a> ·
-  <a href="#how-it-works">How it works</a> ·
-  <a href="#make-your-own-block">Make your own block</a> ·
   <a href="docs/TUTORIAL.md">Tutorial</a>
 </p>
 
 <br/>
 
-## What it does
+## Why modBOARD
 
-modBOARD puts one board in your repo that every agent and every person
-shares. Claude Code, Codex, Antigravity, OpenCode, a shell script and you all
-read the same board and write to it the same way. And you see it live where
-you work: beside the chat in Claude Code and the Claude desktop app, as a
-widget in Codex and Claude Desktop, in Antigravity's side panel, or in your
-browser. You decide what's on it: the work in
-progress, your task.md, CI status, the git branch, or any command's output.
+You run several coding agents at once. Then:
 
-- **Running several agents at once?** They stop tripping over each other. Each
-  one claims its work, so no two do the same job, and work an agent drops
-  comes back with a note on where it stopped.
-- **Switching between agents?** The board doesn't belong to any of them. Start
-  a task in Claude Code, finish it in Codex, and check it yourself from the
-  shell.
-- **Want your project at a glance?** Put the things you keep checking on the
-  board. Name a command and its output shows up beside the work, with no code.
+- **two of them pick the same bug**, and you find out when their changes collide;
+- **one crashes halfway**, and what it knew is gone with it;
+- **you switch agents**, and explain the whole thing again;
+- **to see where things stand**, you check CI, pull requests, your to-do list
+  and every agent's chat.
+
+modBOARD is **one board in your repo** that every agent and every person
+shares. An agent claims a task before it starts, so no two do the same job.
+One that stops partway leaves a note on where it stopped, and the next picks
+it up there. And you see the whole board live, in whichever app you work in.
 
 | | |
 |---|---|
-| **You decide what's on it** | The board is built from blocks: tasks, your task.md, the model and effort, usage, or your own from any command's output. [How](#make-your-own-block) |
-| **Every agent, the same way** | One CLI that anything with a shell can run. Claude Code also gets a line above the prompt and the `/board` pane. |
-| **The live board in every app** | Codex and Claude Desktop show it as a widget, Antigravity in a side panel, the Claude desktop app beside the chat, and any browser with `board serve`, each with Claim, Note and Release buttons, and all in step. [Each app](docs/HOSTS.md) |
 | **One claim wins** | Two agents never end up on the same task. |
 | **Crashed work comes back** | A task held by an agent that died returns to the board on its own. |
-| **Handoffs keep context** | An agent that stops partway leaves a note, with the worktree it was in and the last check that passed; the next one reads it and carries on there. |
+| **Handoffs keep context** | The next agent reads where the work is, what's left, and the last check that passed. |
 | **Done means verified** | Nothing is marked done without saying how it was checked. |
-| **Keep it where you want** | The board lives in a folder by default. A storage block you write and install can keep it in a database instead. |
+| **Any agent, any app** | Claude Code, Codex, Claude Desktop, Antigravity, OpenCode, Cursor, a shell script: one board for all of them. |
+| **You decide what's on it** | Tasks, your task.md, CI, the git branch, usage, or any command's output. |
 
 ---
 
@@ -64,41 +57,22 @@ progress, your task.md, CI status, the git branch, or any command's output.
 
 ![Three live Claude Code sessions share one board: claude 2 and claude 3 race for T-001, claude 2 hands T-003 off partway, claude 3 picks it up, and claude 1's /board pane follows along](docs/board-live.gif)
 
-Three real Claude Code sessions, recorded live at real speed. Only the wait
-before the two workers start is cut. The pane also has the `agents` block on,
-the `Live` line of who is in a session; you can [choose what it shows](#settings).
+Three real Claude Code sessions, recorded at real speed:
 
-1. The board names each session as it joins. `claude 1` has `/board` open;
-   `claude 2` and `claude 3` are each told to work the board.
-2. Both go for T-001. `claude 2` wins, and `claude 3` is refused and takes
-   T-002.
-3. `claude 2` writes part of T-003, then hands it off. The line above every
-   prompt (the band) shows `T-003` in a yellow box, and the pane lists it under Unfinished with the
-   handoff as points.
-4. `claude 3` reads the handoff, finishes T-003, and the pane ends on
-   `Done · 3`.
-
-The demo project has no task file, so **To do** doesn't appear here; see
-[Your task.md](#your-taskmd).
+1. `claude 1` opens the board; `claude 2` and `claude 3` are told to work it.
+2. Both go for T-001. `claude 2` wins; `claude 3` is refused and takes T-002.
+3. `claude 2` writes part of T-003 and hands it off, with a note on what's left.
+4. `claude 3` reads the note, finishes T-003, and the board ends on `Done · 3`.
 
 ---
 
-## Quick start
+## Get started
 
-> [!TIP]
-> New here? The [tutorial](docs/TUTORIAL.md) walks you from install to two
-> agents sharing a board, your task.md on it, and every button, in about
-> fifteen minutes.
-
-**1. Install the `board` CLI.** Every agent uses it, Claude Code included.
+**1. Install**
 
 ```bash
 npm install -g modboard
 ```
-
-Or from source: clone `https://github.com/Magithar/modboard.git` and run
-`npm link` inside it. To use it in one project only, run
-`npm install --save-dev modboard` there, then `npx board …`.
 
 **2. Connect your apps.** In your project's folder:
 
@@ -106,8 +80,26 @@ Or from source: clone `https://github.com/Magithar/modboard.git` and run
 board setup
 ```
 
-It finds the apps you have, says what it would change in each, and connects
-the ones you say yes to:
+It finds Claude Code, Codex, Claude Desktop and Antigravity on your machine,
+says what it would change in each, and connects the ones you say yes to. Then
+restart those apps; it tells you how.
+
+**3. Show the board.** Ask any connected app: *"show the board"*. In Claude
+Code, type `/board`.
+
+That's it. Your agents now claim, note and hand off work through the board.
+The [tutorial](docs/TUTORIAL.md) walks you through two agents sharing one, in
+about fifteen minutes.
+
+> [!IMPORTANT]
+> **Early access.** The Claude Code mod uses Claude Code's function-hooks API,
+> which can change between releases. It needs Claude Code **2.1.295 or
+> newer**. The `board` CLI has no such dependency.
+
+<details>
+<summary><b>What <code>board setup</code> changes in each app</b></summary>
+
+<br/>
 
 | App | What `board setup` does |
 |---|---|
@@ -116,20 +108,26 @@ the ones you say yes to:
 | **Claude Desktop** | adds the board to its settings, backing them up first |
 | **Antigravity** | installs the modBOARD side panel |
 
-Then restart each app it connected; it says how. `board setup --dry-run`
-shows what it would change without changing anything, and running it again
-is safe: what is set up already is left alone. The folder you run it in is the
-default board, for apps that don't know your project.
-[docs/HOSTS.md](docs/HOSTS.md) covers each app by hand, and says which have
-been tried.
+- `board setup --dry-run` shows what it would change, and changes nothing.
+- Running it again is safe: what is set up already is left alone.
+- The folder you run it in is the default board, for apps that don't know
+  your project.
+- [docs/HOSTS.md](docs/HOSTS.md) covers each app by hand, and says which
+  have been tried.
 
-**To update modBOARD later:** `npm update -g modboard`, then `board setup`.
-The apps keep their own copies of the mod and the plugin, and setup updates
-each one that is behind (`update the mod (0.11.1 → 0.12.0)`).
+**To update later:** `npm update -g modboard`, then `board setup`. It updates
+each app still holding the old version (`update the mod (0.11.1 → 0.12.0)`).
 
-Any other agent (OpenCode, Cursor, Aider, a shell script) uses the `board`
-CLI directly. Give each session a name (`export BOARD_AGENT=opencode`) and put
-the protocol in its instructions (`AGENTS.md`):
+</details>
+
+<details>
+<summary><b>Other agents: OpenCode, Cursor, Aider, a shell script</b></summary>
+
+<br/>
+
+They use the `board` CLI directly. Give each session a name
+(`export BOARD_AGENT=opencode`) and put the protocol in its instructions
+(`AGENTS.md`):
 
 > Claim a task before working on it. Note progress. Record checks that pass
 > (`board check`). If you stop without finishing, release it with a handoff.
@@ -140,29 +138,47 @@ https://github.com/Magithar/modboard/blob/main/docs/AGENT-SETUP.md and set up
 modBOARD here.* Agents that load skills can also learn the protocol with
 `npx skills add Magithar/modboard`.
 
-Names are automatic for Claude Code and Codex: the board numbers sessions as
-they join (`claude 1`, `codex 1`). To pick one yourself, start the session
-with `BOARD_AGENT=frontend`.
+Claude Code and Codex sessions are named for you as they join (`claude 1`,
+`codex 1`). To pick a name yourself, start the session with
+`BOARD_AGENT=frontend`.
 
-> [!IMPORTANT]
-> **Early access.** The Claude Code mod uses Claude Code's function-hooks API,
-> which is early access and can change between releases. It needs Claude Code
-> **2.1.295 or newer**. The CLI has no such dependency.
+</details>
 
-**3. Add a task and open the board.**
+<details>
+<summary><b>Other ways to install</b></summary>
 
-```bash
-board add "Add a login page" --accept "signing in works"
-```
+<br/>
 
-Then ask any app you connected to **show the board**. In Claude Code, type
-`/board`. In the **Claude desktop app**, the live board opens in the browser
-pane beside the chat. Codex, Claude Desktop and Antigravity show it as a live
-board with Claim, Note and Release buttons. In a browser: `board serve --open`.
+From source: clone `https://github.com/Magithar/modboard.git` and run
+`npm link` inside it. For one project only: `npm install --save-dev modboard`
+there, then `npx board …`.
 
-**4. Choose what's on it (optional).** Open `/config` and list the blocks you
-want in `band` and `pane`, or name a command to make your own. See
-[Settings](#settings) and [Make your own block](#make-your-own-block).
+</details>
+
+---
+
+## In every app
+
+The same live board, with Claim, Note and Release buttons, wherever you
+work. Each app has its own notes in [docs/HOSTS.md](docs/HOSTS.md).
+
+### Claude desktop app · Code tab
+
+![The board in the Claude desktop app's Code tab, beside a session: Tasks, the project's branch, changes and CI, Limits and Context](docs/host-claude-code-tab.png)
+
+### Claude Desktop · chat
+
+![The board in Claude Desktop, beside a chat: Tasks, the project's branch, changes and CI, Limits and Context](docs/host-claude-desktop.png)
+
+### Codex
+
+![The board in Codex: the chat on the left, where "show board" opened modBOARD, and the live board in the side panel, with Tasks, Clock and the project's branch, changes and CI](docs/host-codex.png)
+
+### Antigravity
+
+![The board in Antigravity's side panel, beside a conversation: Tasks, Clock and the project's branch, changes and CI](docs/host-antigravity.png)
+
+Or in any browser: `board serve --open` ([the dashboard](#the-dashboard)).
 
 ---
 
@@ -277,16 +293,8 @@ prompt, and the `/board` pane. Both are lists of blocks you choose in
 needs you, and everything else waits until you ask.
 
 Outside Claude Code, the same board is a page: in your browser (the
-dashboard, below), and as a live widget in Codex, Claude Desktop, the Claude
-desktop app's Code tab and Antigravity ([docs/HOSTS.md](docs/HOSTS.md)).
-
-![The board in Codex: the chat on the left, where "show board" opened modBOARD, and the live board in the side panel, with Tasks, Clock and the project's branch, changes and CI](docs/host-codex.png)
-
-![The board in Antigravity's side panel, beside a conversation: Tasks, Clock and the project's branch, changes and CI](docs/host-antigravity.png)
-
-![The board in Claude Desktop, beside a chat: Tasks, the project's branch, changes and CI, Limits and Context](docs/host-claude-desktop.png)
-
-![The board in the Claude desktop app's Code tab, beside a session: Tasks, the project's branch, changes and CI, Limits and Context](docs/host-claude-code-tab.png)
+dashboard, below), and as a live widget in the other apps
+([In every app](#in-every-app)).
 
 ### The dashboard
 
