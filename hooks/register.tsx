@@ -935,7 +935,8 @@ async function copyText($: EngineInterface, key: string, text: string, surface: 
   const out = await $.ui.copy({ text, surface: surface as any }).catch(() => ({ isCopied: false }))
   if (!out.isCopied) return void $.ui.toast(`board: couldn't copy; ${instead}`)
   await update($, copied, () => key)
-  await $.clock.sleep(COPIED_MS)
+  // The "copied" mark fades after a moment; a host with no clock keeps it.
+  await $.clock.sleep(COPIED_MS).catch(() => {})
   await update($, copied, now => (now === key ? '' : now))
 }
 

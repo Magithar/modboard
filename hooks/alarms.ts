@@ -138,7 +138,8 @@ async function ring($: EngineInterface, shown: string, told: string, { loop }: {
     void (async () => {
       for (let i = 0; i < CHIMES && !stop.signal.aborted; i++) await $.audio.play({ asset: ALARM_SOUND }).catch(() => {})
     })()
-  await $.clock.sleep(RING_MS)
+  // A host with no clock rings until stopped, as a looping alarm does.
+  if (!(await $.clock.sleep(RING_MS).then(() => true, () => false))) return
   if (stopSound === stop) await stopAlarm($)
 }
 
