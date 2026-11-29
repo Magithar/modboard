@@ -48,7 +48,8 @@ it up there. And you see the whole board live, in whichever app you work in.
 | **Crashed work comes back** | A task held by an agent that died returns to the board on its own. |
 | **Handoffs keep context** | The next agent reads where the work is, what's left, and the last check that passed. |
 | **Done means verified** | Nothing is marked done without saying how it was checked. |
-| **Any agent, any app** | Claude Code, Codex, Claude Desktop, Antigravity, OpenCode, Cursor, a shell script: one board for all of them. |
+| **Any agent, any app** | Claude Code, Codex, Claude Desktop, Antigravity, and through the `board` CLI, anything with a shell: OpenCode, Cursor, a script, you. |
+| **Every app in sync** | Claim a task in Codex and it shows in Claude Code, Claude Desktop, Antigravity and your browser at once. No refresh, no copying. |
 | **You decide what's on it** | Tasks, your task.md, CI, the git branch, usage, or any command's output. |
 
 ---
@@ -160,7 +161,19 @@ there, then `npx board …`.
 ## In every app
 
 The same live board, with Claim, Note and Release buttons, wherever you
-work. Each app has its own notes in [docs/HOSTS.md](docs/HOSTS.md).
+work, and every app in sync: a claim, a note or a finished task in one shows
+in all the others the moment it happens. The blocks you turn on and the
+cards you resize follow within half a minute. Each app has its own notes in
+[docs/HOSTS.md](docs/HOSTS.md).
+
+### Claude Code (terminal)
+
+A line above the prompt says what needs you, and `/board` opens the whole
+board beside your work.
+
+<img src="docs/band.png" width="640" alt="The line above the prompt: 2 waiting · 1 active in green, T-005 in a yellow box, the model and effort, and blocks and modBOARD at the right end"/>
+
+<img src="docs/pane-board.png" width="640" alt="The /board pane: Tasks with three in progress and two unfinished handoffs, one opened to show where the work is and the check that passed, then To do and Limits"/>
 
 ### Claude desktop app · Code tab
 
@@ -178,7 +191,30 @@ work. Each app has its own notes in [docs/HOSTS.md](docs/HOSTS.md).
 
 ![The board in Antigravity's side panel, beside a conversation: Tasks, Clock and the project's branch, changes and CI](docs/host-antigravity.png)
 
-Or in any browser: `board serve --open` ([the dashboard](#the-dashboard)).
+### Any agent or script: the `board` CLI
+
+Under every app is one command that any agent or person can run, wherever
+there's a shell: Cursor, Aider, OpenCode, a script, or you.
+
+```console
+$ board list
+◐ T-001  Add a login page  [kind=feature]  claude 1
+○ T-003  Write the README  [kind=docs]
+
+$ board claim T-003
+claimed T-003  Write the README
+it's yours until 12:20 AM; a note or heartbeat renews it
+
+$ board done T-003 --note "README covers install and usage"
+```
+
+A claim made here shows in every app above at once. [Everyday use](#everyday-use)
+has every command.
+
+### In any browser
+
+`board serve --open` opens [the dashboard](#the-dashboard): the same board
+page, on this machine only.
 
 ---
 
