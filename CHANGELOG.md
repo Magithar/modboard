@@ -3,7 +3,12 @@
 All notable changes to modboard. Versions follow [semantic versioning](https://semver.org/).
 modboard was called agent-board until 0.5.0.
 
-## Unreleased
+## 0.13.0 — 2026-11-30
+
+One command connects modBOARD to every app you have, cards on the board page
+resize from their edge, and the pane's Tasks folds like Limits. This is the
+first release on npm since 0.11.1: 0.12.0 was committed but never
+published, so its changes (below) arrive on npm with this one.
 
 ### Added
 
