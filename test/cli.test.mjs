@@ -768,3 +768,28 @@ test('board run keeps the claim through a long command and exits with its code',
   assert.equal(failed.code, 3)
   assert.equal(b.run(['run', 'T-001', '--as', 'mallory', '--', 'true'], lease).code, 5)
 })
+
+test("the board's own folder, not yet in .gitignore, is not uncommitted work", () => {
+  const b = fresh()
+  // The project is a repo, and its board is inside it, untracked.
+  const git = (...args) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { cwd: b.dir, stdio: 'pipe' })
+  git('init', '-q', '-b', 'main')
+  fs.writeFileSync(path.join(b.dir, 'app.js'), '')
+  git('add', 'app.js')
+  git('commit', '-qm', 'start')
+  b.run(['add', 'login form'])
+  b.run(['claim', 'T-001', '--as', 'alice'])
+  const clean = b.run(['release', 'T-001', '--as', 'alice', '--handoff', 'nothing written yet'])
+  assert.doesNotMatch(clean.out, /uncommitted/)
+  assert.equal(b.json(['show', 'T-001']).notes.at(-1).where.dirty, false)
+  // A change of your own still counts.
+  fs.writeFileSync(path.join(b.dir, 'app.js'), 'change')
+  b.run(['claim', 'T-001', '--as', 'bob'])
+  assert.match(b.run(['release', 'T-001', '--as', 'bob', '--handoff', 'started']).out, /uncommitted changes/)
+})
+
+test('board --version says which modboard this is', () => {
+  const b = fresh()
+  const { version } = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
+  for (const flag of ['--version', '-v', 'version']) assert.equal(b.run([flag]).out.trim(), version)
+})

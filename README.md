@@ -138,7 +138,7 @@ board, in about fifteen minutes.
   have been tried.
 
 **To update later:** `npm update -g modboard`, then `board setup`. It updates
-each app still holding the old version (`update the mod (0.12.0 → 0.13.0)`).
+each app still holding the old version (`update the mod (0.13.0 → 0.13.1)`).
 
 </details>
 
@@ -354,6 +354,7 @@ board blocks on ci                        # turn one on (off to turn it off); --
 board block add ./my-block.mjs            # install your own storage block (asks you first); list, remove
 board run T-001 -- npm test               # run any command, keeping your claim alive however long it takes
 board doctor                              # check the ledger against the state
+board --version                           # which modboard this is
 board taskfile                            # the project's task.md, read only
 board ring T-001                          # ring the alarm when it's done; --off takes it back
 board who src/login.tsx                   # which agents changed a file, on which task

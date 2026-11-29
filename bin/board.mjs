@@ -95,7 +95,9 @@ function whereNow() {
     worktree,
     branch: or(() => git('symbolic-ref', '--short', '-q', 'HEAD'), ''),
     commit: or(() => git('rev-parse', '--short', 'HEAD'), ''),
-    dirty: or(() => git('status', '--porcelain').length > 0, false),
+    // Uncommitted work, not counting the board's own folder (.modboard/ in a
+    // repo that doesn't ignore it yet): the board writing is not your work.
+    dirty: or(() => raw('status', '--porcelain').split('\n').some(l => l.length > 3 && !inBoardDir(worktree, l.slice(3).replace(/^.* -> /, '').replace(/^"|"$/g, ''))), false),
     files: or(() => changedFiles(raw, or).filter(f => !inBoardDir(worktree, f)), []),
   }
 }
@@ -1106,6 +1108,11 @@ const DISPLAYS = new Set(['serve', 'mcp'])
 
 async function main() {
   const [cmd, ...rest] = process.argv.slice(2)
+  // board --version (or -v, or version): which modboard this is.
+  if (cmd === '--version' || cmd === '-v' || cmd === 'version') {
+    console.log(JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version)
+    return
+  }
   const { pos, flags } = parseArgs(rest)
   const run = commands[cmd]
   if (!run) {

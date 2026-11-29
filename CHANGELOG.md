@@ -3,6 +3,19 @@
 All notable changes to modboard. Versions follow [semantic versioning](https://semver.org/).
 modboard was called agent-board until 0.5.0.
 
+## 0.13.1 — 2026-11-30
+
+### Added
+
+- **`board --version`** (or `-v`, or `version`) says which modboard you have.
+
+### Fixed
+
+- **The board's own folder is not your uncommitted work.** In a project that
+  hasn't put `.modboard/` in `.gitignore` yet, every handoff and check said
+  "uncommitted changes" even when your code was committed. The board's files
+  no longer count; your own changes still do.
+
 ## 0.13.0 — 2026-11-30
 
 One command connects modBOARD to every app you have, cards on the board page
