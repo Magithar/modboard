@@ -20,6 +20,7 @@
   <a href="#see-it-in-action">Demo</a> ·
   <a href="#get-started">Get started</a> ·
   <a href="#in-every-app">In every app</a> ·
+  <a href="#faq">FAQ</a> ·
   <a href="#everyday-use">Everyday use</a> ·
   <a href="#settings">Settings</a> ·
   <a href="docs/TUTORIAL.md">Tutorial</a>
@@ -69,6 +70,9 @@ Three real Claude Code sessions, recorded at real speed:
 
 ## Get started
 
+You need **Node 18 or newer** on macOS or Linux (Windows works, with [a few
+limits](#faq)). For the Claude Code mod, Claude Code **2.1.295 or newer**.
+
 **1. Install**
 
 ```bash
@@ -85,12 +89,29 @@ It finds Claude Code, Codex, Claude Desktop and Antigravity on your machine,
 says what it would change in each, and connects the ones you say yes to. Then
 restart those apps; it tells you how.
 
-**3. Show the board.** Ask any connected app: *"show the board"*. In Claude
+The board lives in a `.modboard/` folder in your project. Keep it out of
+git:
+
+```bash
+echo .modboard/ >> .gitignore
+```
+
+**3. Add a task.** Or ask your agent to add some.
+
+```bash
+board add "Add a login page" --accept "signing in works"
+```
+
+**4. Show the board.** Ask any connected app: *"show the board"*. In Claude
 Code, type `/board`.
 
-That's it. Your agents now claim, note and hand off work through the board.
-The [tutorial](docs/TUTORIAL.md) walks you through two agents sharing one, in
-about fifteen minutes.
+**5. Put your agents to work.** Tell each one: *"take the next task on the
+board and do it"*. It claims a task, notes its progress, and marks it done
+with how it checked it, or hands it off with a note if it stops partway.
+Start a second agent the same way: it takes a different task.
+
+The [tutorial](docs/TUTORIAL.md) walks you through two agents sharing one
+board, in about fifteen minutes.
 
 > [!IMPORTANT]
 > **Early access.** The Claude Code mod uses Claude Code's function-hooks API,
@@ -218,6 +239,54 @@ page, on this machine only.
 
 ---
 
+## FAQ
+
+**Does my code or data leave my machine?**
+No. The board is a few files in `.modboard/` in your project, and the `board`
+command and the apps read them there. Nothing is uploaded, and there's no
+account or server. The only network calls are from blocks you turn on: the
+weather (Open-Meteo, only once you give it a place; finding where you are
+asks `ipapi.co`), and CI and pull requests, through your own `gh`. `board blocks network off` stops them all.
+
+**Is it free?**
+Yes. modBOARD is MIT-licensed, with no paid tier.
+
+**I ran `board setup`, but the board doesn't show.**
+Restart the app: apps load their plugins when they start. Then ask
+*"show the board"*. `board setup --dry-run` shows what's connected, and
+[docs/HOSTS.md](docs/HOSTS.md) has each app's own steps.
+
+**Do my agents need to be told about the board?**
+Claude Code and Codex learn it from modBOARD's skill, so asking them to take
+a task from the board is enough. Other agents need the protocol in their
+instructions: see *Other agents* under [Get started](#get-started).
+
+**Should I commit `.modboard/`?**
+No, add it to `.gitignore`. Every worktree of the repo shares the one board
+anyway.
+
+**Does it work on Windows?**
+The board and the CLI do. Windows has no `ps`, so when a CLI agent (Codex,
+a script) crashes, its claim waits out its lease (15 minutes) instead of
+returning on the next read. A Claude Code session's claims still come back
+3 minutes after it stops.
+
+**How do I remove it?**
+
+```bash
+claude plugin uninstall modboard@modboard   # Claude Code and the Code tab
+codex plugin remove modboard@modboard       # Codex
+npm uninstall -g modboard                   # the board command
+```
+
+In Claude Desktop, delete the `modboard` entry under `mcpServers` in its
+settings (`board setup` kept a backup of the file before). In Antigravity,
+turn modboard off under **Customizations → Installed** and delete
+`~/.gemini/config/plugins/modboard`. Your board stays in `.modboard/` until
+you delete it.
+
+---
+
 ## Everyday use
 
 ```bash
@@ -321,7 +390,7 @@ read it without learning those terms.
 
 ---
 
-## What you see
+## The band, the pane and the dashboard
 
 Claude Code shows the board in two places: the band, one line above the
 prompt, and the `/board` pane. Both are lists of blocks you choose in
