@@ -65,7 +65,8 @@ modboard was called agent-board until 0.5.0.
 ### Docs
 
 - Pictures of the board page (`docs/page.mjs`, from a demo board it seeds
-  itself), and the pane pictures and system diagram brought up to date.
+  itself), including the Blocks sheet, and the pane pictures and system
+  diagram brought up to date.
 - Screenshots of the board in Codex, Antigravity, Claude Desktop and the
   Claude desktop app's Code tab, in the README and `docs/HOSTS.md`.
 - The To do pictures show the list as it is now: each row's priority and

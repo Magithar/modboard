@@ -1,7 +1,7 @@
 // Pictures of the board page for the README and docs/HOSTS.md: the same page
 // the dashboard (board serve), Codex, Claude Desktop, Antigravity and the
 // Claude desktop app's browser pane all draw.
-//   node docs/page.mjs [page-wide] [page-panel]
+//   node docs/page.mjs [page-wide] [page-panel] [page-blocks]
 //
 // Everything it shows is made up for the picture, the same story as the
 // pane pictures (docs/pane.mjs): a board seeded in a temp folder, its own
@@ -25,6 +25,9 @@ const SHOTS = {
   'page-wide': { width: 1280, blocks: ['clock', 'weather', 'todo', 'timer'], sizes: { todo: 2 } },
   // As an app's side panel shows it: two narrow columns.
   'page-panel': { width: 560, blocks: ['timer', 'weather', 'todo'], sizes: {} },
+  // Blocks pressed: the sheet that picks what shows, over the board. Only
+  // the window's height, as you'd see it.
+  'page-blocks': { width: 1000, height: 760, blocks: ['clock', 'weather', 'todo', 'branch', 'ci', 'limits'], sizes: {}, press: 'blocks-btn' },
 }
 const PLACE = { name: 'Bengaluru', latitude: 12.97, longitude: 77.59 }
 
@@ -184,8 +187,12 @@ try {
       await page.send('Page.navigate', { url })
       // The board, the weather and the page's first draw.
       await wait(5000)
+      if (shot.press) {
+        await page.send('Runtime.evaluate', { expression: `document.getElementById(${JSON.stringify(shot.press)}).click()` })
+        await wait(800)
+      }
       const { result } = await page.send('Runtime.evaluate', { expression: 'document.documentElement.scrollHeight' })
-      await page.send('Emulation.setDeviceMetricsOverride', { width: shot.width, height: result.value, deviceScaleFactor: 2, mobile: false })
+      await page.send('Emulation.setDeviceMetricsOverride', { width: shot.width, height: shot.height ?? result.value, deviceScaleFactor: 2, mobile: false })
       await wait(800)
       const { data } = await page.send('Page.captureScreenshot', { format: 'png' })
       fs.writeFileSync(path.join(DIR, `${name}.png`), Buffer.from(data, 'base64'))

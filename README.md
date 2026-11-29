@@ -432,6 +432,12 @@ you (`BOARD_AGENT`, else `human`). It's the same page the apps draw.
 - `--port 4477` picks the port, `--dir <project>` the project, and
   `--read-only` turns the buttons off. Ctrl-C stops it.
 
+Pressing **Blocks** opens the list of every block, grouped as the board
+groups them. Tick what you want, then **Save**: it shows at once here, and in
+every other app within half a minute.
+
+<img src="docs/page-blocks.png" width="720" alt="The Blocks sheet over the dashboard: To do under Work; Clock and Weather ticked, Timer not, under Time; Branch and CI ticked under Project, with Git Changes, Pull Requests and Tests not; Limits ticked under Agents, Context and Live not; Cancel and Save"/>
+
 ### The band
 
 One line above the prompt, while there's work on the board:
@@ -1337,7 +1343,7 @@ modboard/
     ├── alarm.mjs            # makes the alarm's chime from sine tones (no samples)
     ├── band.mjs    .png     # the band image
     ├── pane.mjs             # draws pane-*.png, blocks-*.png, taskfile-*.png, clock-ringing.png
-    ├── page.mjs             # draws page-wide.png and page-panel.png from a demo board
+    ├── page.mjs             # draws page-wide.png, page-panel.png and page-blocks.png from a demo board
     ├── host-*.png           # screenshots of the board in Codex, Antigravity, Claude Desktop and the Code tab
     ├── blocks-*.png         # the list of blocks: the Blocks and Order tabs
     ├── pane-clock.png       # the pixel clock, and clock-ringing.png as it rings
