@@ -1,0 +1,10 @@
+{
+  "name": "modboard-readme-demo",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "check": "npx --yes hyperframes@0.10.2 check",
+    "render": "node render.mjs"
+  }
+}

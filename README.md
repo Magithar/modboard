@@ -57,14 +57,15 @@ it up there. And you see the whole board live, in whichever app you work in.
 
 ## See it in action
 
-![Three live Claude Code sessions share one board: claude 2 and claude 3 race for T-001, claude 2 hands T-003 off partway, claude 3 picks it up, and claude 1's /board pane follows along](docs/board-live.gif)
+![Three real Claude Code sessions share modBOARD, with captions explaining a claim, a duplicate claim being refused, a saved handoff and all three tasks completing](docs/board-live.gif)
 
-Three real Claude Code sessions, recorded at real speed:
+A 32-second live recording of three Claude Code sessions, with captions explaining the action:
 
-1. `claude 1` opens the board; `claude 2` and `claude 3` are told to work it.
-2. Both go for T-001. `claude 2` wins; `claude 3` is refused and takes T-002.
-3. `claude 2` writes part of T-003 and hands it off, with a note on what's left.
-4. `claude 3` reads the note, finishes T-003, and the board ends on `Done · 3`.
+1. **Claim before work.** `claude 2` claims T-001. `claude 3` is refused and takes T-002 instead.
+2. **Hand off with context.** `claude 2` releases the unfinished README with a note on what remains. `claude 3` reads it and continues.
+3. **Follow the shared board.** `claude 1` watches `/board` update as work moves between agents, ending at `Done · 3`.
+
+The original committed GIF plays at its original speed. Short captions and a subtle highlight explain each step while all three sessions stay visible. [Read the timed script or rebuild the GIF](docs/demo/SCRIPT.md).
 
 ---
 
@@ -1349,8 +1350,9 @@ modboard/
     ├── blocks-*.png         # the list of blocks: the Blocks and Order tabs
     ├── pane-clock.png       # the pixel clock, and clock-ringing.png as it rings
     ├── pane-checks.png      # Project: a failure, a success with its age, one not updating
-    ├── live.mjs             # records board-live.gif: three real Claude Code sessions
-    ├── board-live.gif       # the live demo
+    ├── live.mjs             # separate recorder: three real Claude Code sessions
+    ├── demo/                # captioned live demo: source, timed script and build
+    ├── board-live.gif       # the captioned live recording
     ├── pane-*.png           # screenshots of the /board pane
     ├── taskfile-*.png       # the To do list, at P0 and at all (drawn by pane.mjs)
     └── logo.png             # the modBOARD logo
