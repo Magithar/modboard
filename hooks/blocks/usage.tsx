@@ -1,10 +1,10 @@
 import type { Block, Ctx } from './types'
-import { Bar, CELLS, barWidth } from './meter'
+import { Bar, CELLS, barParts, barWidth } from './meter'
 
-const LABEL: Record<string, string> = { five_hour: '5-hour limit', spend_limit: 'spend limit' }
-const SHORT: Record<string, string> = { five_hour: '5h', spend_limit: 'spend' }
+const LABEL: Record<string, string> = { five_hour: '5-hour limit', seven_day: 'weekly limit', spend_limit: 'spend limit' }
+const SHORT: Record<string, string> = { five_hour: '5h', seven_day: 'wk', spend_limit: 'spend' }
 // The name in the folded Limits heading: short, but still words.
-const BRIEF: Record<string, string> = { five_hour: '5-hour', spend_limit: 'spend' }
+const BRIEF: Record<string, string> = { five_hour: '5-hour', seven_day: 'weekly', spend_limit: 'spend' }
 const label = (kind: string) => LABEL[kind] ?? kind
 const pad = (n: number) => String(n).padStart(2, '0')
 const when = (iso: string, now: number) => {
@@ -13,9 +13,8 @@ const when = (iso: string, now: number) => {
   return days >= 1 ? `in ${days}d` : `${pad(d.getHours())}:${pad(d.getMinutes())}`
 }
 
-// The weekly window is left off the board: it moves too slowly to act on in a
-// session, and Claude Code's /usage shows it.
-const shown = (u: Ctx['usage']) => u.limits.filter(l => l.kind !== 'seven_day')
+// The 5-hour and weekly windows, as Claude's own usage menu shows them.
+const shown = (u: Ctx['usage']) => u.limits
 
 // This session's plan usage, as a bar. In the band only once a window passes
 // half, since below that it is noise; in the pane, each window with its reset.
@@ -31,7 +30,7 @@ export const usage: Block = {
           <ui.Text dimColor wrap="truncate">
             {name}
           </ui.Text>
-          {Bar(ui, top.percentUsed, cells)}
+          <ui.Box flexShrink={0}>{barParts(ui, top.percentUsed, cells)}</ui.Box>
         </ui.Box>
       ),
       width: name.length + 1 + barWidth(cells),
@@ -51,7 +50,11 @@ export const usage: Block = {
               <Text dimColor>{label(l.kind)}</Text>
             </Box>
             {Bar(ui, l.percentUsed)}
-            {l.resetsAt && <Text dimColor>{`   resets ${when(l.resetsAt, now)}`}</Text>}
+            {l.resetsAt && (
+              <Box marginLeft={3}>
+                <Text dimColor>{`resets ${when(l.resetsAt, now)}`}</Text>
+              </Box>
+            )}
           </Box>
         ))}
       </Box>

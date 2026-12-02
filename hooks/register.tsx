@@ -1466,8 +1466,7 @@ export const register: Register = (on, options) => {
       )
     }
     const body = (section: typeof parts) => (BARS.has(section[0]!.block.name) ? limits(section) : section[0]!.part)
-    // A grey rule between sections.
-    const rule = '─'.repeat(Math.max(1, (e.props.bodyColumns ?? 40) - 2))
+    const rule = '─'.repeat(Math.max(1, (e.props.bodyColumns ?? 40) * 2))
     return (
       // A blank line under the last section, as on the list of blocks.
       <Box flexDirection="column" paddingX={1} paddingBottom={1}>
@@ -1479,7 +1478,11 @@ export const register: Register = (on, options) => {
             body(section)
           ) : (
             <Box flexDirection="column" marginTop={1}>
-              <Box marginBottom={1}>
+              {/* A grey rule between sections: more ─ than the pane holds, in
+                  a box one row high that hides the rest, so it spans the pane
+                  whatever width the font draws ─ at. Counted to the columns,
+                  it wrapped to two lines; truncated, it ended in an ellipsis. */}
+              <Box marginBottom={1} height={1} overflow="hidden">
                 <Text dimColor>{rule}</Text>
               </Box>
               {body(section)}

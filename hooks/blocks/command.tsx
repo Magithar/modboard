@@ -77,7 +77,7 @@ export function commandRow(c: Ctx, name: string) {
       </Box>
       <Box flexShrink={1}>
         {/* Grey unless its colour says something: nothing here is pressed, and white marks what is. */}
-        <Text color={outcome(s.text)} dimColor={!outcome(s.text)} wrap="truncate">
+        <Text color={outcome(s.text)} dimColor={!outcome(s.text)}>
           {s.text}
         </Text>
       </Box>

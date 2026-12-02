@@ -25,7 +25,7 @@ function readyRow(c: Ctx, id: string) {
       </Box>
       <Box flexShrink={1}>
         {/* Grey unless its colour says something: nothing here is pressed, and white marks what is. */}
-        <Text color={color} dimColor={!color} wrap="truncate">
+        <Text color={color} dimColor={!color}>
           {v ? v.text : 'waiting for its first run'}
         </Text>
       </Box>

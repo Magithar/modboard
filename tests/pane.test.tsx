@@ -546,9 +546,9 @@ test('usage shows in the pane with resets, and in the band only past half', QUIE
   const pane = await $.ui.mount({ plugin: 'modboard', surface: 'terminal', ...PANE } as any)
   const inPane = await texts(pane)
   // A bar, then when it resets.
-  expect(inPane).toEqual(expect.arrayContaining(['5-hour limit', '▓▓▓', '░░░░░░░', '  31%', '   resets 12:00']))
-  // The weekly window is left off the board.
-  expect(inPane.some((t: string) => t.includes('weekly'))).toBe(false)
+  expect(inPane).toEqual(expect.arrayContaining(['5-hour limit', '▓▓▓', '▓▓▓▓▓▓▓', '31%', 'resets 12:00']))
+  // The weekly window shows too, as Claude's own usage menu has it.
+  expect(inPane).toEqual(expect.arrayContaining(['weekly limit']))
   let band = await $.ui.mount({ plugin: 'modboard', surface: 'terminal', ...BAND } as any)
   expect((await texts(band)).some((t: string) => t.endsWith('limit'))).toBe(false)
   await band.unmount()
@@ -567,7 +567,7 @@ test('the compact button shows the context as a bar like the 5-hour limit, and c
   for (const [percent, used, color] of [[5, '▓', undefined], [30, '▓▓▓', undefined], [55, '▓▓▓▓▓▓', undefined], [75, '▓▓▓▓▓▓▓▓', 'warning'], [95, '▓▓▓▓▓▓▓▓▓▓', 'error']] as const) {
     await $.session.measure(atContext(percent) as any)
     const pane = await $.ui.mount({ plugin: 'modboard', surface: 'terminal', ...PANE } as any)
-    expect(await texts(pane)).toEqual(expect.arrayContaining(['context', used, ` ${String(percent).padStart(3)}%`]))
+    expect(await texts(pane)).toEqual(expect.arrayContaining(['context', used, `${percent}%`]))
     expect((await pane.find({ type: 'Text', text: used }))?.props.color).toBe(color)
     await pane.unmount()
   }
@@ -580,7 +580,7 @@ test('the pane offers compact before the context is known, with an empty bar', a
   const calls = host(on, [task('T-001', 'todo')])
   await $.session.start(START)
   const pane = await $.ui.mount({ plugin: 'modboard', surface: 'terminal', ...PANE } as any)
-  expect(await texts(pane)).toEqual(expect.arrayContaining(['context', '░░░░░░░░░░', '    –']))
+  expect(await texts(pane)).toEqual(expect.arrayContaining(['context', '▓▓▓▓▓▓▓▓▓▓', '–']))
   await pane.press({ key: 'compact' })
   expect(calls).toContainEqual(['/compact'])
 })
@@ -592,7 +592,7 @@ test('before the first reply, the context bar shows Claude Code\'s own estimate'
   }))
   await $.session.start(START)
   const pane = await $.ui.mount({ plugin: 'modboard', surface: 'terminal', ...PANE } as any)
-  expect(await texts(pane)).toEqual(expect.arrayContaining(['context', '▓▓', '░░░░░░░░', '  18%']))
+  expect(await texts(pane)).toEqual(expect.arrayContaining(['context', '▓▓', '▓▓▓▓▓▓▓▓', '18%']))
 })
 
 test('the band offers compact from the first reading of the context', { options: { band: 'compact' } } as any, async ($, on) => {
@@ -1164,6 +1164,9 @@ test('a grey rule parts the pane sections; the bars stay together as one', BOARD
   // tasks | taskfile | compact + usage
   expect(rules).toHaveLength(2)
   expect(shown.indexOf(rules[0]!)).toBeLessThan(shown.indexOf('▸ To do'))
+  // One row high with the rest hidden: it spans the pane whatever the font.
+  const boxes = (await ui.findAll({ type: 'Box' })).filter((b: any) => b.props.overflow === 'hidden' && b.props.height === 1)
+  expect(boxes).toHaveLength(2)
 })
 
 test('the bars sit under a Limits heading that folds to their figures, coloured as the bars are', BOARD_ONLY_BARS, async ($, on) => {

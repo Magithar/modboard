@@ -33,8 +33,10 @@ export const compact: Block = {
         </Box>
         {u.context === undefined ? (
           <Box flexShrink={0}>
-            <Text dimColor>{'░'.repeat(CELLS)}</Text>
-            <Text dimColor>{'    –'}</Text>
+            <Text dimColor>{'▓'.repeat(CELLS)}</Text>
+            <Box width={5} justifyContent="flex-end">
+              <Text dimColor>–</Text>
+            </Box>
           </Box>
         ) : (
           Bar(ui, u.context)
