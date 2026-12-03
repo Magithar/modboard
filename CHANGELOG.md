@@ -3,6 +3,27 @@
 All notable changes to modboard. Versions follow [semantic versioning](https://semver.org/).
 modboard was called agent-board until 0.5.0.
 
+## Unreleased
+
+### Added
+
+- **Names for the ways you see the board.** The **CLI** is the `board`
+  commands. The **Plugin**, in Claude Code, is **modBar**, the line above the
+  prompt, and **modPanel**, the whole board as a list beside your work. The
+  **Widget** is **the Board**, the page with cards and buttons in your browser,
+  Codex, Claude Desktop and Antigravity. The docs use these names throughout.
+- **Ask Claude to "open modPanel"** (or the pane, or `/board`): the new
+  `board_panel` tool opens it, and `blocks: true` opens it at the list of
+  blocks.
+
+### Fixed
+
+- **A task set to ring when done rings only for its own board.** A session
+  reading another board, or a fresh empty one, no longer makes this board's
+  old done tasks ring again.
+- **The blocks list lines up in the desktop app.** Names sit in a column of
+  their own, so descriptions and the Order tab's arrows line up in its font.
+
 ## 0.14.0 — 2026-12-03
 
 An alarm now sounds in one place, the chat or board page you're using, and

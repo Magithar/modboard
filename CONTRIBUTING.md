@@ -30,7 +30,7 @@ Run all three, and make sure they pass:
 
 ```bash
 npm test                    # the CLI and the storage contract
-claude plugin test .        # the mod: band, pane, tools, settings
+claude plugin test .        # the mod: modBar, modPanel, tools, settings
 claude plugin validate .    # the mod's manifest and hooks
 ```
 
@@ -45,9 +45,9 @@ Then:
   display shows.
 - **If you change a diagram**, edit its `.txt` in `docs/` and run
   `node docs/render.mjs` to rebuild the images. Never edit the `.png` by hand.
-- **If you change what the band or the pane draws**, update the pictures
-  that show it: `node docs/band.mjs` for the band, `node docs/pane.mjs` for
-  the board as it opens, the list of blocks, the To do list, the pixel clock
+- **If you change what modBar or modPanel draws**, update the pictures
+  that show it: `node docs/band.mjs` for modBar, `node docs/pane.mjs` for
+  modPanel as it opens, the list of blocks, the To do list, the pixel clock
   and Checks, and `node docs/page.mjs` for the Board (it seeds a demo
   board of its own).
   All need Google Chrome.
@@ -66,7 +66,7 @@ Then:
 | Keep the board somewhere new | a storage block: see below |
 | Show something new in Claude Code | a display block: see below |
 | Change the mod's tools, heartbeat or settings | `hooks/register.tsx`, `.claude-plugin/plugin.json` |
-| Change the board widget or `board mcp` (Codex, Claude Desktop) | `lib/web/board.html`, `lib/mcp.mjs`, `lib/board-actions.mjs`; the contract is `lib/block-data.mjs` |
+| Change the Board (the widget) or `board mcp` (Codex, Claude Desktop) | `lib/web/board.html`, `lib/mcp.mjs`, `lib/board-actions.mjs`; the contract is `lib/block-data.mjs` |
 | Change the Codex plugin | `integrations/codex/`, listed by `.agents/plugins/marketplace.json`. Its skill is a copy: after editing `skills/modboard`, run `cp -R skills/modboard integrations/codex/skills/`, and keep its version the package's (`test/codex-plugin.test.mjs` checks both) |
 
 ## Adding a block
@@ -80,14 +80,14 @@ through each kind.
   README.
 - **A display block** goes in `hooks/blocks/` as its own file, listed in
   `hooks/blocks/index.ts`. Add tests in `tests/pane.test.tsx` for what it
-  shows, including when it shows nothing. The band never wraps, so give it a
+  shows, including when it shows nothing. modBar never wraps, so give it a
   narrower form and check it fits.
 - **A block that only shows a command's output** needs no code at all: the
   `blocks` setting already does that.
 
 ## Style
 
-- **Plain words in anything a person reads**: the band, the pane, CLI output,
+- **Plain words in anything a person reads**: modBar, modPanel, the Board, CLI output,
   docs. "Unfinished", not "released with handoff". The CLI flags and the
   tools keep the precise terms (claim, lease, handoff), because agents act on
   them.
@@ -95,14 +95,14 @@ through each kind.
   doesn't: under "In progress", a row names only who ("claude 2").
 - **Colour only when something needs the person**: theme `warning` from
   70%, `error` from 90%, and alerts. Green is kept for the `modBOARD` logo
-  and for work that is moving (`1 active` on the band, `1 in progress` on
-  the pane), never for "fine". A task's kind
+  and for work that is moving (`1 active` on modBar, `1 in progress` on
+  modPanel), never for "fine". A task's kind
   is the one exception, in soft colours that stay quieter than the yellow.
 - **Bold means it opens**: the group headings, and a task title with a
   handoff, which carries the headings' arrow (`▾`/`▸`). Other titles are
   plain white.
 - **Fold, don't cut.** A long list is a heading with its count
-  (`▸ Not started · 12`); opened, it shows every row and the pane scrolls.
+  (`▸ Not started · 12`); opened, it shows every row and modPanel scrolls.
   Work that needs the person starts open.
 - **One look for one idea.** Anything that fills up uses the bar in
   `hooks/blocks/meter.tsx`: the context and the 5-hour limit both do.
