@@ -1352,24 +1352,31 @@ export const register: Register = (on, options) => {
         // and the whole of it is the button that opens or folds it. Its
         // rows line up with the rest.
         const row = (key: string, ticked: boolean, name: string, about: string, press?: () => unknown) => {
-          // Capitalised, as on the Order tab and the board's headings.
-          const text = `${ticked ? '[x]' : '[ ]'} ${blockLabel(name).padEnd(pad)}${about}`
+          // Capitalised, as on the Order tab and the board's headings. The
+          // name sits in a box of fixed width, so every description starts in
+          // one column: the desktop draws in a proportional font, where
+          // padding with spaces leaves them ragged. A Button holds only text,
+          // so the name and the description are each a Button, both pressing
+          // the same thing: ticked rows orange, the rest grey.
+          const look = { color: ticked ? CAP : undefined, dimColor: !ticked, wrap: 'truncate' as const }
+          const name_ = `${ticked ? '[x]' : '[ ]'} ${blockLabel(name)}`
+          const part = (k: string, text: string) =>
+            press ? (
+              <Button key={k} plain onPress={press}>
+                <Text {...look}>{text}</Text>
+              </Button>
+            ) : (
+              // Not pressable (your own block, set in /config): grey, as text is.
+              <Text dimColor wrap="truncate">
+                {text}
+              </Text>
+            )
           return (
             <Box key={`row-${key}`} paddingLeft={2}>
-              {press ? (
-                <Button key={key} plain onPress={press}>
-                  {/* One Text in one colour, so the pointer lights the row as one
-                      bar: ticked rows orange, the rest grey. */}
-                  <Text color={ticked ? CAP : undefined} dimColor={!ticked} wrap="truncate">
-                    {text}
-                  </Text>
-                </Button>
-              ) : (
-                // Not pressable (your own block, set in /config): grey, as text is.
-                <Text dimColor wrap="truncate">
-                  {text}
-                </Text>
-              )}
+              <Box width={pad + 4} flexShrink={0}>
+                {part(key, name_)}
+              </Box>
+              {about ? part(`${key}-about`, about) : null}
             </Box>
           )
         }
@@ -1434,9 +1441,17 @@ export const register: Register = (on, options) => {
             {rows.length ? (
               rows.map(({ key: name, label }, at) => (
                 <Box gap={1}>
-                  <Text color={movedNow === name ? CAP : undefined} bold={movedNow === name} wrap="truncate">
-                    {`${String(at + 1).padStart(2)}  ${label.padEnd(pad)}`}
-                  </Text>
+                  {/* Fixed widths, so the arrows line up in a proportional font. */}
+                  <Box width={3} flexShrink={0} justifyContent="flex-end">
+                    <Text color={movedNow === name ? CAP : undefined} bold={movedNow === name}>
+                      {String(at + 1)}
+                    </Text>
+                  </Box>
+                  <Box width={pad + 1} flexShrink={0}>
+                    <Text color={movedNow === name ? CAP : undefined} bold={movedNow === name} wrap="truncate">
+                      {label}
+                    </Text>
+                  </Box>
                   <Box flexShrink={0} gap={1}>
                     {slot(`up-${name}`, '[ ▲ ]', at > 0, at - 1, name)}
                     {slot(`down-${name}`, '[ ▼ ]', at < last, at + 1, name)}

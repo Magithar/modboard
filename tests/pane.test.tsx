@@ -1285,7 +1285,8 @@ test('blocks opens the pane at the list of blocks alone; ticks change the board;
   // folded below, under a ▶ limits row with no tick of its own.
   expect(list.filter(t => t.startsWith('[x] '))).toHaveLength(2)
   expect(list.at(-1)).toBe('▶ Limits')
-  expect(list).toContain('[ ] Agents       who is live')
+  // Name and description are two texts, the name in a fixed-width box.
+  expect(list[list.indexOf('[ ] Agents') + 1]).toBe('who is live')
   // What the band or another block shows already is left off the list.
   for (const name of ['model', 'effort', 'clock', 'context']) expect(await pane.find({ key: `pick-${name}` })).toBeUndefined()
   // Ticks in the cap's orange, as blocks on the band is.
@@ -1383,7 +1384,8 @@ test('blocks of your own are on the list under project, which shows them under a
   expect(listed.some(t => t.startsWith('[x] Ci'))).toBe(false)
   await pane.press({ key: 'fold-project' })
   // Opened, your own block shows under it, set in /config, so not pressable here.
-  expect(((await texts(pane)) as string[]).some(t => t.startsWith('[x] Ci') && t.endsWith('your own · /config'))).toBe(true)
+  const opened = (await texts(pane)) as string[]
+  expect(opened[opened.indexOf('[x] Ci') + 1]).toBe('your own · /config')
   expect(await pane.find({ key: 'mine-ci' })).toBeUndefined()
   // Project is on the default pane already, so the board shows it.
   await band.press({ key: 'board' })
@@ -2006,7 +2008,8 @@ const openOrder = async ($: any, on: On) => {
   return pane
 }
 // The names in order, as typed in settings; the rows show them capitalised.
-const order = async (pane: any) => ((await texts(pane)) as string[]).filter(t => /^ ?\d+  /.test(t)).map(t => t.trim().split(/\s+/)[1]!.toLowerCase())
+// Each row is its number, then its name, in two fixed-width boxes.
+const order = async (pane: any) => ((await texts(pane)) as string[]).flatMap((t, i, all) => (/^\d+$/.test(t) ? [all[i + 1]!.toLowerCase()] : []))
 
 test('the list has two tabs: Blocks ticks, Order lists the ticked blocks numbered, in the board order', ORDER, async ($, on) => {
   host(on, [])
@@ -2015,7 +2018,8 @@ test('the list has two tabs: Blocks ticks, Order lists the ticked blocks numbere
   expect(((await texts(pane)) as string[]).slice(0, 3)).toEqual(['Blocks', 'Order', `${' '.repeat(10)}━━━━━`])
   // The two bars are one row, as the pane draws them under one Limits heading.
   expect(await order(pane)).toEqual(['tasks', 'limits', 'pixel-clock'])
-  expect(((await texts(pane)) as string[]).some(t => t.startsWith(' 2  Limits ') && !t.includes('('))).toBe(true)
+  const rows = (await texts(pane)) as string[]
+  expect(rows[rows.indexOf('2') + 1]).toBe('Limits')
   // No ▲ on the first, no ▼ on the last; nothing else to press but the arrows.
   for (const [key, there] of [['up-work', false], ['down-work', true], ['up-pixel-clock', true], ['down-pixel-clock', false], ['top-compact', false], ['bottom-usage', false]] as const)
     expect(!!(await pane.find({ key }))).toBe(there)
@@ -2034,10 +2038,10 @@ test('▲ and ▼ move a block a place; the board follows and the order is kept;
   const pressed = pane.press({ key: 'up-pixel-clock' })
   await settle()
   expect(await order(pane)).toEqual(['tasks', 'pixel-clock', 'limits'])
-  expect((await row(' 2  Pixel-clock'))?.props.color).toBe(CAP_COLOR)
+  expect((await row('Pixel-clock'))?.props.color).toBe(CAP_COLOR)
   pass()
   await pressed
-  expect((await row(' 2  Pixel-clock'))?.props.color).toBeUndefined()
+  expect((await row('Pixel-clock'))?.props.color).toBeUndefined()
   expect((kept.get('paneBlocks') as any).blocks).toEqual(['work', 'pixel-clock', 'usage', 'compact'])
   const p1 = pane.press({ key: 'up-pixel-clock' }); await settle(); pass(); await p1
   expect(await order(pane)).toEqual(['pixel-clock', 'tasks', 'limits'])
@@ -2341,7 +2345,7 @@ test('ready-made blocks are listed on the Blocks tab; a tick turns one on, puts 
   // Project opened: the ready-made blocks, all off.
   await pane.press({ key: 'fold-project' })
   const shown = (await texts(pane)) as string[]
-  expect(shown.some(t => t.startsWith('[ ] Ci') && t.includes('latest GitHub Actions run'))).toBe(true)
+  expect(shown[shown.indexOf('[ ] Ci') + 1]).toBe('latest GitHub Actions run')
   await pane.press({ key: 'pick-ready-ci' })
   await settle()
   expect(calls.some(argv => argv[2] === 'blocks' && argv[3] === 'on' && argv[4] === 'ci')).toBe(true)
@@ -2420,11 +2424,12 @@ test('the Blocks tab groups as the pane does: limits over the bars, project over
   // The whole row opens the rows, right after it, and says ▼.
   await pane.press({ key: 'fold-limits' })
   list = (await texts(pane)) as string[]
-  expect([at('[x] Usage'), at('[x] Compact')].sort((a, b) => a - b)).toEqual([at('▼ Limits') + 1, at('▼ Limits') + 2])
+  // Each row is its name, then its description.
+  expect([at('[x] Usage'), at('[x] Compact')].sort((a, b) => a - b)).toEqual([at('▼ Limits') + 1, at('▼ Limits') + 3])
   await pane.press({ key: 'fold-project' })
   list = (await texts(pane)) as string[]
   expect(at('[x] Branch')).toBe(at('▼ Project') + 1)
-  expect(at('[ ] Ci')).toBe(at('▼ Project') + 2)
+  expect(at('[ ] Ci')).toBe(at('▼ Project') + 3)
   // branch was on at start, so Project is on the pane.
   expect((kept.get('paneBlocks') as any).blocks).toContain('project')
   // Unticking the last bar takes the bars off the pane; ticking one brings it back.
