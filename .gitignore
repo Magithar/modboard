@@ -7,3 +7,13 @@ node_modules/
 
 # build intermediates of docs/render.mjs and docs/band.mjs
 docs/*.html
+
+# local: promo, posts, drafts, machine config
+posts/
+mockups/
+docs/main-promo/
+docs/*-video-script*.md
+docs/promotion-video-scripts.md
+task.md
+opencode.json
+.claude/launch.json
