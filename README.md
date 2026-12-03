@@ -146,7 +146,7 @@ board, in about fifteen minutes.
   have been tried.
 
 **To update later:** `npm update -g modboard`, then `board setup`. It updates
-each app still holding the old version (`update the mod (0.13.1 → 0.14.0)`).
+each app still holding the old version (`update the mod (0.14.0 → 0.15.0)`).
 
 </details>
 

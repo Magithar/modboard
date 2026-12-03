@@ -3,7 +3,10 @@
 All notable changes to modboard. Versions follow [semantic versioning](https://semver.org/).
 modboard was called agent-board until 0.5.0.
 
-## Unreleased
+## 0.15.0 — 2026-12-03
+
+modBOARD's views get names you can ask for: the CLI, the Plugin (modBar and
+modPanel) and the Widget (the Board). Ask Claude to "open modPanel" and it does.
 
 ### Added
 
@@ -22,7 +25,8 @@ modboard was called agent-board until 0.5.0.
   reading another board, or a fresh empty one, no longer makes this board's
   old done tasks ring again.
 - **The blocks list lines up in the desktop app.** Names sit in a column of
-  their own, so descriptions and the Order tab's arrows line up in its font.
+  their own, and each of the Order tab's arrows has its own fixed box, so
+  descriptions, arrows and the tabs' underlines line up in its font.
 
 ## 0.14.0 — 2026-12-03
 
