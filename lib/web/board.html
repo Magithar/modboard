@@ -1299,9 +1299,14 @@ function drawMeters(block, body) {
   // Under each agent's name, when they say whose they are; a reading no
   // session has refreshed in half an hour says how old it is.
   const agents = [...new Set(block.data.meters.map(m => m.agent))]
-  const since = iso => {
-    const min = Math.floor((Date.now() - Date.parse(iso)) / 60_000)
-    return min < 60 ? `${min} min ago` : min < 1440 ? `${Math.floor(min / 60)} h ago` : `${Math.floor(min / 1440)} d ago`
+  // "as of 02:04" today, "as of 30 Nov 02:04" before: when the figures were
+  // true, not a count of days that reads like a fault.
+  const asOf = iso => {
+    const d = new Date(iso)
+    const pad = n => String(n).padStart(2, '0')
+    const time = `${pad(d.getHours())}:${pad(d.getMinutes())}`
+    const today = d.toDateString() === new Date().toDateString()
+    return `as of ${today ? '' : `${d.getDate()} ${d.toLocaleString('en', { month: 'short' })} `}${time}`
   }
   // Context is how full one conversation is, not a plan's limit: every
   // agent's goes in a group of its own at the end, named by agent, or in the
@@ -1327,7 +1332,20 @@ function drawMeters(block, body) {
       const head = el('div', 'meter-agent')
       head.append(el('span', '', agent))
       const at = own[0].readAt
-      if (at && Date.now() - Date.parse(at) > 30 * 60_000) head.append(el('span', 'muted', `read ${since(at)}`))
+      // Every window reset since: no bars, one quiet word; when it was last
+      // read is in the tooltip.
+      if (own.every(m => m.unknown)) {
+        const note = el('span', 'muted', 'no reading')
+        note.title = `last read ${asOf(at).replace(/^as of /, '')} · updates as you use ${agent}`
+        head.append(note)
+        grid.append(head)
+        continue
+      }
+      if (at && Date.now() - Date.parse(at) > 30 * 60_000) {
+        const note = el('span', 'muted', asOf(at))
+        note.title = `${agent} updates these as you use it`
+        head.append(note)
+      }
       grid.append(head)
     }
     drawBars(own, grid)
@@ -1354,7 +1372,7 @@ function drawBars(meters, grid) {
     return t[0].toUpperCase() + t.slice(1)
   }
   for (const m of meters) {
-    const pct = Math.min(100, Math.max(0, Number(m.percent) || 0))
+    const pct = m.unknown ? 0 : Math.min(100, Math.max(0, Number(m.percent) || 0))
     const tone = pct >= 90 ? ' bad' : pct >= 70 ? ' warn' : ''
     const label = String(m.label ?? m.kind)
     const name = el('span', 'name', short(label))
@@ -1367,13 +1385,16 @@ function drawBars(meters, grid) {
     fill.style.width = `${pct}%`
     bar.append(fill)
     const when = el('span', 'when')
-    if (m.resetsAt && !Number.isNaN(Date.parse(m.resetsAt))) {
+    if (m.unknown) {
+      when.textContent = 'reset'
+      when.title = 'this window reset since the last reading: no recent figure'
+    } else if (m.resetsAt && !Number.isNaN(Date.parse(m.resetsAt))) {
       const [text, title] = resets(m.resetsAt)
       when.textContent = text
       when.title = title
     }
     const row = el('div', 'mrow')
-    row.append(name, bar, el('span', `pct${tone}`, `${pct}%`), when)
+    row.append(name, bar, el('span', `pct${tone}${m.unknown ? ' muted' : ''}`, m.unknown ? '—' : `${pct}%`), when)
     grid.append(row)
   }
 }

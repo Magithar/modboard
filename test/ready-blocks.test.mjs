@@ -334,7 +334,7 @@ function withLimitHomes(fn) {
   }
 }
 
-test('Claude limits are saved by board limits and shown as bars, the weekly one left off', withLimitHomes(async dir => {
+test('Claude limits are saved by board limits and shown as bars, the weekly one too', withLimitHomes(async dir => {
   const { runBlock } = await import('../lib/ready-blocks.mjs')
   const { lineBlock } = await import('../lib/block-data.mjs')
   assert.equal((await runBlock('limits', tmp())).state, 'empty')
@@ -359,8 +359,8 @@ test('Claude limits are saved by board limits and shown as bars, the weekly one 
   const now = Date.parse('2026-11-27T17:00:00Z') > at ? Date.parse('2026-11-27T17:00:00Z') : at + 60_000
   const line = await runBlock('limits', tmp(), { now: Math.min(now, at + 60_000) })
   assert.equal(line.state, 'ok')
-  assert.deepEqual(line.meters.map(m => [m.agent, m.label]), [['Claude', '5-hour limit'], ['Claude', 'spend limit']])
-  assert.equal(line.meters[1].percent, 100)
+  assert.deepEqual(line.meters.map(m => [m.agent, m.label]), [['Claude', '5-hour limit'], ['Claude', 'weekly limit'], ['Claude', 'spend limit']])
+  assert.equal(line.meters[2].percent, 100)
   assert.deepEqual(lineBlock(line, { title: 'Limits' }).data.meters, line.meters)
   // No session has measured in a while: it says so; after a week, it's gone.
   assert.match((await runBlock('limits', tmp(), { now: at + 2 * 3_600_000 })).text, /^Claude: .* \(read 2 h ago\)$/)
@@ -409,6 +409,9 @@ test("Codex limits come from the end of its newest session log, and a window tha
   const later = await runBlock('limits', tmp(), { now: Date.parse('2026-11-27T19:00:00Z') })
   assert.deepEqual(later.meters.map(m => [m.label, m.percent, 'resetsAt' in m]), [['5-hour limit', 0, false], ['weekly limit', 33, true], ['context', 10, false]])
   assert.match(later.text, /\(read 2 h ago\)$/)
+  assert.equal(later.meters[0].unknown, true, 'a window reset since the reading is unknown, not 0%')
+  assert.equal('unknown' in later.meters[1], false)
+  assert.match(later.text, /^Codex: 5-hour limit no recent reading · weekly limit 33%/)
 
   // With Claude's reading too: both, newest first.
   board(tmp(), ['limits', '--', JSON.stringify({ limits: [{ kind: 'five_hour', percentUsed: 50 }] })], { BOARD_SETTINGS_FILE: process.env.BOARD_SETTINGS_FILE })
