@@ -103,15 +103,16 @@ echo .modboard/ >> .gitignore
 board add "Add a login page" --accept "signing in works"
 ```
 
-**4. See the board.** One board, four ways to see it:
+**4. See the board.** One board, from the least to the full view
+([which to use](#in-every-app)):
 
-- **modBar**, in Claude Code and its Code tab: the line above the prompt,
-  there once Claude Code restarts.
-- **modPanel**, beside the chat: press **modBOARD** on modBar, type
-  `/board`, or ask *"open modPanel"*.
-- **The Board**, the live page with buttons: ask any connected app *"show
-  the board"*.
 - **The `board` CLI**, in any terminal: `board list`.
+- **The plugin**, in Claude Code and its Code tab: **modBar** is the line
+  above the prompt, there once Claude Code restarts; press **modBOARD** on
+  it, type `/board`, or ask *"open modPanel"* for **modPanel** beside the
+  chat.
+- **The widget**: ask any connected app *"show the board"* for **the
+  Board**, the live page with buttons.
 
 **5. Put your agents to work.** Tell each one: *"take the next task on the
 board and do it"*. It claims a task, notes its progress, and marks it done
@@ -191,60 +192,21 @@ there, then `npx board …`.
 
 ## In every app
 
-The same live board, with Claim, Note and Release buttons, wherever you
-work, and every app in sync: a claim, a note or a finished task in one shows
-in all the others the moment it happens. The blocks you turn on and the
+The same live board wherever you work, and every app in sync: a claim, a
+note or a finished task in one shows in all the others the moment it happens. The blocks you turn on and the
 cards you resize follow within half a minute. Each app has its own notes in
 [docs/HOSTS.md](docs/HOSTS.md).
 
-You see the board in three ways:
+Pick how much you want to see. All three show the same board, so you can mix
+them: an agent in a shell and you in the widget see each other's claims.
 
-| Where | What you see |
-|---|---|
-| A terminal, any agent | **CLI**: the `board` commands |
-| A browser, Codex, Claude Desktop, Antigravity | **Board**: the web page, with cards and Claim, Note and Release buttons |
-| Claude Code (the mod) | **modBar + modPanel**: modBar is one line above the prompt; its **modBOARD** button opens modPanel, the whole board as a list beside your work |
+| You want | Use | What you get | Setup |
+|---|---|---|---|
+| **The least** | **CLI** | The `board` commands in any terminal, for any agent or script | `npm install -g modboard` |
+| **A light touch**, in Claude Code | **Plugin** | **modBar**, one line above the prompt, and **modPanel**, the whole board as a list beside your work | `board setup`, yes to Claude Code |
+| **The full view** | **Widget** | **The Board**, a page with cards and Claim, Note and Release buttons, beside the chat | `board setup`, yes to Codex, Claude Desktop or Antigravity; or `board serve --open` in a browser |
 
-### Claude Code (terminal)
-
-**modBar**, one line above the prompt, says what needs you, and `/board` (or
-**modBOARD** on modBar) opens **modPanel** beside your work.
-
-<img src="docs/band.png" width="640" alt="modBar, the line above the prompt: 2 waiting · 1 active in green, T-005 in a yellow box, the model and effort, and blocks and modBOARD at the right end"/>
-
-<img src="docs/pane-board.png" width="640" alt="modPanel: Tasks with three in progress and two unfinished handoffs, one opened to show where the work is and the check that passed, then To do and Limits"/>
-
-### Claude desktop app · Code tab
-
-The Code tab shows both. **modBar** sits above the prompt:
-
-![modBar above the prompt in the Code tab, with no panel open: 2 waiting, the model and effort, and blocks and modBOARD at the right end](docs/host-claude-code-tab-modbar.png)
-
-Press **modBOARD** on it to open **modPanel** in the side pane's **Plugin** tab:
-
-![modPanel in the Claude desktop app's Code tab, in the Plugin tab beside a session: Tasks, Limits with the 5-hour and weekly bars and context, To do, Timer, Project with the branch, changes, CI, pull requests and tests, and the pixel clock with the weather](docs/host-claude-code-tab-modpanel.png)
-
-Press **blocks** on modBar to choose what modPanel shows:
-
-![modPanel's Blocks list in the Code tab, opened from blocks on modBar: Tasks, Todo, Pixel-clock and Timer ticked, Agents not; under Project, Branch, Changes, Ci, Prs and Tests; under Limits, Usage and Compact; each with its description in one column](docs/host-claude-code-tab-modpanel-blocks.png)
-
-Ask "show board" and the **Board** opens in the **Widget** tab:
-
-![The Board in the Claude desktop app's Code tab, in the Widget tab beside a session: Tasks, the project's branch, changes and CI, Limits and Context](docs/host-claude-code-tab.png)
-
-### Claude Desktop · chat
-
-![The Board in Claude Desktop, beside a chat: Tasks, the project's branch, changes and CI, Limits and Context](docs/host-claude-desktop.png)
-
-### Codex
-
-![The Board in Codex: the chat on the left, where "show board" opened it in the side panel, with Tasks, Clock and the project's branch, changes and CI](docs/host-codex.png)
-
-### Antigravity
-
-![The Board in Antigravity's side panel, beside a conversation: Tasks, Clock and the project's branch, changes and CI](docs/host-antigravity.png)
-
-### Any agent or script: the `board` CLI
+### The least: the `board` CLI
 
 Under every app is one command that any agent or person can run, wherever
 there's a shell: Cursor, Aider, OpenCode, a script, or you.
@@ -261,13 +223,56 @@ it's yours until 12:20 AM; a note or heartbeat renews it
 $ board done T-003 --note "README covers install and usage"
 ```
 
-A claim made here shows in every app above at once. [Everyday use](#everyday-use)
+A claim made here shows in the plugin and the widget at once. [Everyday use](#everyday-use)
 has every command.
 
-### In any browser
+### A light touch: the plugin (modBar and modPanel)
 
-`board serve --open` opens [the Board](#the-board): the same page the apps
-draw, on this machine only.
+In Claude Code, in a terminal or the desktop app's Code tab, **modBar** sits
+one line above the prompt. Its **modBOARD** button (or `/board`, or asking
+"open modPanel") opens **modPanel** beside your work, and **blocks** chooses
+what it shows. Click a picture to see it full size.
+
+<table>
+  <tr>
+    <td width="33%"><img src="docs/host-claude-code-tab-modbar.png" alt="modBar above the prompt in the Code tab, with no panel open: 2 waiting, the model and effort, and blocks and modBOARD at the right end"/></td>
+    <td width="33%"><img src="docs/host-claude-code-tab-modpanel.png" alt="modPanel in the Claude desktop app's Code tab, in the Plugin tab beside a session: Tasks, Limits with the 5-hour and weekly bars and context, To do, Timer, Project with the branch, changes, CI, pull requests and tests, and the pixel clock with the weather"/></td>
+    <td width="33%"><img src="docs/host-claude-code-tab-modpanel-blocks.png" alt="modPanel's Blocks list in the Code tab, opened from blocks on modBar: Tasks, Todo, Pixel-clock and Timer ticked, Agents not; under Project, Branch, Changes, Ci, Prs and Tests; under Limits, Usage and Compact; each with its description in one column"/></td>
+  </tr>
+  <tr>
+    <td align="center"><b>modBar</b>: above the prompt</td>
+    <td align="center"><b>modPanel</b>: the board beside your work</td>
+    <td align="center"><b>blocks</b>: choose what it shows</td>
+  </tr>
+</table>
+
+In a terminal they look the same: see [modBar](#modbar) and [modPanel](#modpanel).
+
+### The full view: the widget (the Board)
+
+Ask "show board" and the **Board**, the web page with cards and Claim, Note
+and Release buttons, opens in the app's side panel.
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/host-codex.png" alt="The Board in Codex: the chat on the left, where &quot;show board&quot; opened it in the side panel, with Tasks, Clock and the project's branch, changes and CI"/></td>
+    <td width="50%"><img src="docs/host-claude-desktop.png" alt="The Board in Claude Desktop, beside a chat: Tasks, the project's branch, changes and CI, Limits and Context"/></td>
+  </tr>
+  <tr>
+    <td align="center">Codex</td>
+    <td align="center">Claude Desktop · chat</td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/host-antigravity.png" alt="The Board in Antigravity's side panel, beside a conversation: Tasks, Clock and the project's branch, changes and CI"/></td>
+    <td width="50%"><img src="docs/host-claude-code-tab.png" alt="The Board in the Claude desktop app's Code tab, in the Widget tab beside a session: Tasks, the project's branch, changes and CI, Limits and Context"/></td>
+  </tr>
+  <tr>
+    <td align="center">Antigravity</td>
+    <td align="center">Claude desktop app · Code tab (Widget tab)</td>
+  </tr>
+</table>
+
+In any browser, `board serve --open` opens the same page, on this machine only.
 
 ---
 
