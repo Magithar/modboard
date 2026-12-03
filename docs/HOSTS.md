@@ -6,7 +6,7 @@ Every app reaches the board one of two ways:
   note, hand off and finish tasks. This is how agents work from the board,
   everywhere. `docs/AGENT-SETUP.md` sets a project up for it.
 - **`board mcp`.** A local MCP server that shows the board. An app that
-  draws MCP Apps shows it as a live widget, with Claim, Note and Release
+  draws MCP Apps shows the **Board**, live, with Claim, Note and Release
   buttons for the person; an app that doesn't gets the same board as text.
 
 Both need the CLI installed: `npm install -g modboard`.
@@ -19,7 +19,7 @@ are here for doing it by hand, and for what each
 app does. After `npm update -g modboard`, run `board setup` again: it updates
 each app that still holds the old version.
 
-**After an update, restart each app once.** Apps keep the board page they
+**After an update, restart each app once.** Apps keep the Board page they
 loaded. Each new version of the page has a new address
 (`ui://modboard/board-<hash>.html`), so an app fetches it again when it next
 starts, but not while it is still running.
@@ -30,15 +30,15 @@ more.
 
 | App | How | Board as | Tried |
 |---|---|---|---|
-| Claude Code | the modBOARD mod (`/plugin install`) | band and `/board` pane | yes |
-| Claude desktop app (Code tab) | the mod, below (`board launch` also opens the page in the browser pane) | live widget beside the session, buttons | yes (2026-11-29) |
-| Any browser | `board serve --open` | the live board page, buttons | yes |
-| Codex desktop app | the Codex plugin, below | live widget, buttons | yes, as the plugin: widget, Claim and Release |
+| Claude Code | the modBOARD mod (`/plugin install`) | modBar and modPanel (`/board`) | yes |
+| Claude desktop app (Code tab) | the mod, below (`board launch` also opens the Board in the browser pane) | modPanel in the Plugin tab; the Board in the Widget tab, buttons | yes (2026-11-29) |
+| Any browser | `board serve --open` | the Board, live, buttons | yes |
+| Codex desktop app | the Codex plugin, below | the Board, live, buttons | yes, as the plugin: the Board, Claim and Release |
 | Codex CLI | the Codex plugin, below | text | yes |
-| Claude Desktop | its MCP config, below | live widget, buttons | yes |
-| VS Code (Copilot Chat) | `.vscode/mcp.json`, below | widget, per VS Code's MCP Apps support | not yet |
-| Antigravity | the modBOARD panel (`board antigravity`), below | live board in the side pane, buttons | yes (2026-11-26): the board shows, Claim reaches the board |
-| Goose | a command-line extension | widget, per Goose's MCP Apps support | not yet (not installed here) |
+| Claude Desktop | its MCP config, below | the Board, live, buttons | yes |
+| VS Code (Copilot Chat) | `.vscode/mcp.json`, below | the Board, per VS Code's MCP Apps support | not yet |
+| Antigravity | the modBOARD panel (`board antigravity`), below | the Board in the side pane, buttons | yes (2026-11-26): the board shows, Claim reaches the board |
+| Goose | a command-line extension | the Board, per Goose's MCP Apps support | not yet (not installed here) |
 | OpenClaw | `openclaw mcp add` | unknown | not yet (not installed here) |
 | Gemini CLI | — | — | no: it has stopped working for individual Google accounts, which now go to Antigravity |
 | Cursor, Aider, Amp, OpenCode, any shell agent | the `board` CLI and `docs/AGENT-SETUP.md` | text, from `board list` | the CLI works anywhere a shell does |
@@ -46,7 +46,7 @@ more.
 Every app draws the same page. In a side panel it narrows to this: the
 task's ID and kind, then its title under them, and the cards in two columns.
 
-<img src="page-panel.png" width="340" alt="The board page at side-panel width: Tasks with three in progress and two unfinished handoffs, then Timer and Weather side by side, then To do"/>
+<img src="page-panel.png" width="340" alt="The Board at side-panel width: Tasks with three in progress and two unfinished handoffs, then Timer and Weather side by side, then To do"/>
 
 ## Codex (desktop app and CLI)
 
@@ -76,7 +76,7 @@ way it is:
   the plugin is not copied on install. So the server is the installed
   `board` command, and the skill is a real copy (`test/codex-plugin.test.mjs`
   keeps it equal to `skills/modboard`).
-- The widget's buttons go through `board_act`, which Codex keeps from the
+- The Board's buttons go through `board_act`, which Codex keeps from the
   model: asked for its modboard tools, Codex names only `board_view`.
 
 Without the plugin, `codex mcp add modboard -- board mcp` adds just the
@@ -102,23 +102,38 @@ Use absolute paths: Claude Desktop doesn't load your shell's PATH (nvm,
 Homebrew). One entry shows one project's board. Restart Claude, then ask in
 a chat "show the board".
 
-![Claude Desktop with a chat on the left, where "show board" opened modBOARD, and the board in the side pane on the right: Tasks with two waiting and 21 completed, Project with the branch, git changes, CI, pull requests and tests, then Limits and Context](host-claude-desktop.png)
+![Claude Desktop with a chat on the left, where "show board" opened modBOARD, and the Board in the side pane on the right: Tasks with two waiting and 21 completed, Project with the branch, git changes, CI, pull requests and tests, then Limits and Context](host-claude-desktop.png)
 
 ![The Blocks sheet in Claude Desktop: To do under Work; Clock, Timer and Weather under Time; Branch, Git Changes, CI, Pull Requests and Tests under Project; Limits, Context and Live under Agents; Cancel and Save](host-claude-desktop-blocks.png)
 
-![Further down the pane: Limits, Context, and the project's To do list with its priorities and kinds](host-claude-desktop-todo.png)
+![Further down the Board: Limits, Context, and the project's To do list with its priorities and kinds](host-claude-desktop-todo.png)
 
 ## Claude desktop app (Code tab)
 
 The Code tab loads the same plugins as Claude Code, so the mod (`board setup`,
-or `/plugin install`) is all it needs. Ask "show board": the board opens as a
-live widget in the pane beside the session, with the same Blocks and buttons.
+or `/plugin install`) is all it needs. It shows the board two ways, in the
+side pane beside the session:
 
-![The Claude desktop app's Code tab: the session on the left, where "show board" opened modBOARD, and the board in the pane on the right: Tasks, Project, Limits and Context](host-claude-code-tab.png)
+- **modPanel**, in the **Plugin** tab: the mod's own view, the same as `/board`
+  in the terminal. modBar sits above the prompt there too.
+- **The Board**, in the **Widget** tab: ask "show board", and the live page
+  opens, with the same Blocks and buttons as everywhere else.
 
-![The Blocks sheet in the Code tab's pane](host-claude-code-tab-blocks.png)
+![modBar above the prompt in the Code tab, with no panel open: 2 waiting, the model and effort, and blocks and modBOARD at the right end](host-claude-code-tab-modbar.png)
 
-![Further down the pane: Limits and the project's To do list](host-claude-code-tab-todo.png)
+Press **modBOARD** on it to open modPanel:
+
+![modPanel in the Code tab's Plugin tab, beside a session: Tasks, Limits with the 5-hour and weekly bars and context, To do, Timer, Project with the branch, changes, CI, pull requests and tests, and the pixel clock with the weather](host-claude-code-tab-modpanel.png)
+
+Press **blocks** on modBar to choose what modPanel shows:
+
+![modPanel's Blocks list in the Code tab, opened from blocks on modBar: Tasks, Todo, Pixel-clock and Timer ticked, Agents not; under Project, Branch, Changes, Ci, Prs and Tests; under Limits, Usage and Compact; each with its description in one column](host-claude-code-tab-modpanel-blocks.png)
+
+![The Board in the Code tab's Widget tab: the session on the left, where "show board" opened it, and the Board on the right: Tasks, Project, Limits and Context](host-claude-code-tab.png)
+
+![The Blocks sheet on the Board, in the Code tab](host-claude-code-tab-blocks.png)
+
+![Further down the Board: Limits and the project's To do list](host-claude-code-tab-todo.png)
 
 ## VS Code (not yet tried)
 
@@ -205,18 +220,18 @@ Antigravity's panel.
 
 A change shows on every display at once, whoever made it:
 
-- **The board page** (`board serve`, and the Claude desktop app's pane)
+- **The Board** in the browser (`board serve`, and the Claude desktop app's browser pane)
   hears from the server the moment the board, your alarms or the task file
   change (`GET /api/changes`, server-sent events), and reads them once for
   a burst of changes.
-- **The widget** in Codex and Claude Desktop, and **Antigravity's panel**,
+- **The Board** in Codex and Claude Desktop, and in **Antigravity's panel**,
   can't be told, so they keep one `board_changes` call open, which `board
   mcp` answers when something changes. If an app won't hold that call, the
-  widget checks every 5 seconds instead.
-- **The Claude Code mod** watches the same files itself, every second.
+  Board checks every 5 seconds instead.
+- **The Claude Code mod** (modBar and modPanel) watches the same files itself, every second.
 
 Measured on a real board: under a second in Claude Desktop, Codex and
-Antigravity's panel; about a quarter of a second on the board page.
+Antigravity's panel; about a quarter of a second on the Board in the browser.
 Everything is read again every 30 seconds besides, for what changes no file
 (a claim running out).
 

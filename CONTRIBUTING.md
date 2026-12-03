@@ -48,7 +48,7 @@ Then:
 - **If you change what the band or the pane draws**, update the pictures
   that show it: `node docs/band.mjs` for the band, `node docs/pane.mjs` for
   the board as it opens, the list of blocks, the To do list, the pixel clock
-  and Checks, and `node docs/page.mjs` for the board page (it seeds a demo
+  and Checks, and `node docs/page.mjs` for the Board (it seeds a demo
   board of its own).
   All need Google Chrome.
 - **The live demo** (`docs/board-live.gif`) is re-recorded with

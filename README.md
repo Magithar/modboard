@@ -190,30 +190,52 @@ in all the others the moment it happens. The blocks you turn on and the
 cards you resize follow within half a minute. Each app has its own notes in
 [docs/HOSTS.md](docs/HOSTS.md).
 
+You see the board in three ways:
+
+| Where | What you see |
+|---|---|
+| A terminal, any agent | **CLI**: the `board` commands |
+| A browser, Codex, Claude Desktop, Antigravity | **Board**: the web page, with cards and Claim, Note and Release buttons |
+| Claude Code (the mod) | **modBar + modPanel**: modBar is one line above the prompt; its **modBOARD** button opens modPanel, the whole board as a list beside your work |
+
 ### Claude Code (terminal)
 
-A line above the prompt says what needs you, and `/board` opens the whole
-board beside your work.
+**modBar**, one line above the prompt, says what needs you, and `/board` (or
+**modBOARD** on modBar) opens **modPanel** beside your work.
 
-<img src="docs/band.png" width="640" alt="The line above the prompt: 2 waiting · 1 active in green, T-005 in a yellow box, the model and effort, and blocks and modBOARD at the right end"/>
+<img src="docs/band.png" width="640" alt="modBar, the line above the prompt: 2 waiting · 1 active in green, T-005 in a yellow box, the model and effort, and blocks and modBOARD at the right end"/>
 
-<img src="docs/pane-board.png" width="640" alt="The /board pane: Tasks with three in progress and two unfinished handoffs, one opened to show where the work is and the check that passed, then To do and Limits"/>
+<img src="docs/pane-board.png" width="640" alt="modPanel: Tasks with three in progress and two unfinished handoffs, one opened to show where the work is and the check that passed, then To do and Limits"/>
 
 ### Claude desktop app · Code tab
 
-![The board in the Claude desktop app's Code tab, beside a session: Tasks, the project's branch, changes and CI, Limits and Context](docs/host-claude-code-tab.png)
+The Code tab shows both. **modBar** sits above the prompt:
+
+![modBar above the prompt in the Code tab, with no panel open: 2 waiting, the model and effort, and blocks and modBOARD at the right end](docs/host-claude-code-tab-modbar.png)
+
+Press **modBOARD** on it to open **modPanel** in the side pane's **Plugin** tab:
+
+![modPanel in the Claude desktop app's Code tab, in the Plugin tab beside a session: Tasks, Limits with the 5-hour and weekly bars and context, To do, Timer, Project with the branch, changes, CI, pull requests and tests, and the pixel clock with the weather](docs/host-claude-code-tab-modpanel.png)
+
+Press **blocks** on modBar to choose what modPanel shows:
+
+![modPanel's Blocks list in the Code tab, opened from blocks on modBar: Tasks, Todo, Pixel-clock and Timer ticked, Agents not; under Project, Branch, Changes, Ci, Prs and Tests; under Limits, Usage and Compact; each with its description in one column](docs/host-claude-code-tab-modpanel-blocks.png)
+
+Ask "show board" and the **Board** opens in the **Widget** tab:
+
+![The Board in the Claude desktop app's Code tab, in the Widget tab beside a session: Tasks, the project's branch, changes and CI, Limits and Context](docs/host-claude-code-tab.png)
 
 ### Claude Desktop · chat
 
-![The board in Claude Desktop, beside a chat: Tasks, the project's branch, changes and CI, Limits and Context](docs/host-claude-desktop.png)
+![The Board in Claude Desktop, beside a chat: Tasks, the project's branch, changes and CI, Limits and Context](docs/host-claude-desktop.png)
 
 ### Codex
 
-![The board in Codex: the chat on the left, where "show board" opened modBOARD, and the live board in the side panel, with Tasks, Clock and the project's branch, changes and CI](docs/host-codex.png)
+![The Board in Codex: the chat on the left, where "show board" opened it in the side panel, with Tasks, Clock and the project's branch, changes and CI](docs/host-codex.png)
 
 ### Antigravity
 
-![The board in Antigravity's side panel, beside a conversation: Tasks, Clock and the project's branch, changes and CI](docs/host-antigravity.png)
+![The Board in Antigravity's side panel, beside a conversation: Tasks, Clock and the project's branch, changes and CI](docs/host-antigravity.png)
 
 ### Any agent or script: the `board` CLI
 
@@ -237,8 +259,8 @@ has every command.
 
 ### In any browser
 
-`board serve --open` opens [the dashboard](#the-dashboard): the same board
-page, on this machine only.
+`board serve --open` opens [the Board](#the-board): the same page the apps
+draw, on this machine only.
 
 ---
 
@@ -319,7 +341,7 @@ board done T-001 --note "..." --review    # also adds a review task, never hande
 board tail                                # follow the board as it changes; --json for scripts
 ```
 
-In the pane and on the board page, a kind shows by its value alone, in a
+In modPanel and on the Board, a kind shows by its value alone, in a
 column after the ID:
 `feature` in soft blue, `bug` in soft red, `review` in soft violet, any other
 kind in grey.
@@ -394,18 +416,19 @@ read it without learning those terms.
 
 ---
 
-## The band, the pane and the dashboard
+## The Board, modBar and modPanel
 
-Claude Code shows the board in two places: the band, one line above the
-prompt, and the `/board` pane. Both are lists of blocks you choose in
-[Settings](#settings). With the default blocks, the display shows only what
-needs you, and everything else waits until you ask.
-
-Outside Claude Code, the same board is a page: in your browser (the
-dashboard, below), and as a live widget in the other apps
+Outside Claude Code, the board is a page, **the Board**: in your browser
+(below), and live beside the chat in the other apps
 ([In every app](#in-every-app)).
 
-### The dashboard
+Claude Code shows it in two places that work together: **modBar**, one line
+above the prompt, and **modPanel**, which `/board` or modBar's **modBOARD**
+button opens. Both are lists of blocks you choose in [Settings](#settings).
+With the default blocks, they show only what needs you, and everything else
+waits until you ask.
+
+### The Board
 
 ```bash
 board serve --open
@@ -415,7 +438,7 @@ The board in your own browser, updated the moment it changes: who's on what,
 the blocks you turned on, and Claim, Note and Release buttons that act for
 you (`BOARD_AGENT`, else `human`). It's the same page the apps draw.
 
-![The board page: Tasks with three in progress and two unfinished handoffs, each with where, path, files and the check that passed; Clock, Weather, a To do list across two columns, and the Timer](docs/page-wide.png)
+![The Board: Tasks with three in progress and two unfinished handoffs, each with where, path, files and the check that passed; Clock, Weather, a To do list across two columns, and the Timer](docs/page-wide.png)
 
 - **This machine only.** It listens on `127.0.0.1`, and refuses a request
   whose Host isn't this machine.
@@ -426,7 +449,7 @@ you (`BOARD_AGENT`, else `human`). It's the same page the apps draw.
 - **Blocks** (top right) lists every block: tick what shows. To move a
   block, drag it on the board itself; to make one wider or narrower, drag
   its right edge (double-click the edge for its usual width). Saving changes
-  your settings, so every app shows the same. It's the same in the widget in Codex, Claude Desktop
+  your settings, so every app shows the same. It's the same on the Board in Codex, Claude Desktop
   and Antigravity. It can switch your own blocks on or off, never add one.
 - **☀ / ☾** (top right) switches light and dark, and remembers it. In
   Antigravity's panel the board follows Antigravity's own theme instead.
@@ -440,27 +463,31 @@ Pressing **Blocks** opens the list of every block, grouped as the board
 groups them. Tick what you want, then **Save**: it shows at once here, and in
 every other app within half a minute.
 
-<img src="docs/page-blocks.png" width="720" alt="The Blocks sheet over the dashboard: To do under Work; Clock and Weather ticked, Timer not, under Time; Branch and CI ticked under Project, with Git Changes, Pull Requests and Tests not; Limits ticked under Agents, Context and Live not; Cancel and Save"/>
+<img src="docs/page-blocks.png" width="720" alt="The Blocks sheet over the Board: To do under Work; Clock and Weather ticked, Timer not, under Time; Branch and CI ticked under Project, with Git Changes, Pull Requests and Tests not; Limits ticked under Agents, Context and Live not; Cancel and Save"/>
 
-### The band
+### modBar
 
 One line above the prompt, while there's work on the board:
 
-![The line above the prompt: 2 waiting · 1 active in green, T-005 in a yellow box, Sonnet 5.5, low, and at the right end blocks in orange and modBOARD in green, beside Claude Code's [-]](docs/band.png)
+![modBar, the line above the prompt: 2 waiting · 1 active in green, T-005 in a yellow box, Sonnet 5.5, low, and at the right end blocks in orange and modBOARD in green, beside Claude Code's [-]](docs/band.png)
 
 | Part | What it means | Click it to |
 |---|---|---|
 | `2 waiting · 1 active` | tasks not started, and tasks being worked on (in green) | |
-| `T-005` in a yellow box | someone stopped it partway and left a handoff; up to three boxes, then `+N` | open `/board` at Unfinished; click again to fold it |
+| `T-005` in a yellow box | someone stopped it partway and left a handoff; up to three boxes, then `+N` | open modPanel at Unfinished; click again to fold it |
 | `Sonnet 5.5` · `low` | the model and effort | switch to the next one |
-| `blocks` | in orange: what the board shows | open `/board` at the list of blocks; click again to close it |
-| `modBOARD` | the board | open or close `/board` |
+| `blocks` | in orange: what the board shows | open modPanel at the list of blocks; click again to close it |
+| `modBOARD` | the board | open or close modPanel |
 
 With nothing waiting or in progress, the line disappears. It never wraps: in a
 narrow window the last parts drop off first.
 
+**Don't want modBar?** Empty the `band` setting (*Band blocks* in the mod's
+settings), or hide it for now with Claude Code's own `[-]`. `/board` still
+opens modPanel.
+
 <details>
-<summary><b>How the band fits a narrow window</b></summary>
+<summary><b>How modBar fits a narrow window</b></summary>
 
 <br/>
 
@@ -476,16 +503,19 @@ narrow window the last parts drop off first.
 The model and effort go first, since Claude Code shows them in its own
 header; `blocks` and `modBOARD` stay until only the board's own parts are
 left. The boxes outlast the counts, because they're the one thing that needs you. A
-claim gone idle stays off the line, since its lease frees it on its own; the
-pane marks it `idle`. The line stays clear of Claude Code's own `[-]` at its
+claim gone idle stays off the line, since its lease frees it on its own;
+modPanel marks it `idle`. The line stays clear of Claude Code's own `[-]` at its
 right end.
 
 </details>
 
-### The `/board` pane
+### modPanel
+
+`/board` opens it, or **modBOARD** on modBar. In the Claude desktop app's
+Code tab it's the side pane's **Plugin** tab.
 
 <p align="center">
-  <img src="docs/pane-board.png" width="640" alt="The /board pane as it opens: modBOARD · claude 1, then the ▾ Tasks heading with 3 in progress in green · 10 waiting · 6 done, its groups indented under it; In progress with each task's kind (feature in soft blue, review in soft violet) and an idle codex 1 row in yellow; Unfinished with ▾ Ghost task: settings screen in bold, open to its handoff points and where, path, files and check, and ▸ Fix login redirect, a bug, folded; Not started and Done folded, To do, and the Limits bars"/>
+  <img src="docs/pane-board.png" width="640" alt="modPanel as it opens: modBOARD · claude 1, then the ▾ Tasks heading with 3 in progress in green · 10 waiting · 6 done, its groups indented under it; In progress with each task's kind (feature in soft blue, review in soft violet) and an idle codex 1 row in yellow; Unfinished with ▾ Ghost task: settings screen in bold, open to its handoff points and where, path, files and check, and ▸ Fix login redirect, a bug, folded; Not started and Done folded, To do, and the Limits bars"/>
   <br/><em>As it opens</em>
 </p>
 
@@ -508,7 +538,7 @@ right end.
 | **Not started** | everything waiting |
 | **Done** | what's finished, and who finished it |
 | **To do** | what's left in [your task.md](#your-taskmd) |
-| **Limits** | the context window (with a `compact` button) and the 5-hour limit |
+| **Limits** | the context window (with a `compact` button) and the 5-hour and weekly limits |
 | **Project** | the ready-made blocks you turned on and your own command blocks. Not shown until you tick one |
 
 - **Every heading is a button.** Click to open or close it. In progress and
@@ -526,7 +556,7 @@ right end.
 ### Your task.md
 
 If your project has a `task.md`, `tasks.md` or `todo.md` (upper or lower case) at its
-root or in `docs/`, the pane shows what's left in it under **To do**.
+root or in `docs/`, modPanel shows what's left in it under **To do**.
 
 <table>
   <tr>
@@ -546,9 +576,9 @@ root or in `docs/`, the pane shows what's left in it under **To do**.
   an item (`- [ ] P2 Benchmarks`, which wins over its heading), or a table with
   a Priority column.
 - **Kinds** come from a tag at the end of an item (`- [ ] Login loops #bug`)
-  or a Kind column in a table, and show in a column before the item. In the
-  pane, the button beside the priority (`all tags`) turns through the kinds
-  to show one. On the board page, a pill for each kind filters the list, and
+  or a Kind column in a table, and show in a column before the item. In
+  modPanel, the button beside the priority (`all tags`) turns through the kinds
+  to show one. On the Board, a pill for each kind filters the list, and
   priority is a control you click, drag or swipe across.
 - **Only what's left shows.** Checked-off items, struck-through items
   (`~~old~~`) and done table rows stay out of the list.
@@ -580,27 +610,27 @@ Open the plugin's settings with `/config`.
 
 ### What shows where
 
-The band and the pane are each a list of display blocks, in order:
+modBar and modPanel are each a list of display blocks, in order:
 
 ```
 band: summary,model,effort,board        (the default)
 pane: work,todo,compact,usage           (the default)
 ```
 
-| Block | Band | Pane | Shows |
+| Block | modBar | modPanel | Shows |
 |---|:-:|:-:|---|
 | `summary` | ✓ | | what's waiting and active, and the unfinished boxes |
 | `board` | ✓ | | the `blocks` and `modBOARD` buttons |
-| `work` | | ✓ | who's doing what, under a `▾ Tasks` heading that folds like Limits and keeps the board page's totals beside it (in progress, waiting, done): In progress, Unfinished, Not started and Done. Listed as **Tasks** on the Blocks and Order tabs |
+| `work` | | ✓ | who's doing what, under a `▾ Tasks` heading that folds like Limits and keeps the Board's totals beside it (in progress, waiting, done): In progress, Unfinished, Not started and Done. Listed as **Tasks** on the Blocks and Order tabs |
 | `todo` | | ✓ | your task.md under To do |
 | `project` | | ✓ | where the project stands, under a Project heading: the ready-made blocks you turned on and your command blocks, each with its age, or `not updating` when its command keeps failing (`checks` still works as its old name) |
 | `compact` | ✓ | ✓ | the context window as a bar, and a button that compacts the conversation |
-| `usage` | ✓ | ✓ | the 5-hour limit as a bar (in the band, only once it passes 50%) |
+| `usage` | ✓ | ✓ | the 5-hour limit as a bar (on modBar, only once it passes 50%) |
 | `model` | ✓ | ✓ | the model; click to switch |
 | `effort` | ✓ | ✓ | the effort level; click to step through |
 | `clock` | ✓ | ✓ | the time |
 | `pixel-clock` | ✓ | ✓ | the time in large pixel digits, the weather beside it, and the alarm |
-| `timer` | ✓ | ✓ | the timer every board shares: `⏱ 14:52` on the band; on the pane, its length and start, stop or clear |
+| `timer` | ✓ | ✓ | the timer every board shares: `⏱ 14:52` on modBar; on modPanel, its length and start, stop or clear |
 | `weather` | ✓ | | the temperature and conditions: `☀ 18°` |
 | `context` | ✓ | ✓ | context fill and the session's cost, as text |
 | `agents` | | ✓ | who is live on the board |
@@ -608,13 +638,13 @@ pane: work,todo,compact,usage           (the default)
 `work` and `todo` were called `tasks` and `taskfile` before 0.6.3; the old
 names still work.
 
-Or click **blocks** on the band: the pane turns to a list of the blocks it
+Or click **blocks** on modBar: modPanel turns to a list of the blocks it
 can show. On **Blocks**, a click ticks one on or off; below them sit the
 groups, `▶ Project` and `▶ Limits`, which a click opens or folds. On **Order**, the
 ticked blocks are numbered in the board's order, and **▲** and **▼** move one
 a place (grey where there's no room to move). Each click is saved as it's
 made; at the right of the tabs, in yellow, is what changed:
-`saved · added agents · order changed`. `modBOARD` on the band shows the
+`saved · added agents · order changed`. `modBOARD` on modBar shows the
 board. The choice is kept between sessions, until `pane` is changed in
 `/config`.
 
@@ -629,7 +659,7 @@ board. The choice is kept between sessions, until `pane` is changed in
   </tr>
 </table>
 
-In a narrow window, the band's last blocks drop first, so put what matters
+In a narrow window, modBar's last blocks drop first, so put what matters
 most first. To show something not in this list, [make your own
 block](#make-your-own-block).
 
@@ -638,14 +668,14 @@ block](#make-your-own-block).
 Tick `pixel-clock` on the list of blocks, or name it in `pane`. It sits under
 a `▾ Clock` heading, which folds to one line (`▸ Clock · 13:46 · ☀ 31° · ⏰ 14:00`).
 
-<img src="docs/pane-clock.png" width="604" alt="The pane with the pixel clock on top under a Clock heading: 09:41 in large orange digits, and beside it ☁ 24° Bengaluru, partly cloudy · H 27°, and the next alarm, ⏰ 18:00 · check the deploy; below a rule, modBOARD · claude 1, Tasks with 1 in progress · 2 waiting · 6 done, and the groups"/>
+<img src="docs/pane-clock.png" width="604" alt="modPanel with the pixel clock on top under a Clock heading: 09:41 in large orange digits, and beside it ☁ 24° Bengaluru, partly cloudy · H 27°, and the next alarm, ⏰ 18:00 · check the deploy; below a rule, modBOARD · claude 1, Tasks with 1 in progress · 2 waiting · 6 done, and the groups"/>
 
 Ringing, the digits turn yellow and the alarm's line says why, with **stop**
 beside it:
 
 <img src="docs/clock-ringing.png" width="604" alt="The clock ringing: 14:02 in yellow digits, and ⏰ T-004 done · Ship release in bold yellow with stop in green beside it"/>
 
-In the band it shows the time plainly, and the next alarm: `09:41  ⏰ 07:30`.
+On modBar it shows the time plainly, and the next alarm: `09:41  ⏰ 07:30`.
 
 | Setting | Default | What it is |
 |---|---|---|
@@ -688,17 +718,17 @@ In the band it shows the time plainly, and the next alarm: `09:41  ⏰ 07:30`.
   asked or something needs you, and it rings now at most once a minute.
   Ask Claude to turn the alarm off and it uses `board_alarm_off`: it stops one
   ringing and clears the alarms, all of them or just one time (`2pm`).
-- **Timer.** Put `timer` on the pane for the board's one timer: the length is a
+- **Timer.** Put `timer` on modPanel for the board's one timer: the length is a
   button that turns like To do's `P0` (5, 10, 15, 25, 45, 60 min), then
-  **start**; while it runs, **stop**; once it's up, **clear**. The band shows
+  **start**; while it runs, **stop**; once it's up, **clear**. modBar shows
   `⏱ 14:52`. For any other length, `/board timer 40 the build`, or ask
   Claude ("set a 40 min timer for the build"): it uses `board_timer`.
-  `/board timer off` stops it. It is the same timer as the board page's.
+  `/board timer off` stops it. It is the same timer as the Board's.
 
 ### Model and effort
 
 Clicking the model or effort runs Claude Code's own `/model` or `/effort`, the
-same as typing it. In the pane, the keys `m` and `e` do the same.
+same as typing it. In modPanel, the keys `m` and `e` do the same.
 
 | Setting | Default | What it is |
 |---|---|---|
@@ -773,7 +803,7 @@ the CLI directly.
 - **Codex's sandbox** hides every other process, so from inside it the board
   records the Codex thread instead. Codex keeps that thread's session file
   open (in `~/.codex/sessions/`, or `$CODEX_HOME`), so the first board read
-  that can see processes, such as the Claude pane or you at a shell, uses
+  that can see processes, such as modPanel or you at a shell, uses
   `lsof` to find the Codex process from that file. If nothing outside the
   sandbox reads the board while Codex is alive, its claims wait out the
   lease.
@@ -797,9 +827,9 @@ a block you choose.
 
 ## Ready-made blocks
 
-Eight blocks you turn on with one tick, nothing to write: on the band's
+Eight blocks you turn on with one tick, nothing to write: on modBar's
 **blocks** list in Claude Code, or `board blocks on <id>` from any agent or a
-terminal. They show under **Project** in the pane, and `board blocks` prints
+terminal. They show under **Project** in modPanel, and `board blocks` prints
 them for Codex, OpenCode or a shell:
 
 ```
@@ -818,11 +848,11 @@ tests    npm test passed · 4 min ago · T-004
 | `prs` | your open pull requests and the ones waiting for your review | git, gh |
 | `tests` | the last check an agent recorded with `board check`; it never runs your tests | nothing |
 | `weather` | the weather where you set, from Open-Meteo: `☀ 24° clear · H 30° · Bengaluru` | `board weather <place>` |
-| `clock` | the time where you are, ticking (the board page only) | nothing |
-| `timer` | one countdown for every board page and the Claude Code mod: 5, 15, 25 min, your own, or one an agent starts | nothing |
+| `clock` | the time where you are, ticking (the Board only) | nothing |
+| `timer` | one countdown for every Board and the Claude Code mod: 5, 15, 25 min, your own, or one an agent starts | nothing |
 | `todo` | what is left in the project's own `task.md` (or `tasks.md`, `todo.md`), most urgent first | nothing |
-| `context` | how full each agent's conversation is: Claude Code sessions (with the mod) and Codex. With it on, the board page's Limits card leaves context out | nothing |
-| `live` | who is on the board: every Claude Code, Codex and Antigravity session, green while it checks in. With it on, the board page's Tasks card counts who is live instead of naming them. The mod has its own Live line | nothing |
+| `context` | how full each agent's conversation is: Claude Code sessions (with the mod) and Codex. With it on, the Board's Limits card leaves context out | nothing |
+| `live` | who is on the board: every Claude Code, Codex and Antigravity session, green while it checks in. With it on, the Board's Tasks card counts who is live instead of naming them. The mod has its own Live line | nothing |
 
 **Weather.** `board weather Bengaluru` (or `board weather 12.97,77.59`, and
 `--fahrenheit`) sets the place in your settings and turns the block on;
@@ -832,7 +862,7 @@ the coordinates, to its forecast, every 15 minutes. No key, no account, and
 no guess from your IP.
 
 **Alarms.** `board alarm 7:30` rings once, at the next 7:30, where you are:
-the board page or Claude Code chat you're using sounds it, the others show it
+the Board or Claude Code chat you're using sounds it, the others show it
 with **stop**, and one stop ends it everywhere. Add `--days daily` to repeat it,
 or `--days mon-fri` (or `weekends`, `mon,wed,fri`) for only some days. `board alarm off [7:30]` clears them, and
 the Clock block has the same as buttons, with a time picker and the days. An agent rings you with
@@ -841,7 +871,7 @@ the `board_alarm` tool: that one rings once, where you are. A task
 added with `--ring` rings when it is done. Kept in `alarms.json` beside your
 settings.
 
-**Timer.** `board timer 25` starts the one timer every board page and the
+**Timer.** `board timer 25` starts the one timer every Board and the
 Claude Code mod show (`--note "the build"` says what for), `board timer`
 says how it stands, and `board timer off` stops it. Agents use the
 `board_timer` tool. When it runs out it rings once, on the first open
@@ -856,8 +886,8 @@ off` stops every block's network at once (they say `network off for blocks`);
 `board blocks network on` brings it back. Blocks of your own are shell
 commands you wrote and run with your access, so this doesn't limit them.
 
-**Clock and timer** are drawn by the board page itself (the dashboard, and
-the widget in Codex, Claude Desktop and Antigravity), ticking every second in
+**Clock and timer** are drawn by the Board itself (in your browser, and
+in Codex, Claude Desktop and Antigravity), ticking every second in
 your own time zone. The timer is one for every display: started on any board
 page, in the Claude Code mod or by an agent, it counts down on all of them.
 Claude Code has its own clock blocks, so the board's Clock doesn't show
@@ -865,7 +895,7 @@ there.
 
 On the blocks list the groups sit below the single blocks, folded: `▶ Project`
 holds these, `▶ Limits` the bars. Press a group's row to open or fold it. A
-group has no tick of its own: it's on the pane while any row in it is ticked,
+group has no tick of its own: it's on modPanel while any row in it is ticked,
 and with every row in `project` unticked, Claude Code runs none of them.
 
 Which are on is yours, kept in `~/.config/modboard/settings.json`: a project
@@ -894,12 +924,12 @@ matches what you want:
 
 | I want to… | Make | You write |
 |---|---|---|
-| show a command's output in every app (Codex, Claude Desktop, Antigravity, the dashboard, Claude Code) | [a block of your own](#a-block-of-your-own-every-app) | one command, no code |
+| show a command's output in every app (Codex, Claude Desktop, Antigravity, the Board in your browser, Claude Code) | [a block of your own](#a-block-of-your-own-every-app) | one command, no code |
 | show a command's output (CI status, git branch…) | [a command block](#a-display-block-from-a-command-no-code) | two settings, no code |
 | show something from the board, or react to a click | [a display block in code](#a-display-block-in-code) | one `.tsx` file |
 | keep the board somewhere else (a database, a server) | [a storage block](#a-storage-block-an-adapter) | one `.mjs` file |
 
-![How blocks work: the three ways to make your own, how a storage block (an adapter) is found, what the engine asks of it, where display blocks come from and how the band fits them on one line](docs/blocks.png)
+![How blocks work: the three ways to make your own, how a storage block (an adapter) is found, what the engine asks of it, where display blocks come from and how modBar fits them on one line](docs/blocks.png)
 
 The diagram's source is plain text, [`docs/blocks.txt`](docs/blocks.txt).
 
@@ -940,18 +970,18 @@ The quickest way. Two steps, both in the plugin's settings (`/config`):
 }
 ```
 
-**2. Show it.** There's nothing to tick: with a command block set, the pane
+**2. Show it.** There's nothing to tick: with a command block set, modPanel
 shows the **Project** group, every command block under it, next to the
 ready-made blocks you turned on. On the list, your blocks sit in the
-`▶ Project` group, marked `your own · /config`. In the band, add the name to
-`band`, like a built-in block:
+`▶ Project` group, marked `your own · /config`. On modBar, add the name to
+the `band` setting, like a built-in block:
 
 ```
 band: summary,ci,model,effort,board
 ```
 
 That's it. Every 30 seconds the command runs, and the block shows the first
-line it prints, cut to 60 characters. In the band it reads `ci success`, or
+line it prints, cut to 60 characters. On modBar it reads `ci success`, or
 just `success` when the line is short.
 
 Under Project, each block says how it went and how fresh it is:
@@ -973,7 +1003,7 @@ Good to know:
   can't reuse a built-in block's name. A bad entry is skipped, with a toast
   saying why.
 - A command that fails (non-zero exit) keeps its last good result; one that
-  has never succeeded shows nothing in the band, and says it fails under Project.
+  has never succeeded shows nothing on modBar, and says it fails under Project.
 - The setting lives in your user config, not in the project, so opening
   someone else's repo can never make your session run its commands.
 
@@ -993,7 +1023,7 @@ import { words, type Block } from './types'
 export const mine: Block = {
   name: 'mine',
 
-  // In the band: a list of forms, widest first. The band uses the widest
+  // On modBar: a list of forms, widest first. modBar uses the widest
   // that fits, and drops the block when none do. null = show nothing.
   band: ({ ui: { Text }, tasks, who }) => {
     const n = tasks.filter(t => t.claim?.owner === who).length
@@ -1001,14 +1031,14 @@ export const mine: Block = {
     return [words(Text, `${n} mine`), words(Text, `${n}`)]
   },
 
-  // In the /board pane: one part of it, or null.
+  // In modPanel: one part of it, or null.
   pane: ({ ui: { Text }, tasks, who }) => (
     <Text>{tasks.filter(t => t.claim?.owner === who).length} tasks are mine</Text>
   ),
 }
 ```
 
-A block can have `band`, `pane`, or both.
+A block can have `band` (modBar), `pane` (modPanel), or both.
 
 **2. Register it** in [`hooks/blocks/index.ts`](hooks/blocks/index.ts):
 
@@ -1018,7 +1048,7 @@ import { mine } from './mine'
 export const BLOCKS: Block[] = [summary, board, /* … */, mine]
 ```
 
-**3. Turn it on** by adding `mine` to the `band` or `pane` setting.
+**3. Turn it on** by adding `mine` to the `band` (modBar) or `pane` (modPanel) setting.
 
 **4. Test it** with `claude plugin test .`.
 
@@ -1028,7 +1058,7 @@ What a block gets (the full shape is in [`types.tsx`](hooks/blocks/types.tsx)):
 - plan usage and context fill, the model and effort, the time, the width
 - your command blocks' output, and the project's task file
 - `act`, for what a click can do: switch the model or effort, run `/compact`,
-  open a group, the task file or the pane
+  open a group, the task file or modPanel
 
 Two rules keep the display calm:
 
@@ -1251,8 +1281,8 @@ and a board of two tasks, one already held by `alice`. Codex was told only
 - that the CLI loads a block named in `config.json` and refuses a broken one
 - that `board taskfile` reads each way a task file keeps items and priorities
 
-**`claude plugin test .`** runs the mod's tests: the band and how it fits a
-line, the pane's groups and what folds, handoff points and the where, path,
+**`claude plugin test .`** runs the mod's tests: modBar and how it fits a
+line, modPanel's groups and what folds, handoff points and the where, path,
 files and check rows under them (and copying the path), Project (the last
 result kept, its age, not updating, green and red), the task file and its
 priority button, the Limits heading, the error line, names, the tools, release
@@ -1278,7 +1308,7 @@ with the latest Claude Code.
   doesn't run the check itself.
 - **The task file is read-only.** Add an item with `board add` to work it
   through the board.
-- **Updates take up to a second.** The board page in the browser, the
+- **Updates take up to a second.** The Board in the browser, the
   board inside Claude Desktop and Codex, and the Antigravity panel show a
   change within about half a second; the Claude Code mod within about a
   second. Inside an app the board asks it to wait for the next change (it
@@ -1316,7 +1346,7 @@ modboard/
 │   ├── contract.mjs         # the tests every storage block must pass
 │   ├── block-data.mjs       # one block contract that every display draws
 │   ├── ready-blocks.mjs     # the ready-made blocks, your own, and your settings
-│   ├── web/board.html       # the board page: the dashboard, every app's widget and panel
+│   ├── web/board.html       # the Board: in the browser and in every app
 │   ├── serve.mjs            # board serve: the page in your browser
 │   ├── mcp.mjs              # board mcp: the board as an MCP App (Codex, Claude Desktop)
 │   ├── sidecar.mjs          # Antigravity's side panel
@@ -1326,7 +1356,7 @@ modboard/
 ├── examples/
 │   └── store-memory.mjs     # a complete storage block in about 20 lines
 ├── hooks/
-│   ├── register.tsx         # the Claude Code mod: tools, heartbeat, band, pane
+│   ├── register.tsx         # the Claude Code mod: tools, heartbeat, modBar, modPanel
 │   ├── blocks/              # one file per display block, listed in index.ts
 │   └── sounds/alarm.wav     # the alarm's chime, made by docs/alarm.mjs
 ├── .claude-plugin/
@@ -1349,7 +1379,7 @@ modboard/
     ├── blocks.txt  .png     # how blocks work
     ├── render.mjs           # rebuilds each diagram from its .txt
     ├── alarm.mjs            # makes the alarm's chime from sine tones (no samples)
-    ├── band.mjs    .png     # the band image
+    ├── band.mjs    .png     # the modBar image
     ├── pane.mjs             # draws pane-*.png, blocks-*.png, taskfile-*.png, clock-ringing.png
     ├── page.mjs             # draws page-wide.png, page-panel.png and page-blocks.png from a demo board
     ├── host-*.png           # screenshots of the board in Codex, Antigravity, Claude Desktop and the Code tab
@@ -1359,7 +1389,7 @@ modboard/
     ├── live.mjs             # separate recorder: three real Claude Code sessions
     ├── demo/                # captioned live demo: source, timed script and build
     ├── board-live.gif       # the captioned live recording
-    ├── pane-*.png           # screenshots of the /board pane
+    ├── pane-*.png           # screenshots of modPanel
     ├── taskfile-*.png       # the To do list, at P0 and at all (drawn by pane.mjs)
     └── logo.png             # the modBOARD logo
 ```
