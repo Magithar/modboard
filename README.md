@@ -450,7 +450,7 @@ The board in your own browser, updated the moment it changes: who's on what,
 the blocks you turned on, and Claim, Note and Release buttons that act for
 you (`BOARD_AGENT`, else `human`). It's the same page the apps draw.
 
-![The Board: Tasks with three in progress and two unfinished handoffs, each with where, path, files and the check that passed; Clock, Weather, a To do list across two columns, and the Timer](docs/page-wide.png)
+![The Board: Tasks with three in progress and two unfinished handoffs, each with where, path and files, and the first with the check that passed; Clock, Weather, the To do list with its priority and kind filters, and the Timer](docs/page-wide.png)
 
 - **This machine only.** It listens on `127.0.0.1`, and refuses a request
   whose Host isn't this machine.
@@ -479,9 +479,12 @@ every other app within half a minute.
 
 ### modBar
 
-One line above the prompt, while there's work on the board:
+One line above the prompt in Claude Code, while there's work on the board:
 
-![modBar, the line above the prompt: 2 waiting · 1 active in green, T-005 in a yellow box, Sonnet 5.5, low, and at the right end blocks in orange and modBOARD in green, beside Claude Code's [-]](docs/band.png)
+<p align="center">
+  <img width="720" src="docs/band.png" alt="modBar, the line above the prompt: 2 waiting · 1 active in green, T-005 in a yellow box, Sonnet 5.5, low, and at the right end blocks in orange and modBOARD in green, beside Claude Code's [-]"/>
+  <br/><em>modBar in Claude Code in a terminal. In the desktop app's Code tab it looks like <a href="#a-light-touch-the-plugin-modbar-and-modpanel">this</a>.</em>
+</p>
 
 | Part | What it means | Click it to |
 |---|---|---|
@@ -527,8 +530,8 @@ right end.
 Code tab it's the side pane's **Plugin** tab.
 
 <p align="center">
-  <img src="docs/pane-board.png" width="640" alt="modPanel as it opens: modBOARD · claude 1, then the ▾ Tasks heading with 3 in progress in green · 10 waiting · 6 done, its groups indented under it; In progress with each task's kind (feature in soft blue, review in soft violet) and an idle codex 1 row in yellow; Unfinished with ▾ Ghost task: settings screen in bold, open to its handoff points and where, path, files and check, and ▸ Fix login redirect, a bug, folded; Not started and Done folded, To do, and the Limits bars"/>
-  <br/><em>As it opens</em>
+  <img width="640" src="docs/pane-board.png" alt="modPanel as it opens: modBOARD · claude 1, then the ▾ Tasks heading with 3 in progress in green · 10 waiting · 6 done, its groups indented under it; In progress with each task's kind (feature in soft blue, review in soft violet) and an idle codex 1 row in yellow; Unfinished with ▾ Ghost task: settings screen in bold, open to its handoff points and where, path, files and check, and ▸ Fix login redirect, a bug, folded; Not started and Done folded, To do, and the Limits bars"/>
+  <br/><em>modPanel in Claude Code in a terminal, as it opens. In the desktop app's Code tab it looks like <a href="#a-light-touch-the-plugin-modbar-and-modpanel">this</a>.</em>
 </p>
 
 <table>

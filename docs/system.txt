@@ -3,11 +3,13 @@
   ┌─────────────────────────────────────────┐      ┌─────────────────────────────────────────┐
   │ Claude Code session  (the mod)          │      │ Codex · OpenCode · a shell · a person   │
   │                                         │      │                                         │
-  │ tools   board_list  board_show          │      │ board claim T-001                       │
-  │         board_add   board_claim         │      │ board note · release · done             │
-  │         board_note  board_release       │      │                                         │
-  │         board_done  board_alarm         │      │                                         │
-  │         board_timer                     │      │                                         │
+  │ tools   board_list   board_show         │      │ board claim T-001                       │
+  │         board_add    board_claim        │      │ board note · release · done             │
+  │         board_note   board_release      │      │                                         │
+  │         board_done   board_check        │      │                                         │
+  │         board_who    board_timer        │      │                                         │
+  │         board_alarm  board_alarm_off    │      │                                         │
+  │         board_panel  board_location     │      │                                         │
   │ name    claude 1, claude 2 … or         │      │ name    codex 1 … by its thread, or     │
   │         BOARD_AGENT                     │      │         BOARD_AGENT, or --as            │
   │ alive   heartbeat on tool calls,        │      │ alive   board heartbeat, or a note      │
@@ -58,17 +60,17 @@
 
         board.json · alarms.json · task.md change  ──▶  every display reads them again, in under a second
 
-        Claude Code              the mod: band and /board pane          stats the files every second
-        Claude desktop app       the board page in the browser pane     told at once  (GET /api/changes)
+        Claude Code              the mod: modBar and modPanel           stats the files every second
+        its desktop Code tab     the mod, the same as above             stats the files every second
         your browser             board serve --open                     told at once  (GET /api/changes)
-        Codex · Claude Desktop   live widget  (board mcp, an MCP App)   one board_changes call held open
+        Codex · Claude apps      live widget  (board mcp, an MCP App)   one board_changes call held open
         Antigravity              side panel  (board antigravity)        one board_changes call held open
 
         and every display reads everything every 30 s, for what changes no file (a lease running out)
 
         In Claude Code, the mod's blocks:
-        band     summary · model · effort · modBOARD · usage · compact · clock · timer · context
-        pane     tasks · todo · timer · compact · usage · agents · model · effort · clock · context
+        modBar   summary · model · effort · modBOARD · usage · compact · clock · timer · context
+        modPanel tasks · todo · timer · compact · usage · agents · model · effort · clock · context
         + your own blocks, in every app  (board blocks add)
 
 
