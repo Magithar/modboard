@@ -272,3 +272,23 @@ test('events after a seq read only the end of a long ledger, and match a full re
   const all = store.events(0)
   for (const since of [1, 500, 1990, 1999, 2000]) assert.deepEqual(store.events(since), all.filter(e => e.seq > since), `since ${since}`)
 })
+
+test('archiving moves a task to a new version, so a write decided on the whole task conflicts instead of un-archiving it', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'board-archive-version-'))
+  const store = fileStore(dir, { archiveDays: 1 })
+  const old = new Date(Date.now() - 3 * 24 * 60 * 60 * 1000).toISOString()
+  const task = { id: 'T-001', title: 'old', description: 'd', accept: '', status: 'done', claim: null, notes: [{ at: old, by: 'a', text: 'VERIFIED: yes' }] }
+  // Written by a store that doesn't archive, so it starts whole.
+  assert.deepEqual(fileStore(dir, { archiveDays: 'off' }).commit({ writes: [{ kind: 'task', key: 'T-001', value: task, expect: 0 }], events: [] }), { ok: true })
+  // A decision reads the task whole, at its version, before archiving.
+  const seen = store.snapshot().tasks['T-001']
+  // Any commit archives it.
+  assert.deepEqual(store.commit({ writes: [{ kind: 'agent', key: 'x', value: { session: 's', lastSeen: Date.now() }, expect: 0 }], events: [] }), { ok: true })
+  const stub = store.snapshot().tasks['T-001']
+  assert.equal(stub.archived, true)
+  assert.equal(stub.version, seen.version + 1)
+  // The stale decision conflicts.
+  const { version: _, ...whole } = seen
+  assert.equal(store.commit({ writes: [{ kind: 'task', key: 'T-001', value: { ...whole, ring: true }, expect: seen.version }], events: [] }).ok, false)
+  assert.equal(store.snapshot().tasks['T-001'].archived, true)
+})
