@@ -165,3 +165,32 @@ test('the bench: this machine only, read-only, nothing for other origins', async
   assert.match((await ask(url)).headers['content-security-policy'], /frame-ancestors 'none'/)
   assert.equal(await s.snapshot(), before)
 })
+
+test('register leaves a Codex name alone while its lease could still be running, and while it holds a claim', async () => {
+  let now = Date.now()
+  const store = { ...memoryStore(), now: () => now }
+  const board = createEngine(store, { presenceMs: 3 * 60_000, leaseMs: 15 * 60_000 })
+  const { name } = await board.join('codex', 'thread-a', { presence: false })
+  const { id } = await board.add('human', { title: 'long job' })
+  await board.claim(id, name, { leaseMs: 60 * 60_000 })
+  // Five minutes of quiet: past presence, but a Codex agent sends no pings.
+  now += 5 * 60_000
+  await assert.rejects(board.register(name, 'someone-else'), { code: 7 })
+  // Past the board's lease, still holding its hour-long claim: still its name.
+  now += 15 * 60_000
+  await assert.rejects(board.register(name, 'someone-else'), { code: 7 })
+  // Released and quiet past the lease: free.
+  await board.release(id, name)
+  now += 16 * 60_000
+  assert.deepEqual(await board.register(name, 'someone-else'), { name })
+})
+
+test('a Codex agent, which sends no presence ping, shows as live for the lease, not the ping window', async () => {
+  let now = Date.now()
+  const board = createEngine({ ...memoryStore(), now: () => now }, { presenceMs: 3 * 60_000, leaseMs: 15 * 60_000 })
+  const { name } = await board.join('codex', 'thread-b', { presence: false })
+  now += 5 * 60_000
+  assert.deepEqual((await board.agents()).map(a => a.name), [name])
+  now += 11 * 60_000
+  assert.deepEqual(await board.agents(), [])
+})
