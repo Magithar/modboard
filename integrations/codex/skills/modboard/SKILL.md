@@ -55,6 +55,19 @@ leave it to them.
 
 ## Show the board beside the chat
 
+modBOARD shows in three ways; each name means one of them:
+
+- **modBar**: the line above the prompt in Claude Code (and its Code tab),
+  always on while the mod is loaded. There is nothing to open: asked to
+  open it, open modPanel. If it is missing, the mod isn't loaded: suggest
+  `/reload-plugins`, or `board setup` if it was never installed.
+- **modPanel**: the mod's pane beside the chat, what `/board` and modBOARD
+  on modBar open. Asked to open modPanel, modBar, the pane or `/board`, call
+  the `board_panel` tool (`blocks: true` for the list of blocks). It exists
+  only where the modBOARD mod runs.
+- **The Board**: the live web page, in the browser pane, a widget or a
+  browser. The rest of this section is how to open it.
+
 When the person asks to open, show or see the board:
 
 - **In the Claude desktop app** (the Code tab has a browser pane), open the
@@ -66,9 +79,9 @@ When the person asks to open, show or see the board:
      taken (another project's board), the pane picks another; that's fine.
   The page updates as agents work, and its buttons act for the person.
   Don't commit that entry: it names this machine's paths.
-- **In a terminal**, there is no pane: with the modBOARD mod, `/board` opens
-  the board in Claude Code; anywhere, `board serve --open` opens it in the
-  browser.
+- **In a terminal**, there is no browser pane: with the modBOARD mod, call
+  `board_panel` to open modPanel; anywhere, `board serve --open` opens the
+  Board in the browser.
 - **If an app can't show the board** (no modBOARD mod, plugin or panel),
   or the person says "set up the board": run `board setup --dry-run`, show
   them what it would change, and ask. Only once they say yes, run

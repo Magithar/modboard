@@ -1100,6 +1100,16 @@ export const register: Register = (on, options) => {
       },
       isDeferred: false,
     })
+    await $.tool.register({
+      name: 'board_panel',
+      description:
+        'Open modPanel, the modBOARD pane beside this chat (what /board and modBOARD on modBar open): tasks, limits, to do, clock. ' +
+        'Call it when the person asks to open or show modPanel, modBar, the pane, the panel or /board, or asks to show the board in a terminal. ' +
+        'modBar is the line above the prompt and is always on: asked to open it, open modPanel. ' +
+        'blocks: true opens it at the list of blocks, to choose what it shows.',
+      inputSchema: { type: 'object', properties: { blocks: { type: 'boolean', description: 'true to open at the list of blocks.' } }, required: [] },
+      isDeferred: false,
+    })
     await $.tool.register({ name: 'board_location', description: LOCATION_TOOL, inputSchema: { type: 'object', properties: {}, required: [] }, isDeferred: false })
     await $.command.register({ name: 'board', description: 'Open the modboard pane · /board alarm 7:30 sets an alarm, /board alarm off clears it · /board timer 25 starts the timer, /board timer off stops it · /board location sets the weather\'s' })
     await estimateContext($)
@@ -1163,6 +1173,29 @@ export const register: Register = (on, options) => {
       await refresh($)
       return { result: out.ok ? out.text : `error: ${out.text}` }
     }).catch(() => ({ result: 'error: the board CLI could not run (is node on PATH?)' }))
+
+  // The model's way to what /board and modBOARD open. Opening only, never
+  // closing: asked to open what is open, it says so and leaves it.
+  on('tool.call', { tool: 'mcp__modboard__board_panel' } as any, async ($, e: any) => {
+    const blocks = e.blocks === true
+    const [isOpen, viewNow] = await Promise.all([read($, paneOpen), read($, paneView)])
+    if (isOpen && (viewNow === 'board') === !blocks) return { result: `modPanel is already open${blocks ? ' at the list of blocks' : ''}.` }
+    if (blocks) {
+      // As blocks on modBar does: the list starts from what the pane shows now.
+      const shown = await read($, paneBlocks)
+      await Promise.all([update($, listStart, () => shown), update($, paneView, () => 'blocks')])
+      if (!isOpen) {
+        const opened = await $.ui.open({ id: PANE, title: 'modboard', rows: 30 })
+        if (opened.isPlaced) await update($, paneOpen, () => true)
+      }
+    } else if (isOpen) await leaveList($)
+    else await openBoard($)
+    return {
+      result: (await read($, paneOpen))
+        ? `modPanel is open beside the chat${blocks ? ', at the list of blocks' : ''}. modBar, the line above the prompt, has modBOARD and blocks to open it again.`
+        : 'modPanel could not be placed here: type /board, or press modBOARD on modBar.',
+    }
+  }).catch(() => ({ result: 'error: modPanel could not be opened; type /board' }))
 
   on('tool.call', { tool: 'mcp__modboard__board_location' } as any, async $ => ({ result: await askLocation($) })).catch(() => ({
     result: 'error: could not ask for the location',

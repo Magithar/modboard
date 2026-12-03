@@ -2632,3 +2632,35 @@ test('a terminal session never shows the browser-pane hint', async ($, on) => {
   await settle()
   expect(toasts.filter(t => t.includes('open the board'))).toEqual([])
 })
+
+test('board_panel opens modPanel for the model: at the board, or at the list of blocks; open already, it says so', async ($, on) => {
+  host(on, [task('T-001', 'claimed', 'codex')])
+  const opened: any[] = []
+  on('ui.open', (_$, e: any) => {
+    opened.push(e)
+    return { value: { isPlaced: true } }
+  })
+  await $.session.start(START)
+  const panel = async (input: object = {}) => ((await $.tool.call({ tool: 'mcp__modboard__board_panel', ...input } as any)) as any).result as string
+  expect(await panel()).toMatch(/^modPanel is open beside the chat\./)
+  expect(opened.map(e => e.id)).toEqual(['modboard'])
+  const pane = await $.ui.mount({ plugin: 'modboard', surface: 'terminal', ...PANE } as any)
+  expect(((await texts(pane)) as string[])[0]).not.toBe('Blocks')
+  expect(await panel()).toBe('modPanel is already open.')
+  // Open, blocks turns it to the list, and no second pane opens.
+  expect(await panel({ blocks: true })).toMatch(/at the list of blocks/)
+  expect(opened).toHaveLength(1)
+  expect(((await texts(pane)) as string[])[0]).toBe('Blocks')
+  expect(await panel({ blocks: true })).toBe('modPanel is already open at the list of blocks.')
+  // And back to the board.
+  await panel()
+  expect(((await texts(pane)) as string[])[0]).not.toBe('Blocks')
+})
+
+test('board_panel says to type /board where the pane cannot be placed', async ($, on) => {
+  host(on, [])
+  on('ui.open', () => ({ value: { isPlaced: false } }))
+  await $.session.start(START)
+  const out = ((await $.tool.call({ tool: 'mcp__modboard__board_panel' } as any)) as any).result
+  expect(out).toMatch(/type \/board/)
+})

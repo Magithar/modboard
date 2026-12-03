@@ -103,8 +103,15 @@ echo .modboard/ >> .gitignore
 board add "Add a login page" --accept "signing in works"
 ```
 
-**4. Show the board.** Ask any connected app: *"show the board"*. In Claude
-Code, type `/board`.
+**4. See the board.** One board, four ways to see it:
+
+- **modBar**, in Claude Code and its Code tab: the line above the prompt,
+  there once Claude Code restarts.
+- **modPanel**, beside the chat: press **modBOARD** on modBar, type
+  `/board`, or ask *"open modPanel"*.
+- **The Board**, the live page with buttons: ask any connected app *"show
+  the board"*.
+- **The `board` CLI**, in any terminal: `board list`.
 
 **5. Put your agents to work.** Tell each one: *"take the next task on the
 board and do it"*. It claims a task, notes its progress, and marks it done
