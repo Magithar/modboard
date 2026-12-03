@@ -667,8 +667,11 @@ In the band it shows the time plainly, and the next alarm: `09:41  ⏰ 07:30`.
   location is sent. It's read every 20 minutes; offline, the last reading
   stays and says how old it is.
 - **The alarm** rings at its minute: a toast, a notification, a chime for up
-  to a minute, and the clock turns yellow with a **stop** button. From the
-  prompt: `/board alarm 7:30` adds one, `/board alarm` lists them,
+  to a minute, and the clock turns yellow with a **stop** button. It sounds
+  in the chat you have selected (or last typed in); the others show it, and
+  **stop** in any one stops it in all. From the prompt: `/board alarm 7:30`
+  rings once at the next 7:30, `/board alarm 7:30 daily` (or `weekdays`,
+  `mon-fri`) repeats, `/board alarm` lists them,
   `/board alarm off 7:30` removes one and `/board alarm off` clears all. Those
   are kept between sessions, until `alarm` is changed in `/config`. It rings
   only while a session is open.
@@ -828,9 +831,9 @@ place: then the name goes once to Open-Meteo's geocoding, and after that only
 the coordinates, to its forecast, every 15 minutes. No key, no account, and
 no guess from your IP.
 
-**Alarms.** `board alarm 7:30` rings every day at 7:30 on every open board
-page and in Claude Code with the mod; add `--days mon-fri` (or `weekends`,
-`mon,wed,fri`) for only some days. `board alarm off [7:30]` clears them, and
+**Alarms.** `board alarm 7:30` rings once, at the next 7:30, on every open
+board page and in Claude Code with the mod; add `--days daily` to repeat it,
+or `--days mon-fri` (or `weekends`, `mon,wed,fri`) for only some days. `board alarm off [7:30]` clears them, and
 the Clock block has the same as buttons, with a time picker and the days. An agent rings you with
 `board alarm --note "deploy is green"` (now), `--at 18:00` or `--in 20`, or
 the `board_alarm` tool: that one rings once, on the first board open. A task

@@ -252,7 +252,15 @@ test('a token given to the bench is the one its page carries and its writes need
 
 test("the dashboard's Clock block sets, clears and takes alarms through its token", async t => {
   const token = 'a'.repeat(48)
-  const alarms = { set: x => ({ set: x }), clear: x => ({ off: x === undefined ? 'all' : [x] }), take: () => ({ due: [], missed: [] }) }
+  const alarms = {
+    set: x => ({ set: x }),
+    clear: x => ({ off: x === undefined ? 'all' : [x] }),
+    take: () => ({ due: [], missed: [] }),
+    active: id => ({ active: id }),
+    leave: id => ({ active: null, left: id }),
+    ring: (at, by) => ({ key: `2026-12-04 ${at}`, stopped: false, sound: by === 'page-1' }),
+    stop: key => ({ key, stopped: true }),
+  }
   const server = createBench(async () => [tasksBlock([])], { act: async () => 'ok', alarms, token })
   const url = await listen(server, 0)
   t.after(() => server.close())
@@ -272,7 +280,15 @@ test("the dashboard's Clock block sets, clears and takes alarms through its toke
   assert.equal((await post({ off: 'all' })).body.said, 'alarms off')
   assert.deepEqual((await post({ take: true })).body.said, { due: [], missed: [] })
   assert.equal((await post({ set: '1', off: 'all' })).status, 409)
-  assert.equal((await post({ ring: true })).status, 400)
+  assert.equal((await post({ snooze: true })).status, 400)
+  // Which display sounds a ring, and a stop for all.
+  assert.deepEqual((await post({ active: 'page-1' })).body.said, { active: 'page-1' })
+  assert.deepEqual((await post({ ring: '06:00', by: 'page-1' })).body.said, { key: '2026-12-04 06:00', stopped: false, sound: true })
+  assert.deepEqual((await post({ stop: '2026-12-04 06:00' })).body.said, { key: '2026-12-04 06:00', stopped: true })
+  assert.equal((await post({ leave: 'page-1' })).body.said.left, 'page-1')
+  assert.equal((await post({ ring: true })).status, 409)
+  assert.equal((await post({ ring: '06:00' })).status, 409)
+  assert.equal((await post({ active: 'page-1', by: 'x' })).status, 409)
 })
 
 test("the dashboard's Timer block starts, stops and takes its ring through its token", async t => {

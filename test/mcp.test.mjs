@@ -197,6 +197,9 @@ test('board_alarm rings the person for an agent; board_alarms is the widget\'s',
     set: t => (did.push(['set', t]), { set: t }),
     clear: t => (did.push(['clear', t]), { off: t === undefined ? 'all' : [t] }),
     take: () => (did.push(['take']), { due: [{ at: '10:00', note: 'x', due: 1 }], missed: [] }),
+    active: id => (did.push(['active', id]), { active: id }),
+    ring: (at, by) => (did.push(['ring', at, by]), { key: `2026-12-04 ${at}`, stopped: false, sound: by === 'w1' }),
+    stop: key => (did.push(['stop', key]), { key, stopped: true }),
   }
   const codex = createMcp({ read: async () => BLOCKS, alarms, version: '0' })
   await call(codex, 'initialize', { clientInfo: { name: 'codex-mcp-client' }, capabilities: {} })
@@ -220,7 +223,12 @@ test('board_alarm rings the person for an agent; board_alarms is the widget\'s',
   assert.equal((await call(widget, 'tools/call', { name: 'board_alarms', arguments: { off: 'all' } })).result.content[0].text, 'alarms off')
   assert.deepEqual((await call(widget, 'tools/call', { name: 'board_alarms', arguments: { take: true } })).result.structuredContent.taken.due[0].note, 'x')
   assert.equal((await call(widget, 'tools/call', { name: 'board_alarms', arguments: { set: '1', take: true } })).error.code, -32602)
-  assert.deepEqual(did.map(d => d[0]), ['once', 'set', 'clear', 'take'])
+  // The widget sounds a ring only where the person is; a stop is for every display.
+  await call(widget, 'tools/call', { name: 'board_alarms', arguments: { active: 'w1' } })
+  assert.deepEqual((await call(widget, 'tools/call', { name: 'board_alarms', arguments: { ring: '06:00', by: 'w1' } })).result.structuredContent.claim, { key: '2026-12-04 06:00', stopped: false, sound: true })
+  assert.equal((await call(widget, 'tools/call', { name: 'board_alarms', arguments: { ring: '06:00' } })).error.code, -32602)
+  assert.equal((await call(widget, 'tools/call', { name: 'board_alarms', arguments: { stop: '2026-12-04 06:00' } })).result.structuredContent.stop.stopped, true)
+  assert.deepEqual(did.map(d => d[0]), ['once', 'set', 'clear', 'take', 'active', 'ring', 'stop'])
 })
 
 // The timer: board_timer for agents (not Claude Code, whose mod has its own),

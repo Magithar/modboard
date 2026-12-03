@@ -20,7 +20,7 @@ import { createHolder } from '../lib/holder.mjs'
 import { blockPlan, blocksDir, installBlock, listBlocks, loadStore, removeBlock, storeStatus } from '../lib/load-store.mjs'
 import { readTaskFile } from '../lib/taskfile.mjs'
 import { createSync, waitForChange, watchPaths } from '../lib/sync.mjs'
-import { addOnce, alarmsView, clearAlarms, daysLabel, parseDays, setAlarm, takeDue } from '../lib/alarms.mjs'
+import { addOnce, alarmsView, claimRing, clearAlarms, daysLabel, leaveActive, parseDays, setActive, setAlarm, setOnce, stopRing, takeDue } from '../lib/alarms.mjs'
 import { readTimer, startTimer, stopTimer, takeRing } from '../lib/timer.mjs'
 import { addCommandBlock, blockById, findPlace, findTool, networkOff, projectRoot, registry, rememberSecret, removeCommandBlock, runBlock, placeFromIp, saveLimits, limitsFor, secretNames, setBlocks, setEnabled, setSize, blockSizes, setNetwork, setWeather, enabledIds, viewOf, weatherSettings } from '../lib/ready-blocks.mjs'
 import { removeSecret, setSecret } from '../lib/secrets.mjs'
@@ -329,11 +329,15 @@ const ids = list => (list.length ? list.join(', ') : 'nothing')
 const SAY = {
   secret: r => (r.secrets ? (r.secrets.length ? r.secrets.join('\n') : 'no secrets set; board secret set <name>') : r.set ? `kept ${r.secret} in the keychain` : `removed ${r.secret}`),
   alarm: r => {
+    if (r.single) return `alarm set for ${r.at}, once`
+    if (r.sound !== undefined) return r.stopped ? 'stopped already' : r.sound ? 'sound it here' : 'show it, quietly'
+    if (r.stopped !== undefined) return `stopped ${r.key} everywhere`
+    if ('active' in r && !r.times) return r.active ? `active: ${r.active}` : 'no active chat'
     if (Array.isArray(r.due)) return [...r.due.map(a => `ring: ${a.at} · ${a.note}`), ...r.missed.map(a => `missed: ${a.at} · ${a.note}`)].join('\n') || 'nothing due'
     if (r.note) return r.now ? `rings now, on the first board open: ${r.note}` : `rings once at ${r.at}, on the first board open then: ${r.note}`
-    const lines = [...r.times.map(t => `${t} ${daysLabel(r.days?.[t])}`), ...r.once.map(a => `once at ${a.at}: ${a.note}`)]
+    const lines = [...r.times.map(t => `${t} ${daysLabel(r.days?.[t])}`), ...r.once.map(a => `once at ${a.at}${a.note ? `: ${a.note}` : ''}`)]
     const set = r.set ? `alarm set for ${r.set}, ${r.on}\n` : ''
-    return set + (lines.length ? lines.join('\n') : 'no alarm set; board alarm 7:30 sets one')
+    return set + (lines.length ? lines.join('\n') : 'no alarm set; board alarm 7:30 sets one, board alarm 7:30 --days daily one that repeats')
   },
   timer: r => {
     if (r.ring !== undefined) return r.ring ? 'ring it' : 'not this one'
@@ -441,7 +445,21 @@ const blockRuns = new Map()
 const syncPaths = () => watchPaths({ boardDir: DIR, root: process.env.BOARD_TASKFILE_DIR ?? projectDir() })
 
 // The alarms, for a display's Clock block and an agent's board_alarm.
-const ALARM_TOOLS = { set: setAlarm, clear: clearAlarms, once: addOnce, take: () => takeDue(), timer: args => startTimer(args), timerOff: () => stopTimer(), timerTake: endsAt => takeRing(endsAt) }
+// A page's alarm, like a chat's (lib/alarms.mjs, Which chat rings): it says
+// when the person uses it, asks whether it sounds a ring, and stops one for all.
+const ALARM_TOOLS = {
+  set: setAlarm,
+  clear: clearAlarms,
+  once: addOnce,
+  take: () => takeDue(),
+  timer: args => startTimer(args),
+  timerOff: () => stopTimer(),
+  timerTake: endsAt => takeRing(endsAt),
+  active: id => setActive(id),
+  leave: id => leaveActive(id),
+  ring: (at, by) => claimRing(at, by),
+  stop: key => stopRing(key),
+}
 
 // The weather place, from the board's own Clock block: here (where this
 // machine is, from its IP), or a city (or latitude,longitude) looked up once
@@ -843,9 +861,10 @@ const commands = {
     if (!place) throw new BoardError(4, `no place called "${said}"; try a city, or latitude,longitude`)
     return setWeather(name && /^\s*-?\d/.test(said) ? { ...place, name: name.trim() } : place, { fahrenheit: !!flags.fahrenheit })
   },
-  // board alarm [7:30 [--days mon-fri] | off [7:30]] · board alarm --note "why" [--at 18:00 | --in 5]
-  // The alarms every board rings (lib/alarms.mjs): a time sets one for every
-  // day, or the --days given (mon-fri, weekends, mon,wed,fri), off clears them (or those times), none lists them. With --note it is
+  // board alarm [7:30 [--days daily|mon-fri] | off [7:30]] · board alarm --note "why" [--at 18:00 | --in 5]
+  // The alarms every board rings (lib/alarms.mjs): a time rings once, at the
+  // next 7:30; with --days it repeats (daily, weekdays, weekends, mon-fri,
+  // mon,wed,fri). Off clears them (or those times), none lists them. With --note it is
   // an agent's: once, now, at a time or in some minutes. --take (for a
   // display) takes the one-offs now due, so only it rings them.
   alarm(_, words, flags) {
@@ -857,6 +876,12 @@ const commands = {
       }
     }
     if (flags.take) return wrap(() => takeDue())
+    // For the displays (lib/alarms.mjs, Which chat rings): the chat in use,
+    // one closing, a daily alarm's minute seen, and a stop.
+    if (flags.active !== undefined) return wrap(() => setActive(text(flags.active)))
+    if (flags.leave !== undefined) return wrap(() => leaveActive(text(flags.leave)))
+    if (flags.ring !== undefined) return wrap(() => claimRing(text(flags.ring), text(flags.by) ?? ''))
+    if (flags.stop !== undefined) return wrap(() => stopRing(text(flags.stop)))
     if (flags.note !== undefined) {
       if (words.length) throw new BoardError(2, 'usage: board alarm --note "why" [--at 18:00 | --in 5]')
       if (flags.at !== undefined && flags.in !== undefined) throw new BoardError(2, 'give --at or --in, not both')
@@ -866,11 +891,10 @@ const commands = {
     if (!said) return alarmsView()
     const [first, ...more] = words
     if (first === 'off' || first === 'clear') return wrap(() => clearAlarms(more.join(',')))
-    let days
-    if (flags.days !== undefined) {
-      days = parseDays(text(flags.days))
-      if (days === undefined) throw new BoardError(2, `"${flags.days}" is not days; try mon-fri, weekdays, weekends or mon,wed,fri`)
-    }
+    // No days: once. Days (daily among them) make it repeat.
+    if (flags.days === undefined) return wrap(() => setOnce(said))
+    const days = parseDays(text(flags.days))
+    if (days === undefined) throw new BoardError(2, `"${flags.days}" is not days; try daily, mon-fri, weekdays, weekends or mon,wed,fri`)
     return wrap(() => setAlarm(said, days))
   },
   // board timer [25 [--note "why"] | off]: the one countdown every board and
@@ -1049,7 +1073,7 @@ const FLAGS = {
   antigravity: ['dir'],
   setup: ['dir', 'dry-run', 'yes'],
   weather: ['fahrenheit', 'name'],
-  alarm: ['note', 'at', 'in', 'take', 'days'],
+  alarm: ['note', 'at', 'in', 'take', 'days', 'active', 'leave', 'ring', 'by', 'stop'],
   timer: ['note', 'take'],
   done: ['note', 'review'],
   'release-all': ['handoff', 'session'],

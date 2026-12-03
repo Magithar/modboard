@@ -37,7 +37,8 @@ function host(
     ringTaken = false,
     entrypoint,
     unrunnable,
-  }: { unrunnable?: { now: boolean }; ringTaken?: boolean; entrypoint?: string; ready?: { list: any[]; values?: Record<string, any>; hang?: Set<string> }; untrusted?: boolean; time?: { now: number }; shell?: { failing: Set<string> }; live?: { name: string; lastSeen: string }[]; home?: string; agent?: string; taken?: string[]; effort?: string; envEffort?: string; modelEffort?: string; taskfile?: TaskFile; broken?: { now: boolean } } = {},
+    alarmsFile,
+  }: { alarmsFile?: SharedAlarmsFile; unrunnable?: { now: boolean }; ringTaken?: boolean; entrypoint?: string; ready?: { list: any[]; values?: Record<string, any>; hang?: Set<string> }; untrusted?: boolean; time?: { now: number }; shell?: { failing: Set<string> }; live?: { name: string; lastSeen: string }[]; home?: string; agent?: string; taken?: string[]; effort?: string; envEffort?: string; modelEffort?: string; taskfile?: TaskFile; broken?: { now: boolean } } = {},
 ) {
   const calls: string[][] = []
   let sharedTimer: any = null
@@ -98,6 +99,23 @@ function host(
       return { value: { exitCode: 1, stdout: '', stderr: 'board: cannot read .modboard/board.json', isStdoutTruncated: false, isStderrTruncated: false } }
     // board sync: the files the mod watches.
     if (argv[2] === 'sync') return { value: { exitCode: 0, stdout: JSON.stringify({ board: '/repo/.modboard/board.json', alarms: '/home/.config/modboard/alarms.json', taskfile: null }), stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
+    // The shared alarms file (board alarm), as lib/alarms.mjs keeps it: which
+    // chat is in use, and today's ring.
+    if (argv[2] === 'alarm' && alarmsFile) {
+      const f = alarmsFile
+      const flag = (name: string) => (argv.includes(name) ? argv[argv.indexOf(name) + 1]! : undefined)
+      let out: any = { times: f.times, days: {}, once: f.once, rang: f.rang, active: f.active }
+      if (flag('--active')) f.active = out = flag('--active')!
+      else if (flag('--leave')) f.active = f.active === flag('--leave') ? null : f.active
+      else if (flag('--stop')) f.rang = out = { key: flag('--stop')!, stopped: true }
+      else if (flag('--ring')) {
+        const key = `2026-10-12 ${flag('--ring')}`
+        const stopped = f.rang?.key === key && f.rang.stopped
+        if (!stopped) f.rang = { key, stopped: false }
+        out = { key, stopped, sound: !stopped && (!f.active || f.active === flag('--by')) }
+      }
+      return { value: { exitCode: 0, stdout: JSON.stringify(out), stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
+    }
     // The shared timer (board timer): minutes start it, off stops it.
     if (argv[2] === 'timer') {
       if (argv[3] === '--take') {
@@ -1545,14 +1563,18 @@ test('offline, the weather keeps the last reading and says how old it is', PIXEL
   expect(await texts(pane)).toContain('rain · H 26° · 90 min old')
 })
 
+type SharedAlarmsFile = { times: string[]; once: any[]; active: string | null; rang: { key: string; stopped: boolean } | null }
+const SESSION = 'aaaa1111-2222-3333-4444-555566667777'
+
 // A session open at 09:40 whose clock turns to 09:41.
-async function intoTheMinute($: any, on: On, time: { now: number }) {
+async function intoTheMinute($: any, on: On, time: { now: number }, between?: () => void) {
   // More than one thing runs every 5 s: turn them all.
   const waiting: ((v: any) => void)[] = []
   on('clock.every', (_$, e: any) => (e.ms === 5_000 ? new Promise(resolve => waiting.push(resolve)) : new Promise(() => {})) as any)
   time.now = NOW - 60_000
   await $.session.start(START)
   await settle()
+  between?.()
   time.now = NOW
   for (const go of waiting.splice(0)) go({ value: undefined })
   await settle()
@@ -1586,14 +1608,37 @@ test('/board alarm sets, lists and clears alarms, kept between sessions', { opti
   await $.session.start(START)
   const run = async (args: string) => ((await $.command.run({ command: 'board', args } as any)) as any).text
   expect(await run('alarm')).toBe('No alarm set.')
-  expect(await run('alarm 7:30pm')).toBe('Alarm set for 19:30.')
-  expect(await run('alarm 07:05')).toBe('Alarm set for 07:05, 19:30.')
+  // A time rings once; days after it make it repeat.
+  expect(await run('alarm 7:30pm')).toBe('Once at 19:30')
+  expect(await run('alarm 07:05 daily')).toBe('Alarm set for 07:05, every day.\nOnce at 19:30')
+  expect(await run('alarm 06 : 06 am')).toBe('Alarm set for 07:05, every day.\nOnce at 19:30\nOnce at 06:06')
   expect(await run('alarm tea')).toMatch(/is not a time/)
   const band = await $.ui.mount({ plugin: 'modboard', surface: 'terminal', ...BAND } as any)
   expect(await texts(band)).toEqual(['09:41  ⏰ 19:30'])
-  expect((kept.get('alarms') as any).times).toEqual(['07:05', '19:30'])
-  expect(await run('alarm off 19:30')).toBe('Alarm set for 07:05.')
+  expect((kept.get('alarms') as any).times).toEqual(['07:05'])
+  expect((kept.get('reminders') as any).map((r: any) => r.at)).toEqual(['19:30', '06:06'])
+  expect(await run('alarm off 19:30')).toBe('Alarm set for 07:05, every day.\nOnce at 06:06')
   expect(await run('alarm off')).toBe('Alarm off.')
+})
+
+test('an alarm set once rings at its time, then is gone: it does not carry on into tomorrow', { options: { band: 'pixel-clock' } } as any, async ($, on) => {
+  const time = { now: NOW }
+  host(on, [], { time })
+  const kept = store(on)
+  const rung = bell(on)
+  const waiting: ((v: any) => void)[] = []
+  on('clock.every', { ms: 5_000 } as any, () => new Promise(resolve => waiting.push(resolve)) as any)
+  time.now = NOW - 60_000
+  await $.session.start(START)
+  await settle()
+  await $.command.run({ command: 'board', args: 'alarm 9:41' } as any)
+  time.now = NOW
+  for (const go of waiting.splice(0)) go({ value: undefined })
+  await settle()
+  expect(rung.notes).toEqual(["It's 09:41."])
+  expect(rung.toasts).toContain('⏰ 09:41')
+  expect(kept.get('reminders')).toEqual([])
+  expect(((await $.command.run({ command: 'board', args: 'alarm' } as any)) as any).text).toBe('No alarm set.')
 })
 
 // What rang: toasts and notifications, and how many chimes played.
@@ -1808,6 +1853,95 @@ test('a chat opened inside an alarm\'s minute stays quiet: it rang, and may be s
   await settle()
   expect(rung.notes).toEqual([])
   expect(rung.chimes).toBe(0)
+})
+
+test('a daily alarm sounds only in the chat in use; the others show it on the clock', { options: { band: 'pixel-clock' } } as any, async ($, on) => {
+  const time = { now: NOW }
+  const file: SharedAlarmsFile = { times: ['09:41'], once: [], active: null, rang: null }
+  const calls = host(on, [], { time, alarmsFile: file })
+  store(on)
+  const rung = bell(on)
+  await intoTheMinute($, on, time, () => void (file.active = 'another-chat'))
+  // Opening this chat made it the one in use; then the person typed in another.
+  expect(calls).toContainEqual(expect.arrayContaining(['alarm', '--active', SESSION]))
+  const band = await $.ui.mount({ plugin: 'modboard', surface: 'terminal', ...BAND } as any)
+  expect(await texts(band)).toEqual(['⏰ 09:41'])
+  expect([rung.chimes, rung.notes, rung.toasts]).toEqual([0, [], []])
+})
+
+test('stop in the chat that rings stops it in every chat; a chat that reads it stopped goes quiet', { options: { band: 'pixel-clock', pane: 'pixel-clock' } } as any, async ($, on) => {
+  const time = { now: NOW }
+  const file: SharedAlarmsFile = { times: ['09:41'], once: [], active: null, rang: null }
+  const calls = host(on, [], { time, alarmsFile: file })
+  store(on)
+  const rung = bell(on)
+  await intoTheMinute($, on, time)
+  expect(rung.notes).toEqual(["It's 09:41."])
+  expect(rung.chimes).toBe(1)
+  const pane = await $.ui.mount({ plugin: 'modboard', surface: 'terminal', ...PANE } as any)
+  await pane.press({ key: 'alarm-stop' })
+  expect(calls).toContainEqual(expect.arrayContaining(['alarm', '--stop', '2026-10-12 09:41']))
+  expect(file.rang).toEqual({ key: '2026-10-12 09:41', stopped: true })
+})
+
+test('stopped in another chat, the alarm leaves this one\'s clock the second sync reads the file', { options: { band: 'pixel-clock' } } as any, async ($, on) => {
+  const time = { now: NOW }
+  const file: SharedAlarmsFile = { times: ['09:41'], once: [], active: null, rang: null }
+  host(on, [], { time, alarmsFile: file })
+  store(on)
+  bell(on)
+  const stamps: Record<string, number> = { '/home/.config/modboard/alarms.json': 1 }
+  on('fs.stat', (_$, e: any) => (e.path in stamps ? { value: { kind: 'file', size: 10, mtimeMs: stamps[e.path], isLink: false } } : Promise.reject(new Error('ENOENT'))) as any)
+  const seconds: ((v: any) => void)[] = []
+  on('clock.every', { ms: 1_000 } as any, () => new Promise(resolve => seconds.push(resolve)) as any)
+  await intoTheMinute($, on, time, () => void (file.active = 'another-chat'))
+  const band = await $.ui.mount({ plugin: 'modboard', surface: 'terminal', ...BAND } as any)
+  expect(await texts(band)).toEqual(['⏰ 09:41'])
+  // The other chat's stop writes the file; sync sees it change.
+  file.rang = { key: '2026-10-12 09:41', stopped: true }
+  stamps['/home/.config/modboard/alarms.json'] = 2
+  for (const go of seconds.splice(0)) go({ value: undefined })
+  await settle()
+  // The time again, and the alarm still set for tomorrow.
+  expect(await texts(band)).toEqual(['09:41  ⏰ 09:41'])
+})
+
+test('stopped in another chat, the alarm leaves this one\'s clock by the next tick, without sync', { options: { band: 'pixel-clock' } } as any, async ($, on) => {
+  const time = { now: NOW }
+  const file: SharedAlarmsFile = { times: ['09:41'], once: [], active: null, rang: null }
+  host(on, [], { time, alarmsFile: file })
+  store(on)
+  bell(on)
+  const ticks: ((v: any) => void)[] = []
+  on('clock.every', { ms: 5_000 } as any, () => new Promise(resolve => ticks.push(resolve)) as any)
+  time.now = NOW - 60_000
+  await $.session.start(START)
+  await settle()
+  file.active = 'another-chat'
+  time.now = NOW
+  for (const go of ticks.splice(0)) go({ value: undefined })
+  await settle()
+  const band = await $.ui.mount({ plugin: 'modboard', surface: 'terminal', ...BAND } as any)
+  expect(await texts(band)).toEqual(['⏰ 09:41'])
+  // The other chat's stop; no file watch tells this one. The next tick does.
+  file.rang = { key: '2026-10-12 09:41', stopped: true }
+  time.now = NOW + 5_000
+  for (const go of ticks.splice(0)) go({ value: undefined })
+  await settle()
+  expect(await texts(band)).toEqual(['09:41  ⏰ 09:41'])
+})
+
+test('an alarm set once, rung in the chat in use, shows quietly here', { options: { band: 'pixel-clock' } } as any, async ($, on) => {
+  const time = { now: NOW }
+  const file: SharedAlarmsFile = { times: [], once: [], active: 'another-chat', rang: null }
+  host(on, [], { time, alarmsFile: file })
+  store(on)
+  const rung = bell(on)
+  // The other chat took it at 09:41 and rang it; this one reads the file.
+  await intoTheMinute($, on, time, () => void (file.rang = { key: '2026-10-12 09:41', stopped: false }))
+  const band = await $.ui.mount({ plugin: 'modboard', surface: 'terminal', ...BAND } as any)
+  expect(await texts(band)).toEqual(['⏰ 09:41'])
+  expect([rung.chimes, rung.notes, rung.toasts]).toEqual([0, [], []])
 })
 
 test('stop is bold green, like Done, beside the yellow alarm line', { options: { pane: 'pixel-clock', alarm: '9:41' } } as any, async ($, on) => {

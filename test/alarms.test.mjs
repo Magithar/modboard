@@ -26,6 +26,17 @@ test('times read as people write them, and anything else is not one', () => {
   assert.equal(soonest('13:30', at(14, 0)), '13:30')
 })
 
+test('an alarm in a day rings in a day, not now, though the clock reads the same', () => {
+  reset()
+  const now = at(10, 0)
+  const r = addOnce({ note: 'tomorrow', inMinutes: 1440 }, now)
+  assert.notEqual(r.now, true)
+  assert.equal(r.at, '10:00')
+  assert.equal(r.due, now + 1440 * 60_000)
+  // And the minute after it was asked for still isn't due.
+  assert.deepEqual(takeDue(now + 60_000).due, [])
+})
+
 test('daily alarms: set, listed in order, cleared one at a time or all', () => {
   reset()
   assert.deepEqual(alarmsView(), { times: [], days: {}, once: [] })
@@ -99,3 +110,64 @@ test('a broken file reads as no alarms, and the next write mends it', () => {
   assert.deepEqual(setAlarm('6:00').times, ['06:00'])
 })
 
+
+test('a process that stalled past the lock takeover writes nothing and leaves the new holder its lock', async () => {
+  reset()
+  const { changeShared } = await import('../lib/shared.mjs')
+  const lock = `${alarmsFile()}.lock`
+  assert.throws(
+    () =>
+      changeShared(raw => {
+        // Meanwhile another process took the lock over as stale.
+        fs.writeFileSync(path.join(lock, 'owner'), 'someone-else')
+        raw.lost = true
+      }),
+    { code: 1 },
+  )
+  assert.equal(fs.readFileSync(path.join(lock, 'owner'), 'utf8'), 'someone-else', 'their lock is still theirs')
+  assert.equal(readAlarms().lost, undefined)
+  assert.equal(JSON.parse(fs.existsSync(alarmsFile()) ? fs.readFileSync(alarmsFile(), 'utf8') : '{}').lost, undefined, 'nothing written')
+  fs.rmSync(lock, { recursive: true, force: true })
+})
+
+test('a daily alarm sounds in the chat in use alone, and a stop anywhere holds for every display that day', async () => {
+  reset()
+  const { claimRing, leaveActive, ringKey, setActive, stopRing } = await import('../lib/alarms.mjs')
+  const six = at(6, 0)
+  // No chat in use: the first to see the minute sounds it, the rest show it.
+  assert.deepEqual(claimRing('6:00', 'a', six), { key: ringKey('06:00', six), stopped: false, sound: true })
+  assert.equal(claimRing('6:00', 'b', six).sound, false)
+  assert.equal(claimRing('6:00', 'a', six).sound, true)
+  // The chat in use sounds it, whoever asks first.
+  setActive('b') // now: the listing reads the real clock
+  assert.equal(claimRing('6:00', 'a', six).sound, false)
+  assert.equal(claimRing('6:00', 'b', six).sound, true)
+  assert.equal(alarmsView().active, 'b')
+  // Stopped once: every display, and any chat opened later, reads it stopped.
+  stopRing(ringKey('06:00', six))
+  assert.deepEqual(claimRing('6:00', 'c', six), { key: ringKey('06:00', six), stopped: true, sound: false })
+  assert.deepEqual(alarmsView().rang, { key: ringKey('06:00', six), stopped: true })
+  // Tomorrow's ring is its own.
+  const tomorrow = six + 24 * 60 * 60_000
+  assert.equal(claimRing('6:00', 'b', tomorrow).stopped, false)
+  // A chat closing gives up the ring; a chat not used in a day holds it no more.
+  leaveActive('b')
+  assert.equal(alarmsView().active, undefined)
+  setActive('a', six)
+  assert.equal(claimRing('6:00', 'z', six + 49 * 60 * 60_000).sound, true)
+})
+
+test('an alarm taken to ring is marked rung, so the other displays show it and one stop ends it', async () => {
+  reset()
+  const { ringKey, setOnce, stopRing } = await import('../lib/alarms.mjs')
+  const before = at(6, 0)
+  assert.equal(setOnce('6:05', before).single, true)
+  const taken = takeDue(at(6, 5))
+  assert.equal(taken.due.length, 1)
+  assert.equal(taken.key, ringKey('06:05', at(6, 5)))
+  assert.deepEqual(alarmsView().rang, { key: taken.key, stopped: false })
+  stopRing(taken.key)
+  assert.deepEqual(alarmsView().rang, { key: taken.key, stopped: true })
+  // Rung once: gone, not carried into tomorrow.
+  assert.deepEqual(alarmsView().once, [])
+})

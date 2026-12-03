@@ -977,10 +977,12 @@ function todoSegment(options, items, picked, choose) {
 }
 
 // ── Alarms ──────────────────────────────────────────────────────────────────
-// One list for every board and the Claude Code mod (lib/alarms.mjs). Daily
-// times ring on every open board; an agent's one-off is taken by the first
-// board to see it due, so it rings once. A task added to ring when done rings
-// as it turns done. Ringing: a chime, and a line in the Clock block, a minute.
+// One list for every board and the Claude Code mod (lib/alarms.mjs). An
+// alarm sounds on one display: the one the person is using (`active`, the
+// page or chat last clicked or typed in). Every other board shows it, quietly,
+// with its Stop, and a stop on any display stops it on all. A one-off is taken
+// by that display alone, so it rings once. A task added to ring when done
+// rings as it turns done. Ringing: a chime, and a line in the Clock block, a minute.
 // alarmCall({ set } | { off } | { take }) → { ok, said, taken? }, set below
 // where the page can write; without it the alarms show but can't be changed.
 let alarmCall = null
@@ -1005,7 +1007,7 @@ const time12 = at => {
   const [h, m] = at.split(':').map(Number)
   return `${h % 12 || 12}:${String(m).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`
 }
-let ringing = null // { text, until, loop }
+let ringing = null // { text, until, loop, key }
 const RING_MS = 60_000
 const CHIMES = 3
 
@@ -1015,7 +1017,13 @@ function drawAlarms(clock, body) {
     const bar = el('div', 'alarm-ring')
     bar.append(el('span', '', `⏰ ${ringing.text}`))
     const stop = el('button', 'primary', 'Stop')
-    stop.onclick = stopRing
+    // Stopped here, stopped on every board and chat.
+    stop.onclick = () => {
+      const key = ringing?.key
+      stopRing()
+      markActive()
+      if (key) alarmCall?.({ stop: key })
+    }
     bar.append(stop)
     body.append(bar)
   }
@@ -1040,7 +1048,7 @@ function drawAlarms(clock, body) {
   }
   for (const r of alarms.once) {
     const line = el('div', 'alarm once')
-    line.title = `Set by an agent: rings once at ${time12(r.at)}`
+    line.title = r.note ? `Set by an agent: rings once at ${time12(r.at)}` : `Rings once at ${time12(r.at)}`
     line.append(ALARM_CLOCK(), el('span', 'at', time12(r.at)), el('span', 'why', r.note))
     list.append(line)
   }
@@ -1197,14 +1205,44 @@ function chime() {
   } catch {}
 }
 
+// Which board sounds an alarm: this page, by a name of its own, says when
+// the person uses it (a press or a key, at most every 30 s while it holds the
+// ring), and gives the ring up as it closes.
+const pageId = `page-${Math.random().toString(36).slice(2, 10)}`
+let activeSaid = 0
+// Only a page with the Clock block reads the alarms, so only it can ring
+// them: one without never takes the ring from a chat.
+const hasClock = () => !!lastBlocks?.some(b => b.id === 'clock' && b.data?.alarms)
+function markActive() {
+  if (!alarmCall || !hasClock()) return
+  const now = Date.now()
+  if (alarms.active === pageId && now - activeSaid < 30_000) return
+  activeSaid = now
+  alarms = { ...alarms, active: pageId }
+  alarmCall({ active: pageId })
+}
+document.addEventListener('pointerdown', markActive, true)
+document.addEventListener('keydown', markActive, true)
+window.addEventListener('pagehide', () => {
+  if (alarms.active === pageId) alarmCall?.({ leave: pageId })
+})
+// This page sounds what rings now: the person is using it, or nothing.
+const sounds = () => !alarms.active || alarms.active === pageId
+// Today's ring of this minute, as the board keys it: "2026-12-04 06:00".
+const ringKeyAt = now => `${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())} ${two(now.getHours())}:${two(now.getMinutes())}`
+// The ring this page last showed, so one that ended here isn't shown again.
+let shownKey = ''
+
 let chimeTimer = null
 // A set time chimes for a minute; anything else a few times. Either stays
-// in the Clock block a minute, unless stopped first.
-function ring(text, { loop }) {
+// in the Clock block a minute, unless stopped first. Quiet: shown with its
+// Stop, but the display the person is using sounds it.
+function ring(text, { loop, quiet = false, key = '' }) {
   stopRing(false)
-  ringing = { text, until: Date.now() + RING_MS, loop }
-  say(`⏰ ${text}`)
-  let left = loop ? Infinity : CHIMES
+  ringing = { text, until: Date.now() + RING_MS, loop, key }
+  if (key) shownKey = key
+  if (!quiet) say(`⏰ ${text}`)
+  let left = quiet ? 0 : loop ? Infinity : CHIMES
   const once = () => {
     if (!ringing || Date.now() > ringing.until || left-- <= 0) return
     chime()
@@ -1226,20 +1264,39 @@ let minuteSeen = null
 let taking = false
 function checkAlarms(now) {
   if (ringing && now.getTime() > ringing.until) stopRing()
+  // Stopped on another board or in a chat: quiet here too. Ringing elsewhere
+  // this minute, and not shown here yet: shown here, quietly, with its Stop.
+  const rang = alarms.rang
+  if (ringing?.key && rang?.key === ringing.key && rang.stopped) stopRing()
+  else if (!ringing && rang && !rang.stopped && rang.key === ringKeyAt(now) && rang.key !== shownKey)
+    ring(time12(rang.key.slice(11)), { loop: true, quiet: true, key: rang.key })
   const minute = `${two(now.getHours())}:${two(now.getMinutes())}`
   if (minute !== minuteSeen) {
     const first = minuteSeen === null
     minuteSeen = minute
-    if (!first && alarms.times.includes(minute) && ringsToday(minute, now)) ring(time12(minute), { loop: true })
+    // A page opened inside the minute leaves it alone: it may be stopped already.
+    if (!first && alarms.times.includes(minute) && ringsToday(minute, now)) {
+      if (!alarmCall) ring(time12(minute), { loop: true })
+      // The board says whether it was stopped, and whether this page sounds it.
+      else
+        alarmCall({ ring: minute, by: pageId }).then(r => {
+          const c = r.claim
+          if (!r.ok || !c) return ring(time12(minute), { loop: true })
+          if (!c.stopped) ring(time12(minute), { loop: true, quiet: !c.sound, key: c.key })
+        })
+    }
   }
-  if (alarmCall && !taking && alarms.once.some(r => r.due <= now.getTime())) {
+  // One-offs are taken by the display the person is using alone.
+  if (alarmCall && !taking && sounds() && alarms.once.some(r => r.due <= now.getTime())) {
     taking = true
+    const said = d => (d.note ? `${time12(d.at)} · ${d.note}` : time12(d.at))
     alarmCall({ take: true })
       .then(r => {
-        const { due = [], missed = [] } = r.taken ?? {}
+        const { due = [], missed = [], key = '' } = r.taken ?? {}
         alarms = { ...alarms, once: alarms.once.filter(o => o.due > now.getTime()) }
-        if (due.length) ring(due.map(d => `${d.at} · ${d.note}`).join(' · '), { loop: false })
-        if (missed.length) say(`⏰ missed: ${missed.map(d => `${d.at} · ${d.note}`).join(' · ')} (nothing was open then)`)
+        // One the person set rings for its minute; an agent's note chimes a few times.
+        if (due.length) ring(due.map(said).join(' · '), { loop: due.some(d => !d.note), key })
+        if (missed.length) say(`⏰ missed: ${missed.map(said).join(' · ')} (nothing was open then)`)
       })
       .finally(() => (taking = false))
   }
@@ -2226,6 +2283,8 @@ if (inHost) {
     try {
       const result = await callTool('board_alarms', args, 0)
       if (args.take) return { ok: !result?.isError, taken: result?.structuredContent?.taken }
+      if (args.ring !== undefined) return { ok: !result?.isError, claim: result?.structuredContent?.claim }
+      if (args.active !== undefined || args.leave !== undefined || args.stop !== undefined) return { ok: !result?.isError }
       if (args.timerTake !== undefined) return { ok: !result?.isError, ring: !!result?.structuredContent?.ring }
       if (result?.structuredContent?.blocks) fromResult({ structuredContent: result.structuredContent, _meta: result._meta }, seq)
       return { ok: !result?.isError, said: result?.content?.[0]?.text ?? '' }
@@ -2464,11 +2523,14 @@ if (inHost) {
       try {
         const res = await fetch('/api/alarms', {
           method: 'POST',
+          // So "leave" still reaches the board as the page closes.
+          keepalive: true,
           headers: { 'content-type': 'application/json', 'x-modboard-token': token },
           body: JSON.stringify(args),
         })
         const body = res.headers.get('content-type')?.startsWith('application/json') ? await res.json() : { said: await res.text() }
         if (args.take) return { ok: res.ok, taken: res.ok ? body.said : undefined }
+        if (args.ring !== undefined) return { ok: res.ok, claim: res.ok ? body.said : undefined }
         if (args.timerTake !== undefined) return { ok: res.ok, ring: res.ok && !!body.said?.ring }
         if (Array.isArray(body.blocks)) paint(body, seq)
         return { ok: res.ok, said: body.said ?? res.statusText }

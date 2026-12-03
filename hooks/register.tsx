@@ -25,6 +25,10 @@ import {
   pullTimer,
   ringFinished,
   setAlarmSetting,
+  setAlarmSession,
+  markActive,
+  leaveActive,
+  stopAlarmEverywhere,
   startTimerNow,
   alarmState,
   nextTimerLength,
@@ -874,7 +878,12 @@ function actions($: EngineInterface, cycles: { models: string[]; efforts: string
     // Any text, the same way: ✓ copied on the row named `key` for a moment;
     // where the surface can't copy, a toast says `instead`.
     copy: (key: string, text: string, surface: string, instead: string) => copyText($, key, text, surface, instead),
-    stopAlarm: () => stopAlarm($),
+    // Stop on the clock stops it on every chat and board page, and says this
+    // chat is the one in use.
+    stopAlarm: async () => {
+      await stopAlarmEverywhere($)
+      void markActive($).catch(() => {})
+    },
     // The Timer: its length turns like To do's P0, one step a press; start
     // runs it on every board; stop (or clear, once it's up) ends it.
     nextTimerLength: () => nextTimerLength($),
@@ -1042,6 +1051,7 @@ export const register: Register = (on, options) => {
     await update($, model, () => startModel)
     await update($, effort, () => startEffort)
     session = await $.session.id()
+    setAlarmSession(session)
     const homeDir = await $.env.get('HOME').catch(() => undefined)
     if (homeDir) await update($, home, () => homeDir)
     const name = await takeName($, await $.env.get('BOARD_AGENT'))
@@ -1097,6 +1107,8 @@ export const register: Register = (on, options) => {
 
     await loadAlarms($)
     await loadReminders($)
+    // A chat just opened is where the person is: alarms sound here now.
+    await markActive($).catch(() => {})
     await tick($)
     $.clock.every(TICK_MS, () => tick($).catch(() => {}))
     await loadTimerLength($)
@@ -1202,6 +1214,20 @@ export const register: Register = (on, options) => {
     return yield* next(e)
   })
 
+  // A window started drawing this chat (the desktop app shows the chat picked
+  // in its sidebar): the person is looking at it, so alarms sound here.
+  on('session.attach', ($, e, next) => {
+    void markActive($).catch(() => {})
+    return next(e)
+  }).catch(($, e, next) => next(e))
+
+  // A prompt typed here: this is the chat the person is using, where an
+  // alarm sounds (hooks/alarms.ts, markActive).
+  on('prompt.submit', ($, e, next) => {
+    void markActive($).catch(() => {})
+    return next(e)
+  }).catch(($, e, next) => next(e))
+
   on('session.measure', async ($, e, next) => {
     const limits = e.rateLimits.map(l => ({ kind: l.kind, percentUsed: l.percentUsed, resetsAt: l.resetsAt }))
     await update($, usage, () => ({ limits, context: e.context.percent, costUsd: e.cost?.usd }))
@@ -1212,6 +1238,8 @@ export const register: Register = (on, options) => {
   // A session that ends (exit, /clear, resume, logout) releases what it holds
   // and gives up its name, so neither sits orphaned until a lease runs out.
   on('session.end', async ($, e, next) => {
+    // It no longer sounds the alarms: the next chat used does.
+    await leaveActive($)
     await board($, ['release-all', '--session', session]).catch(() => {})
     // Its context bar goes with it.
     await cli($, ['limits', '--', JSON.stringify({ context: { session: await read($, me), ended: true } })]).catch(() => {})
@@ -1219,6 +1247,7 @@ export const register: Register = (on, options) => {
   }).catch(($, e, next) => next(e))
 
   on('command.run', { command: 'board' }, async ($, e) => {
+    void markActive($).catch(() => {})
     const [sub, ...rest] = (e.args ?? '').trim().split(/\s+/)
     if (sub === 'alarm') return { text: await alarmCommand($, rest.join(' ')) }
     if (sub === 'timer') return { text: await timerCommand($, rest.join(' ')) }

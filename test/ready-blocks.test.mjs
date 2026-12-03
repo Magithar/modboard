@@ -556,9 +556,15 @@ test('board alarm sets, lists and clears the alarms every board rings', () => {
   const env = { BOARD_SETTINGS_FILE: settings }
   const root = repo()
   assert.deepEqual(json(root, ['alarm'], env), { times: [], days: {}, once: [] })
-  assert.deepEqual(json(root, ['alarm', '7:30pm'], env).times, ['19:30'])
+  // A bare time rings once; --days makes it repeat.
+  const once = json(root, ['alarm', '7:30pm'], env)
+  assert.deepEqual([once.single, once.times, once.at], [true, [], '19:30'])
+  assert.match(board(root, ['alarm', '8pm'], env).out, /alarm set for 20:00, once/)
+  assert.deepEqual(json(root, ['alarm', '7:30pm', '--days', 'daily'], env).times, ['19:30'])
   assert.deepEqual(json(root, ['alarm', '6:45', '--days', 'mon-fri'], env).days, { '06:45': [1, 2, 3, 4, 5] })
-  assert.match(board(root, ['alarm'], env).out, /06:45 weekdays\n19:30 every day/)
+  assert.match(board(root, ['alarm'], env).out, /06:45 weekdays\n19:30 every day\n(once at \d\d:\d\d\n?){2}/)
+  json(root, ['alarm', 'off', '19:30,20:00'], env)
+  json(root, ['alarm', '6:45', '--days', 'mon-fri'], env)
   assert.equal(board(root, ['alarm', '6:45', '--days', 'funday'], env).code, 2)
   assert.equal(json(root, ['alarm', '--note', 'run done', '--in', '5'], env).note, 'run done')
   assert.equal(json(root, ['alarm'], env).once.length, 1)

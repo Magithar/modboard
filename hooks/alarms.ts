@@ -45,9 +45,47 @@ let alarmSetting = ''
 export const setAlarmSetting = (text: string) => void (alarmSetting = text)
 let stopSound: AbortController | null = null
 
+// Which chat sounds an alarm (lib/alarms.mjs, Which chat rings): the one the
+// person last used. Every chat shows it on the clock; only that one plays it,
+// toasts and notifies. This session's id, and when it last said it was used.
+let sessionId = ''
+export const setAlarmSession = (id: string) => void (sessionId = id)
+let activeSaid = -Infinity
+const ACTIVE_SAY_MS = 30_000
+// The board's active chat as last read, and the day's ring this chat shows
+// ("2026-12-04 06:00"), so a stop anywhere ends it here too.
+let activeChat: string | null = null
+let ringingKey = ''
+
+// The person used this chat: a prompt, a press, /board. Said to the board at
+// most every 30 s, since they type often and it changes nothing in between.
+export async function markActive($: EngineInterface, now?: number) {
+  if (!sessionId) return
+  const ms = now ?? (await $.clock.now())
+  if (activeChat === sessionId && ms - activeSaid < ACTIVE_SAY_MS) return
+  activeSaid = ms
+  const out = await cli($, ['alarm', '--active', sessionId]).catch(() => null)
+  if (out?.ok) activeChat = sessionId
+}
+
+// This chat is closing: another takes the ring.
+export async function leaveActive($: EngineInterface) {
+  if (sessionId) await cli($, ['alarm', '--leave', sessionId]).catch(() => {})
+}
+
+// Today's ring of this minute, as the board keys it: "2026-12-04 06:00".
+const ringKeyAt = (ms: number) => {
+  const d = new Date(ms)
+  const two = (n: number) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())} ${hhmm(ms)}`
+}
+
+// This chat sounds what rings now: it is the active one, or there is none.
+const sounds = () => !activeChat || activeChat === sessionId
+
 // "7:30", "07:30", "7:30pm", "19:30" → "07:30"; anything else → undefined.
 export function alarmTime(text: string) {
-  const m = text.trim().toLowerCase().match(/^(\d{1,2})(?::(\d{2}))?\s*(am|pm)?$/)
+  const m = text.trim().toLowerCase().replace(/\s*:\s*/, ':').match(/^(\d{1,2})(?::(\d{2}))?\s*(am|pm)?$/)
   if (!m) return undefined
   let h = Number(m[1])
   const min = Number(m[2] ?? '0')
@@ -76,7 +114,13 @@ const ringsToday = (at: string, ms: number) => {
   return !Array.isArray(d) || !d.length || d.includes(new Date(ms).getDay())
 }
 
-type SharedAlarms = { times: string[]; days?: Record<string, number[]>; once: { at: string; note: string; due: number }[] }
+type SharedAlarms = {
+  times: string[]
+  days?: Record<string, number[]>
+  once: { at: string; note: string; due: number }[]
+  rang?: { key: string; stopped: boolean } | null
+  active?: string | null
+}
 async function readShared($: EngineInterface): Promise<SharedAlarms | null> {
   const out = await cli($, ['alarm', '--json']).catch(() => null)
   if (!out?.ok) return null
@@ -95,6 +139,13 @@ export async function pullAlarms($: EngineInterface) {
   if (!v) return
   sharedTimes = alarmList(v.times.join(','))
   sharedDays = v.days && typeof v.days === 'object' ? v.days : {}
+  activeChat = typeof v.active === 'string' ? v.active : null
+  // Stopped in another chat or on a board page: quiet here too.
+  if (ringingKey && v.rang?.key === ringingKey && v.rang.stopped) await stopAlarm($)
+  // Ringing in the chat in use, this minute, and not shown here yet: shown
+  // here too, quietly, with its stop.
+  else if (v.rang && !v.rang.stopped && !ringingKey && v.rang.key === ringKeyAt(await $.clock.now()))
+    void ring($, v.rang.key.slice(11), '', { loop: true, quiet: true, key: v.rang.key })
   if (!same(await read($, alarms), sharedTimes)) await update($, alarms, () => sharedTimes)
   const once = v.once.filter(r => alarmTime(r.at)).map(r => ({ at: alarmTime(r.at)!, note: String(r.note ?? ''), due: Number(r.due) }))
   if (!same(await read($, reminders), once)) await update($, reminders, () => once)
@@ -120,20 +171,27 @@ async function saveAlarms($: EngineInterface, times: string[]) {
   if (!shared) return
   const gone = sharedTimes.filter(t => !times.includes(t))
   if (gone.length) await cli($, ['alarm', 'off', gone.join(',')])
-  for (const t of times.filter(t => !sharedTimes.includes(t))) await cli($, ['alarm', t])
+  // The /config times repeat every day; a bare time on the board rings once.
+  for (const t of times.filter(t => !sharedTimes.includes(t))) await cli($, ['alarm', t, '--days', 'daily'])
   sharedTimes = times
 }
 
 // Rings: `shown` on the clock and in a toast, `told` in the notification.
 // A set time chimes for a minute; anything else chimes a few times. Either
 // stays on the clock a minute, unless stopped first.
-async function ring($: EngineInterface, shown: string, told: string, { loop }: { loop: boolean }) {
+// `quiet`: shown on the clock alone, for a chat that isn't the one in use.
+async function ring($: EngineInterface, shown: string, told: string, { loop, quiet = false, key = '' }: { loop: boolean; quiet?: boolean; key?: string }) {
   await update($, ringing, () => shown)
-  $.ui.toast(`⏰ ${shown}`)
-  $.ui.notify(told, { title: '⏰ modboard', key: `alarm-${shown}` }).catch(() => {})
   stopSound?.abort()
   const stop = (stopSound = new AbortController())
-  if (loop) $.audio.play({ asset: ALARM_SOUND }, { shouldLoop: true, signal: stop.signal }).catch(() => {})
+  ringingKey = key
+  if (!quiet) {
+    $.ui.toast(`⏰ ${shown}`)
+    $.ui.notify(told, { title: '⏰ modboard', key: `alarm-${shown}` }).catch(() => {})
+  }
+  if (quiet) {
+    // Shown on the clock, with its stop; the chat in use plays it.
+  } else if (loop) $.audio.play({ asset: ALARM_SOUND }, { shouldLoop: true, signal: stop.signal }).catch(() => {})
   else
     void (async () => {
       for (let i = 0; i < CHIMES && !stop.signal.aborted; i++) await $.audio.play({ asset: ALARM_SOUND }).catch(() => {})
@@ -143,8 +201,18 @@ async function ring($: EngineInterface, shown: string, told: string, { loop }: {
   if (stopSound === stop) await stopAlarm($)
 }
 
-function ringAt($: EngineInterface, at: string) {
-  return ring($, at, `It's ${at}.`, { loop: true })
+// A daily alarm's minute: asked of the board first, which says whether it
+// was stopped already and whether this chat sounds it. A board that can't
+// answer leaves it to this chat.
+async function ringAt($: EngineInterface, at: string) {
+  if (!shared) return ring($, at, `It's ${at}.`, { loop: true })
+  const out = await cli($, ['alarm', '--ring', at, '--by', sessionId, '--json']).catch(() => null)
+  let claim = { key: '', stopped: false, sound: true }
+  try {
+    if (out?.ok) claim = { ...claim, ...JSON.parse(out.text) }
+  } catch {}
+  if (claim.stopped) return
+  return ring($, at, `It's ${at}.`, { loop: true, quiet: !claim.sound, key: claim.key })
 }
 
 async function saveReminders($: EngineInterface, list: Reminder[]) {
@@ -222,16 +290,25 @@ export async function agentAlarm($: EngineInterface, input: { note?: unknown; at
   const note = typeof input.note === 'string' ? input.note.trim() : ''
   if (!note) return 'error: board_alarm needs a note saying why the person should look'
   const now = await $.clock.now()
+  // `due` stays undefined for now. In minutes is counted from now, not read
+  // back off the clock: a day from now reads the same time as now.
   let at: string | undefined
+  let due: number | undefined
+  let mins: number | undefined
   if (input.at !== undefined && input.at !== '') {
     at = soonest(String(input.at), now)
     if (!at) return `error: "${input.at}" is not a time; give HH:MM (18:00) or 6pm`
+    if (at !== hhmm(now)) due = dueAt(at, now)
   } else if (input.inMinutes !== undefined) {
     const m = Number(input.inMinutes)
     if (!Number.isFinite(m) || m < 0 || m > 24 * 60) return 'error: inMinutes is a number of minutes, up to a day'
-    if (m >= 1) at = hhmm(now + Math.round(m) * 60_000)
+    if (m >= 1) {
+      mins = Math.round(m)
+      due = now + mins * 60_000
+      at = hhmm(due)
+    }
   }
-  if (!at || at === hhmm(now)) {
+  if (due === undefined || at === undefined) {
     if (now - lastAgentRing < AGENT_RING_MS)
       return `error: the alarm rang ${Math.round((now - lastAgentRing) / 1000)} s ago; ring only for what needs the person, and not twice in a minute`
     lastAgentRing = now
@@ -240,12 +317,13 @@ export async function agentAlarm($: EngineInterface, input: { note?: unknown; at
   }
   if (shared) {
     // Into the board's list, for the first board or session open then.
-    const out = await cli($, ['alarm', '--note', note, '--at', at])
+    // In minutes goes as minutes: as a clock time, a day from now would read as now.
+    const out = await cli($, ['alarm', '--note', note, ...(mins !== undefined ? ['--in', String(mins)] : ['--at', at])])
     if (!out.ok) return `error: ${out.text.replace(/^board: /, '')}`
     await pullAlarms($)
     return `the alarm rings once at ${at}: ${note}`
   }
-  await saveReminders($, [...(await read($, reminders)), { at, note, due: dueAt(at, now) }])
+  await saveReminders($, [...(await read($, reminders)), { at, note, due }])
   return `the alarm rings once at ${at}: ${note}`
 }
 
@@ -329,7 +407,15 @@ export async function agentTimer($: EngineInterface, input: { minutes?: unknown;
 export async function stopAlarm($: EngineInterface) {
   stopSound?.abort()
   stopSound = null
+  ringingKey = ''
   await update($, ringing, () => '')
+}
+
+// The person's stop: here, and on every chat and board page showing it.
+export async function stopAlarmEverywhere($: EngineInterface) {
+  const key = ringingKey
+  await stopAlarm($)
+  if (key) await cli($, ['alarm', '--stop', key]).catch(() => {})
 }
 
 // Every few seconds: when the minute turns, the clock redraws, and an alarm
@@ -337,6 +423,10 @@ export async function stopAlarm($: EngineInterface) {
 export async function tick($: EngineInterface) {
   const ms = await $.clock.now()
   const now = hhmm(ms)
+  // While it rings, the board is asked every tick whether another chat or a
+  // board page stopped it: sync's file watch says so sooner, where it can
+  // watch the file, but this doesn't wait on it.
+  if (ringingKey) await pullAlarms($)
   const seen = await read($, minute)
   if (seen === now) return
   await update($, minute, () => now)
@@ -349,17 +439,18 @@ export async function tick($: EngineInterface) {
   if (shared) {
     // The board's one-offs are taken from its list, so a board page open
     // too doesn't ring them again (and one it rang first is gone).
-    if ((await read($, reminders)).some(r => r.due !== undefined && r.due <= ms)) {
+    // Only the chat in use takes them, so they sound where the person is.
+    if (sounds() && (await read($, reminders)).some(r => r.due !== undefined && r.due <= ms)) {
       const out = await cli($, ['alarm', '--take', '--json'])
-      let taken: { due: Reminder[]; missed: Reminder[] } = { due: [], missed: [] }
+      let taken: { due: Reminder[]; missed: Reminder[]; key?: string } = { due: [], missed: [] }
       try {
         if (out.ok) taken = JSON.parse(out.text)
       } catch {}
       await pullAlarms($)
       for (const r of taken.missed) $.ui.toast(`⏰ missed: ${r.at} · ${r.note} (this machine was asleep or closed)`)
       if (taken.due.length) {
-        const note = taken.due.map(r => r.note).join(' · ')
-        return void ring($, `${now} · ${note}`, note, { loop: true })
+        const note = taken.due.map(r => r.note).filter(Boolean).join(' · ')
+        return void ring($, note ? `${now} · ${note}` : now, note || `It's ${now}.`, { loop: true, key: taken.key ?? '' })
       }
     }
     if (daily && (await read($, alarms)).includes(now) && ringsToday(now, ms)) void ringAt($, now)
@@ -376,8 +467,8 @@ export async function tick($: EngineInterface) {
   if (missed.length || due.length) await saveReminders($, (await read($, reminders)).filter(r => !isDue(r)))
   for (const r of missed) $.ui.toast(`⏰ missed: ${r.at} · ${r.note} (this machine was asleep or closed)`)
   if (due.length) {
-    const note = due.map(r => r.note).join(' · ')
-    return void ring($, `${now} · ${note}`, note, { loop: true })
+    const note = due.map(r => r.note).filter(Boolean).join(' · ')
+    return void ring($, note ? `${now} · ${note}` : now, note || `It's ${now}.`, { loop: true })
   }
   if (daily && (await read($, alarms)).includes(now)) void ringAt($, now)
 }
@@ -387,8 +478,8 @@ export async function alarmCommand($: EngineInterface, args: string) {
   const now = await read($, alarms)
   const words_ = args.trim().split(/\s+/).filter(Boolean)
   const once = await read($, reminders)
-  const listed = (times: string[]) =>
-    [times.length ? `Alarm set for ${times.join(', ')}.` : once.length ? '' : 'No alarm set.', ...once.map(r => `Once at ${r.at}: ${r.note}`)].filter(Boolean).join('\n')
+  const listed = (times: string[], ones = once) =>
+    [times.length ? `Alarm set for ${times.join(', ')}, every day.` : ones.length ? '' : 'No alarm set.', ...ones.map(r => `Once at ${r.at}${r.note ? `: ${r.note}` : ''}`)].filter(Boolean).join('\n')
   if (!words_.length) return listed(now)
   if (words_[0] === 'off' || words_[0] === 'clear') {
     await stopAlarm($)
@@ -405,15 +496,39 @@ export async function alarmCommand($: EngineInterface, args: string) {
     if (shared && drop.length) await cli($, ['alarm', 'off', drop.join(',')])
     sharedTimes = sharedTimes.filter(t => !drop.includes(t))
     await saveAlarms($, left)
-    await saveReminders($, once.filter(r => !drop.includes(r.at)))
-    return listed(left)
+    const ones = once.filter(r => !drop.includes(r.at))
+    await saveReminders($, ones)
+    return listed(left, ones)
   }
-  const time = alarmTime(words_.join(' '))
-  if (!time) return `board: "${args.trim()}" is not a time; try /board alarm 7:30 or /board alarm 7:30pm`
-  const times = [...new Set([...now, time])].sort()
-  await saveAlarms($, times)
-  return listed(times)
+  // A time rings once, at the next time the clock reads it. Days after it
+  // (daily, weekdays, weekends, mon-fri, mon,wed,fri) make it repeat.
+  const last = words_.at(-1)!
+  const days = words_.length > 1 && DAYS.test(last) ? last.toLowerCase() : ''
+  const said = (days ? words_.slice(0, -1) : words_).join(' ')
+  const time = alarmTime(said)
+  if (!time) return `board: "${said}" is not a time; try /board alarm 7:30, /board alarm 7:30pm, or /board alarm 7:30 daily to repeat`
+  if (shared) {
+    const out = await cli($, ['alarm', time, ...(days ? ['--days', days] : [])])
+    if (!out.ok) return out.text
+    await pullAlarms($)
+    return listed(await read($, alarms), await read($, reminders))
+  }
+  if (days) {
+    // Without the board's file, a repeating alarm here rings every day.
+    const times = [...new Set([...now, time])].sort()
+    await saveAlarms($, times)
+    return listed(times)
+  }
+  const ms = await $.clock.now()
+  const kept = once.filter(r => !(r.at === time && !r.note))
+  const ones = [...kept, { at: time, note: '', due: dueAt(time, ms) }].sort((a, b) => (a.due ?? 0) - (b.due ?? 0))
+  await saveReminders($, ones)
+  return listed(now, ones)
 }
+
+// Days words, as the board reads them (lib/alarms.mjs parseDays).
+const DAY = '(?:mon|tue|wed|thu|fri|sat|sun)[a-z]*'
+const DAYS = new RegExp(`^(?:daily|everyday|weekdays|weekends|${DAY}(?:[-,]${DAY})*)$`, 'i')
 
 // ── What the pane reads, and the Timer's buttons ───────────────────────────
 // This file alone holds the alarm and timer state; the pane asks for it here.
