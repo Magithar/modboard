@@ -6,6 +6,7 @@ import { execFileSync, spawn } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { EventEmitter } from 'node:events'
 import { PassThrough } from 'node:stream'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -121,6 +122,44 @@ test('a worker that stops by itself answers what it owed, and the next request s
   const next = await f.ask(2, 'tools/call', { name: 'board_view', arguments: {} })
   assert.ok(next.result.structuredContent.blocks.length)
   assert.equal(f.workers.length, 2)
+})
+
+test('a replaced worker that answers late is not passed on: the host hears each id once', () => {
+  const workers = []
+  const start = () => {
+    const child = new EventEmitter()
+    child.stdout = new PassThrough()
+    child.stdin = new PassThrough()
+    child.kill = () => {}
+    workers.push(child)
+    return child
+  }
+  const input = new PassThrough()
+  const output = new PassThrough()
+  const lines = []
+  output.on('data', d => lines.push(...String(d).trim().split('\n').map(l => JSON.parse(l))))
+  let changed = false
+  frontMcp({ start, watch: { changed: () => (changed ? ((changed = false), true) : false) }, input, output, exit: () => {}, say: () => {} })
+  const send = msg => input.write(JSON.stringify({ jsonrpc: '2.0', ...msg }) + '\n')
+  return new Promise(resolve => setImmediate(resolve))
+    .then(() => {
+      send({ id: 5, method: 'tools/call', params: { name: 'board_changes', arguments: {} } })
+      changed = true
+      send({ id: 6, method: 'tools/call', params: { name: 'board_view', arguments: {} } })
+      return new Promise(resolve => setImmediate(resolve))
+    })
+    .then(() => {
+      assert.equal(workers.length, 2, 'a fresh worker')
+      // The old worker's own answer to 5 arrives after the front answered it.
+      workers[0].stdout.write(JSON.stringify({ jsonrpc: '2.0', id: 5, result: { content: [] } }) + '\n')
+      workers[1].stdout.write(JSON.stringify({ jsonrpc: '2.0', id: 6, result: { content: [] } }) + '\n')
+      return new Promise(resolve => setImmediate(resolve))
+    })
+    .then(() => {
+      input.end()
+      assert.deepEqual(lines.map(l => l.id), [5, 6])
+      assert.deepEqual(lines[0].result.structuredContent.changed, ['reload'])
+    })
 })
 
 test('board serve starts again when its worker asks (exit RELOAD), without --open; any other exit ends it', async () => {
