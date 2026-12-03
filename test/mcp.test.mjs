@@ -293,3 +293,10 @@ test("Antigravity's panel gets the widget's tools, never an agent's", async () =
   assert.equal(names.includes('board_alarm') || names.includes('board_timer'), false, 'no agent\'s')
   assert.equal((await call(panel, 'tools/call', { name: 'board_alarm', arguments: { note: 'x' } })).error.code, -32602)
 })
+
+test("a system error's code never becomes the JSON-RPC error code: those are integers", async () => {
+  const handle = createMcp({ read: async () => [], version: '0', html: () => fs.readFileSync('/nonexistent/board.html', 'utf8') })
+  const r = await handle({ jsonrpc: '2.0', id: 1, method: 'resources/read', params: { uri: UI_URI } })
+  assert.equal(r.error.code, -32603)
+  assert.match(r.error.message, /ENOENT/)
+})
