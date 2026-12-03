@@ -604,17 +604,20 @@ the weather and the next alarm beside it:
 - **Weather.** Ticking the clock asks once where you are: your city from
   your IP, a city you type, or not now. Nothing is sent before you answer.
   `/board location` asks again, or set **Weather location** in `/config`.
-- **An alarm of your own**: `/board alarm 7:30` (every day), `/board alarm`
-  to list, `/board alarm off` to clear. Or ask Claude: "remind me at 6pm to
+- **An alarm of your own**: `/board alarm 7:30` rings once, at the next
+  7:30; `/board alarm 7:30 daily` (or `weekdays`, `mon-fri`) repeats.
+  `/board alarm` lists them, `/board alarm off` clears them. Or ask Claude: "remind me at 6pm to
   check the deploy" rings once, with that note, and "turn off the alarm"
   clears them.
 - **When important work is done**: `board add "Ship release" --ring`, or
   `board ring T-004` for a task already on the board. When it turns done,
   whoever finishes it, the clock chimes and shows `⏰ T-004 done · Ship release`.
 
-The alarms are yours, not one project's: they ring in every Claude Code
-session with the mod and on every open board page. An alarm an agent sets
-rings once, on the first one open.
+The alarms are yours, not one project's: every Claude Code session with the
+mod and every open board page knows them. One sounds where you are, in the
+chat you have selected or last typed in (or the board page you last clicked);
+the others show it quietly on the clock, and **stop** in any one stops it in
+all.
 
 ### A timer
 

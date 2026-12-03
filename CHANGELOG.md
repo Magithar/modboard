@@ -3,6 +3,56 @@
 All notable changes to modboard. Versions follow [semantic versioning](https://semver.org/).
 modboard was called agent-board until 0.5.0.
 
+## 0.14.0 — 2026-12-03
+
+An alarm now sounds in one place, the chat or board page you're using, and
+one stop ends it everywhere. A bare time rings once. An agent can set up your
+apps once you say yes in chat. Claude's weekly limit shows beside the 5-hour one.
+
+### Added
+
+- **An alarm sounds where you are.** It rings in the chat you have selected
+  or last typed in, or the board page you last clicked; every other chat and
+  page shows it quietly on the clock, with its **stop**. Stop it in any one
+  and it stops in all of them. Closing the chat that was ringing passes the
+  next alarm on to the chat you use next.
+- **`board setup --yes`.** Ask any agent to *"set up the board"*: it shows
+  you the `board setup --dry-run` list, and once you say yes in the chat, runs
+  `board setup --yes`. Without `--yes`, setup still asks at a terminal.
+- **Claude's weekly limit** shows as a bar beside the 5-hour one, on the
+  board page and in the pane's Limits.
+
+### Changed
+
+- **A bare time rings once.** `board alarm 7:30` and `/board alarm 7:30` ring
+  at the next 7:30, then are gone. To repeat, add days: `--days daily` (or
+  `mon-fri`, `weekends`, `mon,wed,fri`) from the CLI, or `/board alarm 7:30
+  daily` (or `weekdays`, `mon-fri`) in Claude Code. Alarms you set before
+  this release keep repeating as they did.
+- **A limit window that reset since its last reading says so**, `no recent
+  reading` and a dash, instead of claiming 0%. A reading older than half an
+  hour says when it was taken (`as of 02:04`) instead of counting days.
+- **Limits line up in the desktop pane.** Bars, percents and resets keep their
+  columns in the app's font, rules stay on one line, and project rows wrap
+  instead of running off the edge.
+
+### Fixed
+
+- **A chat opened inside an alarm's minute doesn't ring it again**, even
+  after it was stopped in another chat.
+- **A Codex agent shows as live for its whole lease.** Codex sends no presence
+  ping, so it dropped off "who's here" after a few minutes. Its name also stays
+  its own while it could still be working or holds a claim.
+- **Archiving a task can't be undone by a write in flight.** A change decided
+  on the whole task now conflicts and is made again on the archived one.
+- **A secret with non-ASCII characters reads back as you set it** from the
+  macOS keychain, which hands it back as hex.
+- **The board's MCP server answers each request once** when it restarts
+  mid-request, and an error from the system (like a missing file) comes back
+  with a valid JSON-RPC error code.
+- **The shared alarms file is safe from a stalled process**: one that paused
+  past the lock's takeover writes nothing and leaves the new holder's lock.
+
 ## 0.13.1 — 2026-11-30
 
 ### Added

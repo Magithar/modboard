@@ -13,7 +13,9 @@ Both need the CLI installed: `npm install -g modboard`.
 
 **The quick way: `board setup`.** Run it once in your project. It finds the
 apps below that you have and connects each one you say yes to, so you don't
-need the per-app steps. They are here for doing it by hand, and for what each
+need the per-app steps. Or ask any agent to *"set up the board"*: it shows
+you the list and, once you say yes, runs `board setup --yes`. The steps below
+are here for doing it by hand, and for what each
 app does. After `npm update -g modboard`, run `board setup` again: it updates
 each app that still holds the old version.
 

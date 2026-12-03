@@ -141,7 +141,7 @@ board, in about fifteen minutes.
   have been tried.
 
 **To update later:** `npm update -g modboard`, then `board setup`. It updates
-each app still holding the old version (`update the mod (0.13.0 → 0.13.1)`).
+each app still holding the old version (`update the mod (0.13.1 → 0.14.0)`).
 
 </details>
 
@@ -831,12 +831,13 @@ place: then the name goes once to Open-Meteo's geocoding, and after that only
 the coordinates, to its forecast, every 15 minutes. No key, no account, and
 no guess from your IP.
 
-**Alarms.** `board alarm 7:30` rings once, at the next 7:30, on every open
-board page and in Claude Code with the mod; add `--days daily` to repeat it,
+**Alarms.** `board alarm 7:30` rings once, at the next 7:30, where you are:
+the board page or Claude Code chat you're using sounds it, the others show it
+with **stop**, and one stop ends it everywhere. Add `--days daily` to repeat it,
 or `--days mon-fri` (or `weekends`, `mon,wed,fri`) for only some days. `board alarm off [7:30]` clears them, and
 the Clock block has the same as buttons, with a time picker and the days. An agent rings you with
 `board alarm --note "deploy is green"` (now), `--at 18:00` or `--in 20`, or
-the `board_alarm` tool: that one rings once, on the first board open. A task
+the `board_alarm` tool: that one rings once, where you are. A task
 added with `--ring` rings when it is done. Kept in `alarms.json` beside your
 settings.
 
