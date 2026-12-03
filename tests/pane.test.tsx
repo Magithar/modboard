@@ -1545,8 +1545,22 @@ test('offline, the weather keeps the last reading and says how old it is', PIXEL
   expect(await texts(pane)).toContain('rain · H 26° · 90 min old')
 })
 
+// A session open at 09:40 whose clock turns to 09:41.
+async function intoTheMinute($: any, on: On, time: { now: number }) {
+  // More than one thing runs every 5 s: turn them all.
+  const waiting: ((v: any) => void)[] = []
+  on('clock.every', (_$, e: any) => (e.ms === 5_000 ? new Promise(resolve => waiting.push(resolve)) : new Promise(() => {})) as any)
+  time.now = NOW - 60_000
+  await $.session.start(START)
+  await settle()
+  time.now = NOW
+  for (const go of waiting.splice(0)) go({ value: undefined })
+  await settle()
+}
+
 test('an alarm set for this minute rings: toast, notification, sound, and a stop button', { options: { band: 'pixel-clock', pane: 'pixel-clock', alarm: '9:41' } } as any, async ($, on) => {
-  host(on, [])
+  const time = { now: NOW }
+  host(on, [], { time })
   store(on)
   const toasts: string[] = []
   const notes: string[] = []
@@ -1555,8 +1569,7 @@ test('an alarm set for this minute rings: toast, notification, sound, and a stop
   on('ui.notify', (_$, e: any) => (notes.push(e.text), { value: { isSent: true, channel: 'test' } }))
   on('audio.play', (_$, e: any) => (played.push(e), { value: undefined }))
   on('clock.sleep', () => new Promise(() => {}) as any)
-  await $.session.start(START)
-  await settle()
+  await intoTheMinute($, on, time)
   expect(toasts).toContain('⏰ 09:41')
   expect(notes).toEqual(["It's 09:41."])
   expect(played).toHaveLength(1)
@@ -1787,12 +1800,22 @@ test('a task done while the mod reloads still rings: what was seen done outlives
   expect(rung.toasts).toContain('⏰ T-003 done · Alarm demo')
 })
 
-test('stop is bold green, like Done, beside the yellow alarm line', { options: { pane: 'pixel-clock', alarm: '9:41' } } as any, async ($, on) => {
+test('a chat opened inside an alarm\'s minute stays quiet: it rang, and may be stopped, in another', { options: { band: 'pixel-clock', alarm: '9:41' } } as any, async ($, on) => {
   host(on, [])
   store(on)
-  bell(on)
+  const rung = bell(on)
   await $.session.start(START)
   await settle()
+  expect(rung.notes).toEqual([])
+  expect(rung.chimes).toBe(0)
+})
+
+test('stop is bold green, like Done, beside the yellow alarm line', { options: { pane: 'pixel-clock', alarm: '9:41' } } as any, async ($, on) => {
+  const time = { now: NOW }
+  host(on, [], { time })
+  store(on)
+  bell(on)
+  await intoTheMinute($, on, time)
   const pane = await $.ui.mount({ plugin: 'modboard', surface: 'terminal', ...PANE } as any)
   const stop = (await pane.find({ type: 'Text', text: 'stop' }))?.props
   expect([stop?.color, stop?.bold]).toEqual(['success', true])

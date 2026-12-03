@@ -337,8 +337,14 @@ export async function stopAlarm($: EngineInterface) {
 export async function tick($: EngineInterface) {
   const ms = await $.clock.now()
   const now = hhmm(ms)
-  if ((await read($, minute)) === now) return
+  const seen = await read($, minute)
+  if (seen === now) return
   await update($, minute, () => now)
+  // A daily time rings as its minute turns, not when a session opens inside
+  // it: a chat opened at 07:30 would ring an alarm already stopped in
+  // another, as the board page already knows not to. One-offs still ring:
+  // they are taken from the list, so only once.
+  const daily = seen !== ''
   await pullAlarms($)
   if (shared) {
     // The board's one-offs are taken from its list, so a board page open
@@ -356,7 +362,7 @@ export async function tick($: EngineInterface) {
         return void ring($, `${now} · ${note}`, note, { loop: true })
       }
     }
-    if ((await read($, alarms)).includes(now) && ringsToday(now, ms)) void ringAt($, now)
+    if (daily && (await read($, alarms)).includes(now) && ringsToday(now, ms)) void ringAt($, now)
     return
   }
   // One with a due time rings once it is reached, even if the minute itself
@@ -373,7 +379,7 @@ export async function tick($: EngineInterface) {
     const note = due.map(r => r.note).join(' · ')
     return void ring($, `${now} · ${note}`, note, { loop: true })
   }
-  if ((await read($, alarms)).includes(now)) void ringAt($, now)
+  if (daily && (await read($, alarms)).includes(now)) void ringAt($, now)
 }
 
 // /board alarm 7:30 · /board alarm off · /board alarm off 7:30 · /board alarm
