@@ -10,7 +10,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { fileURLToPath } from 'node:url'
 
-import { mask, setSecret } from '../lib/secrets.mjs'
+import { mask, setSecret, unhex } from '../lib/secrets.mjs'
 
 const BOARD = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'bin', 'board.mjs')
 const tmp = () => fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'secrets-')))
@@ -79,4 +79,12 @@ test('--secret takes VAR=name', () => {
 test('mask hides every occurrence of a value, and leaves short ones', () => {
   assert.equal(mask('a s3cr3t b s3cr3t', ['s3cr3t']), 'a •••• b ••••')
   assert.equal(mask('abc', ['ab']), 'abc')
+})
+
+test("the macOS keychain's hex form of a non-ASCII secret reads back as the secret; a token that only looks hex stays as it is", () => {
+  const value = 'pässwörd'
+  const hex = Buffer.from(value, 'utf8').toString('hex')
+  assert.equal(unhex('x', hex, () => `password: 0x${hex.toUpperCase()}  "p\\303\\244ssw\\303\\266rd"\n`), value)
+  assert.equal(unhex('x', 'deadbeef', () => 'password: "deadbeef"\n'), 'deadbeef')
+  assert.equal(unhex('x', 'not hex', () => assert.fail('no need to ask')), 'not hex')
 })
