@@ -2039,7 +2039,8 @@ test('the list has two tabs: Blocks ticks, Order lists the ticked blocks numbere
   host(on, [])
   store(on)
   const pane = await openOrder($, on)
-  expect(((await texts(pane)) as string[]).slice(0, 3)).toEqual(['Blocks', 'Order', `${' '.repeat(10)}━━━━━`])
+  // Each tab carries its own underline: blank under Blocks, ━ under Order.
+  expect(((await texts(pane)) as string[]).slice(0, 4)).toEqual(['Blocks', ' ', 'Order', '━━━━━'])
   // The two bars are one row, as the pane draws them under one Limits heading.
   expect(await order(pane)).toEqual(['tasks', 'limits', 'pixel-clock'])
   const rows = (await texts(pane)) as string[]
@@ -2048,7 +2049,7 @@ test('the list has two tabs: Blocks ticks, Order lists the ticked blocks numbere
   for (const [key, there] of [['up-work', false], ['down-work', true], ['up-pixel-clock', true], ['down-pixel-clock', false], ['top-compact', false], ['bottom-usage', false]] as const)
     expect(!!(await pane.find({ key }))).toBe(there)
   await pane.press({ key: 'tab-blocks' })
-  expect(((await texts(pane)) as string[])[2]).toBe('━━━━━━')
+  expect(((await texts(pane)) as string[]).slice(0, 4)).toEqual(['Blocks', '━━━━━━', 'Order', ' '])
   expect(await pane.find({ key: 'pick-agents' })).toBeTruthy()
 })
 

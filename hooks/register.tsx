@@ -1345,12 +1345,17 @@ export const register: Register = (on, options) => {
       const offered = choosable.filter(b => b.listed !== false)
       const names = offered.map(b => b.name)
       const ticked = chosen.filter(n => names.includes(n))
+      // Each tab carries its own underline, so the line sits under its label
+      // in a proportional font too (spaces before it would not line up).
       const tab = (to: 'blocks' | 'order', label: string) => (
-        <Button key={`tab-${to}`} plain onPress={() => update($, paneView, () => to)}>
-          <Text bold={view === to} dimColor={view !== to}>
-            {label}
-          </Text>
-        </Button>
+        <Box key={`tabbox-${to}`} flexDirection="column" flexShrink={0}>
+          <Button key={`tab-${to}`} plain onPress={() => update($, paneView, () => to)}>
+            <Text bold={view === to} dimColor={view !== to}>
+              {label}
+            </Text>
+          </Button>
+          <Text color={CAP}>{view === to ? '━'.repeat(label.length) : ' '}</Text>
+        </Box>
       )
       // What changed since the list opened, in yellow at the right end of the
       // tabs' line. Each tick and move is saved as it is made: there is no Done.
@@ -1370,7 +1375,6 @@ export const register: Register = (on, options) => {
               </Box>
             ) : null}
           </Box>
-          <Text color={CAP}>{view === 'blocks' ? '━━━━━━' : `${' '.repeat(10)}━━━━━`}</Text>
         </Box>
       )
       if (view === 'blocks') {
@@ -1486,8 +1490,11 @@ export const register: Register = (on, options) => {
                       {label}
                     </Text>
                   </Box>
-                  <Box flexShrink={0} gap={1}>
+                  {/* Each arrow in its own fixed box: bold orange and grey differ in width in a proportional font. */}
+                  <Box width={6} flexShrink={0} justifyContent="center">
                     {slot(`up-${name}`, '[ ▲ ]', at > 0, at - 1, name)}
+                  </Box>
+                  <Box width={6} flexShrink={0} justifyContent="center">
                     {slot(`down-${name}`, '[ ▼ ]', at < last, at + 1, name)}
                   </Box>
                 </Box>
