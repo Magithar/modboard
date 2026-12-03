@@ -67,9 +67,10 @@ npx skills add Magithar/modboard
 ## 5. Claude Code (optional, the person does this)
 
 Claude Code, Codex, Claude Desktop and Antigravity can also show the board:
-the person runs `board setup` once, at a terminal. It asks them before it
-changes each app's settings, so you can't run it for them. Tell the person.
-`board setup --dry-run` shows what it would change, and you may run that.
+`board setup` connects them. It changes each app's settings, so it needs
+the person's yes: run `board setup --dry-run`, show them the list, and ask.
+Once they say yes, run `board setup --yes`. Never run `--yes` without asking.
+At a terminal, `board setup` asks them before each app itself.
 The Claude Code mod needs Claude Code 2.1.295 or newer.
 
 ## 6. Check it works

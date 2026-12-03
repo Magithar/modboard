@@ -132,6 +132,8 @@ board, in about fifteen minutes.
 | **Antigravity** | installs the modBOARD side panel |
 
 - `board setup --dry-run` shows what it would change, and changes nothing.
+- In chat, ask any agent to *"set up the board"*: it shows you that list,
+  and once you say yes, runs `board setup --yes`.
 - Running it again is safe: what is set up already is left alone.
 - The folder you run it in is the default board, for apps that don't know
   your project.

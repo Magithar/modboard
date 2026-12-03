@@ -164,7 +164,7 @@ test('a failing app install is reported, not hidden', () => {
 })
 
 // The command: --dry-run lists and changes nothing; without a terminal it
-// refuses to change anything, so an agent can't rewire your apps.
+// refuses to change anything unless told --yes (the person agreed in chat).
 test('board setup --dry-run lists the plan; run without a terminal it changes nothing', () => {
   const m = machine({ apps: ['codex', 'desktop'] })
   try {
@@ -181,6 +181,12 @@ test('board setup --dry-run lists the plan; run without a terminal it changes no
     assert.match(real.stderr, /asks you at a terminal before it changes your apps/)
     assert.equal(fs.existsSync(m.desktop), false, 'nothing was written')
     assert.deepEqual(m.calls(), [])
+    // --yes: the person said yes in the chat, so an agent sets up every app listed.
+    const yes = run('--yes')
+    assert.equal(yes.status, 0, yes.stderr)
+    assert.match(yes.stdout, /✓ Codex/)
+    assert.match(yes.stdout, /✓ Claude Desktop/)
+    assert.equal(fs.existsSync(m.desktop), true, 'Claude Desktop was set up')
   } finally {
     m.done()
   }
