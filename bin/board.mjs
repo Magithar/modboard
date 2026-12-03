@@ -667,8 +667,10 @@ const commands = {
   agents: board => board.agents(),
   // Everything a display needs, in one call: every task and the live agents.
   // A done task comes with its last note only (who finished it, and how): a
-  // display polls this every few seconds, and done tasks pile up.
+  // display polls this every few seconds, and done tasks pile up. `dir` says
+  // which board it is, so a display that follows several can tell them apart.
   view: async board => ({
+    dir: DIR,
     tasks: (await board.list({ all: true })).map(t => (t.status === 'done' ? { ...t, notes: t.notes.slice(-1) } : t)),
     agents: await board.agents(),
   }),

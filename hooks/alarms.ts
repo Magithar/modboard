@@ -19,8 +19,11 @@ export const alarms = atom({ plugin: 'modboard', key: 'alarms' } as const, [] as
 export const ringing = atom({ plugin: 'modboard', key: 'ringing' } as const, '')
 // One-off alarms an agent set with board_alarm: each rings once, then goes.
 export const reminders = atom({ plugin: 'modboard', key: 'reminders' } as const, [] as Reminder[])
-// The tasks seen done at the last read, or null before the first (see ringFinished).
-const seenDone = atom({ plugin: 'modboard', key: 'seenDone' } as const, null as string[] | null)
+// The tasks seen done at the last read of each board, by the board's folder;
+// a board not in it hasn't been read yet (see ringFinished). Kept per board,
+// since every session shares this: one opening another project's board (or a
+// fresh empty one) must not make this board's old done tasks look new.
+const seenDone = atom({ plugin: 'modboard', key: 'seenDoneByBoard' } as const, {} as Record<string, string[]>)
 // The timer every board shares (board timer, lib/timer.mjs), as last read;
 // the length the Timer's button is on (kept between sessions); and the
 // second, ticked only while a timer runs, so the countdown redraws.
@@ -237,10 +240,10 @@ export async function loadReminders($: EngineInterface) {
 // Kept in the session's state, not the module: a reload (an edit, or a board
 // written inside a --plugin-dir folder) would otherwise forget it, and a task
 // done across the reload would never ring.
-export async function ringFinished($: EngineInterface, list: Task[]) {
+export async function ringFinished($: EngineInterface, list: Task[], board: string) {
   const done = list.filter(t => t.status === 'done').map(t => t.id)
-  const before = await read($, seenDone)
-  if (!before || !same(before, done)) await update($, seenDone, () => done)
+  const before = (await read($, seenDone))[board]
+  if (!before || !same(before, done)) await update($, seenDone, all => ({ ...all, [board]: done }))
   if (!before) return
   for (const t of list)
     if (t.ring && t.status === 'done' && !before.includes(t.id)) {

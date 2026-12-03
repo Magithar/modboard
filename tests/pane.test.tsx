@@ -38,7 +38,8 @@ function host(
     entrypoint,
     unrunnable,
     alarmsFile,
-  }: { alarmsFile?: SharedAlarmsFile; unrunnable?: { now: boolean }; ringTaken?: boolean; entrypoint?: string; ready?: { list: any[]; values?: Record<string, any>; hang?: Set<string> }; untrusted?: boolean; time?: { now: number }; shell?: { failing: Set<string> }; live?: { name: string; lastSeen: string }[]; home?: string; agent?: string; taken?: string[]; effort?: string; envEffort?: string; modelEffort?: string; taskfile?: TaskFile; broken?: { now: boolean } } = {},
+    board,
+  }: { board?: { dir: string }; alarmsFile?: SharedAlarmsFile; unrunnable?: { now: boolean }; ringTaken?: boolean; entrypoint?: string; ready?: { list: any[]; values?: Record<string, any>; hang?: Set<string> }; untrusted?: boolean; time?: { now: number }; shell?: { failing: Set<string> }; live?: { name: string; lastSeen: string }[]; home?: string; agent?: string; taken?: string[]; effort?: string; envEffort?: string; modelEffort?: string; taskfile?: TaskFile; broken?: { now: boolean } } = {},
 ) {
   const calls: string[][] = []
   let sharedTimer: any = null
@@ -140,7 +141,7 @@ function host(
     }
     const stdout =
       argv[2] === 'view'
-        ? JSON.stringify({ tasks, agents: live })
+        ? JSON.stringify({ ...(board ? { dir: board.dir } : {}), tasks, agents: live })
         : argv[2] === 'taskfile'
           ? JSON.stringify(taskfile)
           : argv[2] === 'join'
@@ -1674,6 +1675,29 @@ test('a task flagged to ring rings when it turns done, whoever finished it; one 
   expect(rung.chimes).toBe(3)
   const band = await $.ui.mount({ plugin: 'modboard', surface: 'terminal', ...BAND } as any)
   expect(await texts(band)).toEqual(['⏰ T-004 done · Ship release'])
+})
+
+test('another board read in between does not make old done tasks ring', { options: { band: 'pixel-clock' } } as any, async ($, on) => {
+  const old = [{ ...task('T-001', 'done'), title: 'Ship release', ring: true }]
+  const list = [...old]
+  const board = { dir: '/repo/.modboard' }
+  host(on, list, { board })
+  store(on)
+  const rung = bell(on)
+  await $.session.start(START)
+  await settle()
+  // Another project's board, or a fresh empty one, is read (another session).
+  board.dir = '/elsewhere/.modboard'
+  list.length = 0
+  await $.tool.call({ tool: 'mcp__modboard__board_list' } as any)
+  await settle()
+  // Back to this board: its done task was done all along, so nothing rings.
+  board.dir = '/repo/.modboard'
+  list.push(...old)
+  await $.tool.call({ tool: 'mcp__modboard__board_list' } as any)
+  await settle()
+  expect(rung.toasts.filter(t => t.startsWith('⏰'))).toEqual([])
+  expect(rung.chimes).toBe(0)
 })
 
 test('board_add with ring flags the task on the board', async ($, on) => {

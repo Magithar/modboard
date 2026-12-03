@@ -392,8 +392,9 @@ async function readBoard($: EngineInterface) {
   try {
     const out = await cli($, ['view', '--json'])
     if (out.ok) {
-      const view = JSON.parse(out.text) as { tasks: Task[]; agents: Agent[] }
-      await ringFinished($, view.tasks)
+      const view = JSON.parse(out.text) as { dir?: string; tasks: Task[]; agents: Agent[] }
+      // An older board CLI doesn't say which board; this session's folder stands in.
+      await ringFinished($, view.tasks, view.dir ?? sessionDir)
       if (!same(await read($, tasks), view.tasks)) await update($, tasks, () => view.tasks)
       if (!same(await read($, agents), view.agents)) await update($, agents, () => view.agents)
     } else problem = reason(out.text) || `the board CLI exited with ${out.code}`
