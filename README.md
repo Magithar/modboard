@@ -16,10 +16,6 @@
 </p>
 
 <p align="center">
-  <a href="https://magithar.com/modboard"><b>magithar.com/modboard</b></a>
-</p>
-
-<p align="center">
   <a href="#why-modboard">Why</a> ·
   <a href="#see-it-in-action">Demo</a> ·
   <a href="#get-started">Get started</a> ·
