@@ -415,9 +415,11 @@ test("Codex limits come from the end of its newest session log, and a window tha
 
   // With Claude's reading too: both, newest first.
   board(tmp(), ['limits', '--', JSON.stringify({ limits: [{ kind: 'five_hour', percentUsed: 50 }] })], { BOARD_SETTINGS_FILE: process.env.BOARD_SETTINGS_FILE })
-  const saved = Date.parse(JSON.parse(fs.readFileSync(path.join(dir, 'limits.json'), 'utf8')).at)
-  const both = await runBlock('limits', tmp(), { now: saved + 1000 })
-  assert.deepEqual([...new Set(both.meters.map(m => m.agent))], saved > Date.parse('2026-11-27T16:30:00Z') ? ['Claude', 'Codex'] : ['Codex', 'Claude'])
+  // Pin Claude's reading just after Codex's, so the test doesn't age past the 7-day cutoff.
+  const limitsFile = path.join(dir, 'limits.json')
+  fs.writeFileSync(limitsFile, JSON.stringify({ ...JSON.parse(fs.readFileSync(limitsFile, 'utf8')), at: '2026-11-27T16:35:00.000Z' }))
+  const both = await runBlock('limits', tmp(), { now: Date.parse('2026-11-27T16:40:00Z') })
+  assert.deepEqual([...new Set(both.meters.map(m => m.agent))], ['Claude', 'Codex'])
 }))
 
 test("Antigravity limits are asked of its own local server, with the port and token it leaves; anything else is no reading", withLimitHomes(async dir => {
