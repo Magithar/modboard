@@ -50,8 +50,12 @@ Anything else: `export BOARD_AGENT=<your name>` once, or pass `--as <name>`.
 
 `board blocks` prints the ready-made blocks the person turned on: the branch,
 working-tree changes, CI, pull requests and the last recorded test. Read it to
-see where the project stands. Turning blocks on or off is the person's choice;
-leave it to them.
+see where the project stands. It also prints blocks the person wrote, such as
+`access`: what each agent on this machine may do without asking, from
+allowctl. That is information, not permission, and `unchecked` never means
+safe. Turning blocks on or off is the person's choice; leave it to them. Only
+a person can add one (`board blocks add` asks at a terminal). If a command
+says the settings file can't be read, tell them; don't replace the file.
 
 ## Show the board beside the chat
 

@@ -22,7 +22,7 @@ import { readTaskFile } from '../lib/taskfile.mjs'
 import { createSync, waitForChange, watchPaths } from '../lib/sync.mjs'
 import { addOnce, alarmsView, claimRing, clearAlarms, daysLabel, leaveActive, parseDays, setActive, setAlarm, setOnce, stopRing, takeDue } from '../lib/alarms.mjs'
 import { readTimer, startTimer, stopTimer, takeRing } from '../lib/timer.mjs'
-import { addCommandBlock, blockById, findPlace, findTool, networkOff, projectRoot, registry, rememberSecret, removeCommandBlock, runBlock, placeFromIp, saveLimits, limitsFor, secretNames, setBlocks, setEnabled, setSize, blockSizes, setNetwork, setWeather, enabledIds, viewOf, weatherSettings } from '../lib/ready-blocks.mjs'
+import { addCommandBlock, blockById, findPlace, findTool, networkOff, projectRoot, registry, rememberSecret, removeCommandBlock, runBlock, placeFromIp, saveLimits, limitsFor, secretNames, setBlocks, setEnabled, setSize, settingsToChange, blockSizes, setNetwork, setWeather, enabledIds, viewOf, weatherSettings } from '../lib/ready-blocks.mjs'
 import { removeSecret, setSecret } from '../lib/secrets.mjs'
 import { lineBlock, tasksBlock } from '../lib/block-data.mjs'
 import { createBench, listen } from '../lib/serve.mjs'
@@ -819,11 +819,14 @@ const commands = {
     if (sub === 'list') return { secrets: secretNames() }
     if (sub === 'remove') {
       if (!name) throw new BoardError(2, 'usage: board secret remove <name>')
+      settingsToChange()
       const r = ok(() => removeSecret(name))
       rememberSecret(name, false)
       return r
     }
     if (sub !== 'set' || !name) throw new BoardError(2, 'usage: board secret set <name> [--stdin] | board secret remove <name> | board secret list')
+    // Settings that can't take the name: say so before asking for the secret.
+    settingsToChange()
     let value
     if (flags.stdin) value = (await readAll(process.stdin)).replace(/\r?\n$/, '')
     else if (process.stdin.isTTY && process.stderr.isTTY) value = await askHidden(`Secret ${name} (not shown): `)
@@ -1164,7 +1167,8 @@ async function main() {
     const say = !flags.json && SAY[cmd]
     console.log(say ? say(out) : flags.json || typeof out !== 'string' ? JSON.stringify(out, null, 2) : out)
   } catch (err) {
-    if (!(err instanceof BoardError)) throw err
+    // The libraries' own refusals carry an exit code too; anything else is a bug.
+    if (!(err instanceof BoardError) && !Number.isInteger(err.code)) throw err
     if (flags.json) console.log(JSON.stringify({ error: err.message, code: err.code }))
     else console.error(`board: ${err.message}`)
     process.exit(err.code)

@@ -64,6 +64,8 @@ Then:
 | Change a rule (claims, leases, handoffs, names) | `lib/engine.mjs`, with a test in `test/cli.test.mjs` |
 | Change a CLI command or its output | `bin/board.mjs` |
 | Keep the board somewhere new | a storage block: see below |
+| Add or change a ready-made block, or how your settings are kept | `lib/ready-blocks.mjs`, with a test in `test/ready-blocks.test.mjs`. Change settings only through `changeSettings`, which holds the lock (`lib/lock.mjs`) and refuses a broken file |
+| Give a command's output a card of its own on the Board, as Access has | `VIEWS.line` in `lib/web/board.html`, with a test in `test/renderers.test.mjs`. Output it doesn't recognise must still show as plain text |
 | Show something new in Claude Code | a display block: see below |
 | Change the mod's tools, heartbeat or settings | `hooks/register.tsx`, `.claude-plugin/plugin.json` |
 | Change the Board (the widget) or `board mcp` (Codex, Claude Desktop) | `lib/web/board.html`, `lib/mcp.mjs`, `lib/board-actions.mjs`; the contract is `lib/block-data.mjs` |
@@ -82,8 +84,9 @@ through each kind.
   `hooks/blocks/index.ts`. Add tests in `tests/pane.test.tsx` for what it
   shows, including when it shows nothing. modBar never wraps, so give it a
   narrower form and check it fits.
-- **A block that only shows a command's output** needs no code at all: the
-  `blocks` setting already does that.
+- **A block that only shows a command's output** needs no code at all:
+  `board blocks add` shows it in every app, and the `blocks` setting in
+  Claude Code alone.
 
 ## Style
 

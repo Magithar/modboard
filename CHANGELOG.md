@@ -3,6 +3,35 @@
 All notable changes to modboard. Versions follow [semantic versioning](https://semver.org/).
 modboard was called agent-board until 0.5.0.
 
+## Unreleased
+
+### Added
+
+- **The Board shows what your agents may do without asking.** A block of your
+  own that runs `allowctl status --line` reads as a row per agent, in
+  plain words: a dot in red, amber or grey for how serious it is, or an arrow
+  in that colour that opens to the rest. With `--names`, its MCP servers open
+  in turn, to their names. It needs
+  [allowctl](https://github.com/Magithar/allowctl) installed, which modBOARD
+  doesn't do for you.
+
+### Changed
+
+- **The docs cover Access**, tokens for your own blocks (`--secret`) and all
+  twelve ready-made blocks, Limits among them.
+- **A block of your own shows up to 500 characters**, not 60, and one it has
+  to cut ends in `…`. Errors keep to 60.
+
+### Fixed
+
+- **The board no longer scrolls behind the open Blocks sheet.**
+- **A mistake in `settings.json` no longer costs you your settings.** Changing
+  one while the file couldn't be read replaced all of it. Now nothing changes,
+  and the message names the file and what's wrong.
+- **Settings changed in two places at once are both kept.**
+- **A block of your own that times out stops everything it started**, not only
+  the shell, so a stuck command no longer piles up in the background.
+
 ## 0.15.0 — 2026-12-03
 
 modBOARD's views get names you can ask for: the CLI, the Plugin (modBar and

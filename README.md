@@ -839,7 +839,7 @@ a block you choose.
 
 ## Ready-made blocks
 
-Eight blocks you turn on with one tick, nothing to write: on modBar's
+Twelve blocks you turn on with one tick, nothing to write: on modBar's
 **blocks** list in Claude Code, or `board blocks on <id>` from any agent or a
 terminal. They show under **Project** in modPanel, and `board blocks` prints
 them for Codex, OpenCode or a shell:
@@ -863,6 +863,7 @@ tests    npm test passed · 4 min ago · T-004
 | `clock` | the time where you are, ticking (the Board only) | nothing |
 | `timer` | one countdown for every Board and the Claude Code mod: 5, 15, 25 min, your own, or one an agent starts | nothing |
 | `todo` | what is left in the project's own `task.md` (or `tasks.md`, `todo.md`), most urgent first | nothing |
+| `limits` | your plan limits in Claude Code (with the mod), Codex and Antigravity, as bars, each as its agent last read them | nothing |
 | `context` | how full each agent's conversation is: Claude Code sessions (with the mod) and Codex. With it on, the Board's Limits card leaves context out | nothing |
 | `live` | who is on the board: every Claude Code, Codex and Antigravity session, green while it checks in. With it on, the Board's Tasks card counts who is live instead of naming them. The mod has its own Live line | nothing |
 
@@ -870,8 +871,9 @@ tests    npm test passed · 4 min ago · T-004
 `--fahrenheit`) sets the place in your settings and turns the block on;
 `board weather off` turns it off. Nothing is sent anywhere until you name a
 place: then the name goes once to Open-Meteo's geocoding, and after that only
-the coordinates, to its forecast, every 15 minutes. No key, no account, and
-no guess from your IP.
+the coordinates, to its forecast, every 15 minutes. No key and no account.
+Your IP is used only if you ask with `board weather here`, which asks
+`ipapi.co` once for your city.
 
 **Alarms.** `board alarm 7:30` rings once, at the next 7:30, where you are:
 the Board or Claude Code chat you're using sounds it, the others show it
@@ -927,7 +929,8 @@ whose own config sets a filter or diff driver, which `git status` could run,
 gets `not read: this repo's git config can run code` instead. `gh` runs
 outside the project, with the repo named.
 
-A command block of your own (below) with the same name as one of these wins.
+In Claude Code, a command block you set in `/config` (below) with the same
+name as one of these wins. `board blocks add` refuses these names.
 
 ## Make your own block
 
@@ -956,9 +959,10 @@ board blocks add deploy --run "curl -s https://example.com/version" --title Depl
 It asks you to confirm at a terminal (an agent can't add one for you), then
 turns the block on. Every 30 seconds (`--every 1m` changes it) while a
 display shows the board, the command runs in that project's folder and the
-block shows the first line it prints, cut to 60 characters. When the
-command fails, the block shows the first line of its error output instead,
-and after 10 seconds it shows `timed out`.
+block shows the first line it prints, up to 500 characters (a longer one
+ends in `…`). When the command fails, the block shows the first line of its
+error output instead. After 10 seconds it shows `timed out`, and everything
+the command started is stopped, not only the shell.
 
 - It's kept in your own settings (`~/.config/modboard/settings.json`), never
   in a project: opening someone else's repo can't add or run one.
@@ -967,6 +971,54 @@ and after 10 seconds it shows `timed out`.
   tool a repo ships never stands in for yours.
 - `board blocks --all` lists it with the ready-made ones; `board blocks off
   deploy` hides it, and `board blocks remove deploy` deletes it.
+- A command that needs a token gets it from your keychain: `board secret set
+  github` asks for it, hidden, then add the block with `--secret
+  GH_TOKEN=github`. The command reads `$GH_TOKEN`, your settings keep only the
+  name, and the value is masked if the command prints it.
+- If `settings.json` has a mistake in it, the board won't save over it: a
+  change is refused, naming the file and what's wrong. Until it's fixed, no
+  blocks show.
+
+#### Access: what your agents may do without asking
+
+> **Needs [allowctl](https://github.com/Magithar/allowctl).** It's a separate
+> tool, and modBOARD doesn't install it: see its
+> [install steps](https://github.com/Magithar/allowctl#install). The version
+> must have `status --line --names`, which isn't released yet. Without it,
+> the block shows an error.
+
+A block of your own with a card made for it. allowctl reads the permissions of
+Claude Code, Codex, OpenCode and Gemini CLI on this machine, and this command
+changes none of them:
+
+```bash
+board blocks add access --run "allowctl status --line --names" --title Access
+```
+
+On the Board it reads as one row per agent:
+
+```
+Access
+
+Claude     ▸ runs some commands  +2
+OpenCode   ● uses the web
+Codex      ▸ 4 MCP servers
+
+4 other agents not checked   allowctl
+```
+
+- **The colour is how serious it is**: red for high risk (runs any command,
+  no sandbox, settings that can't be read), amber for worth a look (runs some
+  commands), grey for low (uses the web, connected MCP servers).
+- **An arrow opens to the rest**; a dot means that's all there is. `+2` is how
+  many more are inside. MCP servers open in turn, to their names.
+- **`4 other agents not checked`** counts coding agents allowctl found but
+  can't check. Nothing in the card says those are safe.
+- Leave out `--names` to show how many MCP servers there are, not which.
+- `board blocks`, modPanel and agents get the same facts as allowctl's own
+  one line, not as rows.
+- The card follows what the command prints, not the block's name: any other
+  output shows as plain text, like any block of your own.
 
 
 ### A display block from a command (no code)
@@ -1291,6 +1343,9 @@ and a board of two tasks, one already held by `alice`. Codex was told only
 - the store contract against the file block and an in-memory block
   (concurrent claims and adds, stale writes, names)
 - that the CLI loads a block named in `config.json` and refuses a broken one
+- that a broken settings file is never saved over, changes made at once are
+  all kept, and a block that times out leaves nothing running
+- that the Board draws allowctl's line as rows that open and close
 - that `board taskfile` reads each way a task file keeps items and priorities
 
 **`claude plugin test .`** runs the mod's tests: modBar and how it fits a
@@ -1358,6 +1413,7 @@ modboard/
 │   ├── contract.mjs         # the tests every storage block must pass
 │   ├── block-data.mjs       # one block contract that every display draws
 │   ├── ready-blocks.mjs     # the ready-made blocks, your own, and your settings
+│   ├── lock.mjs             # one change at a time to your settings, alarms and timer
 │   ├── web/board.html       # the Board: in the browser and in every app
 │   ├── serve.mjs            # board serve: the page in your browser
 │   ├── mcp.mjs              # board mcp: the board as an MCP App (Codex, Claude Desktop)

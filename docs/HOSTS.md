@@ -63,7 +63,11 @@ modboard's.
 
 ![Codex with the chat on the left, where "show board" opened modBOARD, and the board in the side panel on the right: Tasks with two not started and Claim buttons, Clock, and Project with the branch, git changes, CI, pull requests and tests](host-codex.png)
 
-**Blocks** (top right of the board) picks what shows, for every app at once:
+**Blocks** (top right of the board) picks what shows, for every app at once.
+A block of your own, such as
+[Access](../README.md#access-what-your-agents-may-do-without-asking), is
+listed there too, once you've added it at a terminal (Access also needs
+[allowctl](https://github.com/Magithar/allowctl) installed):
 
 <img src="host-codex-blocks.png" alt="The Blocks sheet in Codex: To do under Work; Clock, Timer and Weather under Time; Branch, Git Changes, CI, Pull Requests and Tests under Project; Limits, Context and Live under Agents; Cancel and Save"/>
 

@@ -291,6 +291,92 @@ test('a block of your own needs a good name and a command, and is added only at 
   assert.match(r.out, /asks a person to confirm, at a terminal/)
 })
 
+test('a block of your own shows a long line whole, and marks one it had to cut', async () => {
+  const { addCommandBlock, runBlock } = await import('../lib/ready-blocks.mjs')
+  const prior = process.env.BOARD_SETTINGS_FILE
+  process.env.BOARD_SETTINGS_FILE = path.join(tmp(), 'settings.json')
+  try {
+    const print = n => `node -e "console.log('x'.repeat(${n}))"`
+    addCommandBlock('long', print(500))
+    assert.equal((await runBlock('long', tmp())).text, 'x'.repeat(500))
+    addCommandBlock('long', print(501))
+    assert.equal((await runBlock('long', tmp())).text, `${'x'.repeat(499)}…`)
+    addCommandBlock('long', `node -e "console.error('e'.repeat(90)); process.exit(1)"`)
+    assert.deepEqual(await runBlock('long', tmp()), { id: 'long', state: 'error', text: 'e'.repeat(60) })
+  } finally {
+    prior === undefined ? delete process.env.BOARD_SETTINGS_FILE : (process.env.BOARD_SETTINGS_FILE = prior)
+  }
+})
+
+test('a settings file that is broken is never saved over: the change is refused, and says why', () => {
+  const file = path.join(tmp(), 'settings.json')
+  const env = { BOARD_SETTINGS_FILE: file, BOARD_TEST_SECRETS_FILE: path.join(tmp(), 'secrets.json') }
+  for (const broken of ['{"blocks":{"enabled":["todo"]},"secrets":["github"],}', '[]', 'null']) {
+    fs.writeFileSync(file, broken)
+    for (const args of [['blocks', 'on', 'clock'], ['blocks', 'off', 'todo'], ['blocks', 'network', 'off'], ['weather', 'off'], ['blocks', 'remove', 'x'], ['secret', 'set', 'token', '--stdin'], ['secret', 'remove', 'github']]) {
+      const r = board(tmp(), args, env)
+      assert.equal(r.code, 2, `${args}: ${r.out}`)
+      assert.match(r.out, /settings file can't be read, so nothing was changed: fix .*settings\.json/)
+      assert.doesNotMatch(r.out, /\n\s+at /, 'a message, not a stack trace')
+      assert.equal(fs.readFileSync(file, 'utf8'), broken)
+    }
+  }
+  assert.equal(fs.existsSync(env.BOARD_TEST_SECRETS_FILE), false, 'no secret is kept that the settings could not list')
+  // An empty file holds nothing to lose.
+  fs.writeFileSync(file, '')
+  assert.equal(board(tmp(), ['blocks', 'on', 'clock'], env).code, 0)
+  assert.deepEqual(JSON.parse(fs.readFileSync(file, 'utf8')).blocks.enabled, ['clock'])
+})
+
+test('settings changed by several processes at once are all kept', async () => {
+  const file = path.join(tmp(), 'settings.json')
+  const ids = ['clock', 'timer', 'todo', 'branch', 'changes', 'ci', 'prs', 'tests']
+  await Promise.all(ids.map(id => new Promise((resolve, reject) =>
+    execFile(process.execPath, [BOARD, 'blocks', 'on', id], { cwd: tmp(), env: { ...process.env, BOARD_SETTINGS_FILE: file } }, err => (err ? reject(err) : resolve())))))
+  assert.deepEqual(JSON.parse(fs.readFileSync(file, 'utf8')).blocks.enabled.sort(), [...ids].sort())
+  assert.equal(fs.existsSync(`${file}.lock`), false)
+})
+
+// Your command's own children, not only its shell: each writes its process id.
+const alive = pid => {
+  try {
+    process.kill(pid, 0)
+    return true
+  } catch {
+    return false
+  }
+}
+const until = async (check, ms = 5000) => {
+  for (const end = Date.now() + ms; Date.now() < end; await new Promise(r => setTimeout(r, 25))) if (check()) return true
+  return check()
+}
+const readPids = dir => ['a', 'b'].map(n => Number(fs.existsSync(path.join(dir, n)) ? fs.readFileSync(path.join(dir, n), 'utf8') : 0))
+
+test('a block of your own that times out, or whose board is stopped, leaves nothing running', { skip: process.platform === 'win32' }, async () => {
+  const dir = tmp()
+  const file = path.join(dir, 'settings.json')
+  const child = n => `sh -c 'echo $$ > "${dir}/${n}"; exec sleep 60'`
+  fs.writeFileSync(file, JSON.stringify({ blocks: { commands: { stuck: { run: `${child('a')} & ${child('b')} | cat` } } } }))
+  const start = timeout => spawn(process.execPath, [BOARD, 'blocks', 'run', 'stuck', '--json'], { cwd: dir, stdio: ['ignore', 'pipe', 'ignore'], env: { ...process.env, BOARD_SETTINGS_FILE: file, BOARD_BLOCK_TIMEOUT_MS: String(timeout) } })
+  for (const how of ['timeout', 'SIGTERM', 'SIGINT']) {
+    for (const n of ['a', 'b']) fs.rmSync(path.join(dir, n), { force: true })
+    const p = start(how === 'timeout' ? 1500 : 30_000)
+    let out = ''
+    p.stdout.on('data', c => (out += c))
+    const ended = new Promise(r => p.on('close', (code, signal) => r(signal ?? code)))
+    let pids = []
+    try {
+      assert.ok(await until(() => (pids = readPids(dir)).every(Boolean)), 'both children started')
+      if (how !== 'timeout') p.kill(how)
+      assert.equal(await ended, how === 'timeout' ? 0 : how)
+      if (how === 'timeout') assert.equal(JSON.parse(out).state, 'timeout')
+      assert.ok(await until(() => !pids.some(alive)), `${how}: nothing left running`)
+    } finally {
+      for (const pid of pids) if (pid && alive(pid)) process.kill(pid, 'SIGKILL')
+    }
+  }
+})
+
 // Clock, timer and weather. Weather talks to Open-Meteo only for a place you
 // set; these use a stand-in for it, so nothing leaves the machine.
 test('weather says when no place is set, and reads the forecast for the one that is', async () => {
