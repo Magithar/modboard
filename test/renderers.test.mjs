@@ -145,10 +145,12 @@ test('the Access card gives each problem its fix, and the rest one line', () => 
   row(2).onclick()
   assert.equal(draw().all('agent-facts')[0].words, 'Gemini Files asks first OpenCode Files blocked')
   row(2).onclick()
-  assert.equal(draw().all('card-foot')[0].words, 'Not checked: Cursor, Windsurf allowctl')
-  // Nothing to fix says so, and still says what wasn't checked.
+  // What wasn't checked is on hover, not on the card.
+  assert.equal(draw().all('card-foot')[0].words, 'allowctl')
+  assert.equal(draw().all('card-foot')[0].title, 'Not checked: Cursor, Windsurf')
+  // Nothing to fix says so.
   const calm = draw({ problems: [] })
   assert.equal(calm.count, '')
-  assert.equal(calm.words, '✓ Nothing to fix Not checked: Cursor, Windsurf allowctl')
+  assert.equal(calm.words, '✓ Nothing to fix allowctl')
   assert.match(page.draw({ problems: [], agents: [], unchecked: [] }).words, /^No agents here that allowctl can check/)
 })

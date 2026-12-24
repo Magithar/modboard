@@ -960,7 +960,10 @@ function drawAccess({ problems, agents, unchecked }, body) {
     row('fine', el('span', 'tick', '✓'), words, fine)
   }
   body.append(agents.length ? rows : el('div', 'muted', 'No agents here that allowctl can check'))
-  body.append(cardFoot(unchecked.length ? `Not checked: ${unchecked.join(', ')}` : '', 'allowctl'))
+  // The agents it found but can't read are on hover, not in the way.
+  const foot = cardFoot('', 'allowctl')
+  if (unchecked.length) foot.title = `Not checked: ${unchecked.join(', ')}`
+  body.append(foot)
 }
 
 // The priority control. The card is drawn anew each time, so the lens starts

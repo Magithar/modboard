@@ -1011,7 +1011,7 @@ Access                                        2 to fix
 
 ✓ Gemini and OpenCode are fine                       ▸
 
-Not checked: Cursor, Windsurf                 allowctl
+                                              allowctl
 ```
 
 - **The dot says when**: red for high risk (runs any command, no sandbox,
@@ -1022,7 +1022,7 @@ Not checked: Cursor, Windsurf                 allowctl
   their own. allowctl doesn't check what a hook does.
 - **`Fine` means allowctl found nothing to fix**, not that an agent is fully
   safe. Commands that only read (`ls`, `grep`) and opening websites are facts,
-  not problems. `Not checked` names agents it found but can't read.
+  not problems. Hover over `allowctl` for the agents it found but can't read.
 - The Board never changes a permission: you make the fix yourself.
 - It names commands, websites and tools, never a full command or a path. Leave
   out `--card` for one line with no names, for a shared screen.
