@@ -8,7 +8,7 @@ import http from 'node:http'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 
-import { VIEW_TYPES, checkBlock, lineBlock, tasksBlock } from '../lib/block-data.mjs'
+import { accessCard, VIEW_TYPES, checkBlock, lineBlock, tasksBlock } from '../lib/block-data.mjs'
 import { blocksText, createMcp } from '../lib/mcp.mjs'
 import { createBench, listen } from '../lib/serve.mjs'
 import { registry } from '../lib/ready-blocks.mjs'
@@ -74,81 +74,81 @@ test('the widget and the bench are handed the same blocks', async t => {
 })
 
 // The page's Access card, run here: its own code, with just enough of a page.
-function accessCard() {
+function accessPage() {
   const src = PAGE.slice(PAGE.indexOf('function cardFoot'), PAGE.indexOf('// The priority control.'))
   const el = (tag, cls = '', text = '') => ({
-    tag, cls, text, kids: [], attrs: {}, dataset: {},
+    tag, cls, text, kids: [], attrs: {}, dataset: {}, classList: { add() {} },
     append(...k) { this.kids.push(...k) },
     setAttribute(k, v) { this.attrs[k] = v },
-    get firstElementChild() { return this.kids[0] },
-    get lastElementChild() { return this.kids.at(-1) },
     get words() { return [this.text, ...this.kids.map(k => k.words)].filter(Boolean).join(' ') },
     all(c) { return [...(this.cls.split(' ').includes(c) ? [this] : []), ...this.kids.flatMap(k => k.all(c))] },
   })
   const saved = {}
-  const page = new Function('el', 'stored', 'store', 'redrawNow', 'document', `${src}; return { accessOf, accessDot, accessSays, drawAccess }`)(
-    el, () => ({}), (k, v) => (saved[k] = { ...v }), () => {}, { querySelector: () => null },
-  )
-  const draw = text => {
-    const body = Object.assign(el('section'), { querySelector: () => null })
-    page.drawAccess(page.accessOf(text), body)
-    return body
+  const page = new Function('el', 'stored', 'store', 'redrawNow', `${src}; return { drawAccess }`)(el, () => ({}), (k, v) => (saved[k] = { ...v }), () => {})
+  const draw = access => {
+    const h2 = el('h2')
+    const body = Object.assign(el('section'), { querySelector: () => h2 })
+    page.drawAccess(access, body)
+    return Object.assign(body, { count: h2.words })
   }
-  return { ...page, draw, saved }
+  return { draw, saved }
 }
 
-test("the page reads allowctl's line as agents, and leaves any other text alone", () => {
-  const { accessOf, accessDot, accessSays } = accessCard()
-  assert.deepEqual(accessOf('Claude: some shell, web · OpenCode: web · Codex: 4 MCP · 5 unchecked'), {
-    agents: [
-      { name: 'Claude', can: ['some shell', 'web'], servers: [] },
-      { name: 'OpenCode', can: ['web'], servers: [] },
-      { name: 'Codex', can: ['4 MCP'], servers: [] },
-    ],
-    none: null,
-    unchecked: 5,
-  })
-  // Only the web and connected servers are grey; a word it doesn't know is not.
-  const colors = { bad: ['web', 'no sandbox'], warn: ['some shell', 'web'], low: ['web', '4 MCP'] }
-  for (const [color, can] of Object.entries(colors)) assert.equal(accessDot(can), color)
-  for (const can of ['edits', 'agents', 'other', 'secrets', 'new word']) assert.equal(accessDot([can]), 'warn', can)
-  assert.deepEqual(['some shell', 'web', '4 MCP', '1 MCP', 'new word'].map(accessSays), ['runs some commands', 'uses the web', '4 MCP servers', '1 MCP server', 'new word'])
-  for (const other of ['', 'main', '142 passed · 3 min ago', 'Claude: web · 3 passed', 'nothing pre-approved · Claude: web', 'Build: ok']) assert.equal(accessOf(other), null, other)
+// allowctl status --line --card, its second line.
+const CARD = {
+  card: 'access', version: 1, unchecked: ['Cursor', 'Windsurf'],
+  problems: [
+    { agent: 'Claude', id: 'risky-commands', level: 'review', text: 'Claude can run 2 risky commands without asking', detail: 'find and nohup', fix: 'type /permissions in Claude Code' },
+    { agent: 'Codex', id: 'gone-folders', level: 'tidy', text: 'Codex still trusts 9 folders that are gone', detail: '', fix: "remove them from Codex's config.toml" },
+  ],
+  agents: [
+    { name: 'Claude', facts: [{ label: 'Commands', text: 'ls, find and nohup' }, { label: 'Web', text: 'any website' }] },
+    { name: 'Codex', facts: [] },
+    { name: 'Gemini', facts: [{ label: 'Files', text: 'asks first' }] },
+    { name: 'OpenCode', facts: [{ label: 'Files', text: 'blocked' }] },
+  ],
+}
+
+test("a card's data passes as text, to a limit, and anything else is no card", () => {
+  const { card: _c, version: _v, ...data } = CARD
+  assert.deepEqual(accessCard(JSON.stringify(CARD)), data)
+  const but = more => JSON.stringify({ card: 'access', version: 1, problems: [], agents: [], ...more })
+  assert.deepEqual(accessCard(but()), { problems: [], agents: [], unchecked: [] })
+  // A problem it can't read is no card, never a card that says all is well.
+  for (const no of ['', 'main', '{', 'null', '[]', but({ card: 'other' }), but({ version: 2 }), but({ problems: undefined }), but({ agents: 1 }), but({ agents: [null] }), but({ problems: [{}] }), but({ problems: ['x'] })])
+    assert.equal(accessCard(no), null, no)
+  const odd = accessCard(but({ extra: 1, unchecked: [1, 'x'.repeat(99)], agents: Array(50).fill({ name: 'A', html: '<b>', facts: [{ label: 'L', text: { no: 1 } }, null] }), problems: [{ agent: 'A', level: 'fine', text: 'h'.repeat(999) }] }))
+  assert.equal(odd.agents.length, 12)
+  assert.deepEqual(odd.agents[0], { name: 'A', facts: [] })
+  assert.deepEqual(odd.problems, [{ agent: 'A', id: '', level: 'review', text: 'h'.repeat(160), detail: '', fix: '' }])
+  assert.deepEqual(odd.unchecked, ['x'.repeat(40)])
+  assert.equal('access' in lineBlock({ id: 'x', state: 'ok', text: 'main' }).data, false)
 })
 
-test('an agent on the Access card opens to all it may do, and closes again', () => {
-  const card = accessCard()
-  const line = 'Claude: some shell, web, 2 MCP · Codex: 4 MCP · 1 unchecked'
-  const claude = () => card.draw(line).all('agent')[0]
-  assert.equal(claude().words, 'Claude runs some commands +2')
-  assert.equal(claude().tag, 'button')
-  assert.equal(claude().attrs['aria-expanded'], 'false')
-  assert.equal(claude().attrs['aria-label'], 'Claude, worth a look: runs some commands, 2 more')
-  claude().onclick()
-  assert.deepEqual(card.saved['modboard.access'], { Claude: true })
-  assert.equal(claude().words, 'Claude runs some commands')
-  assert.equal(card.draw(line).all('agent-more')[0].words, 'uses the web 2 MCP servers')
-  assert.equal(claude().attrs['aria-expanded'], 'true')
-  claude().onclick()
-  assert.equal(claude().words, 'Claude runs some commands +2')
-  // One thing: a dot, nothing to press.
-  const codex = card.draw(line).all('agent')[1]
-  assert.equal(codex.tag, 'div')
-  assert.equal(codex.all('sdot').length, 1)
-  // Its servers named: under other things, a dropdown of their own.
-  const named = () => card.draw('Claude: web, 2 MCP (docs, github) · Codex: 1 MCP (unity)')
-  const under = () => named().all('agent-more').map(m => m.words)
-  assert.deepEqual(under(), [])
-  named().all('agent')[0].onclick()
-  assert.deepEqual(under(), ['2 MCP servers'])
-  const servers = () => named().all('agent-more')[0].kids.find(k => k.tag === 'button')
-  assert.equal(servers().attrs['aria-expanded'], 'false')
-  servers().onclick()
-  assert.equal(servers().attrs['aria-expanded'], 'true')
-  assert.deepEqual(under(), ['2 MCP servers docs github'])
-  // Alone, the row opens straight to them.
-  named().all('agent')[1].onclick()
-  assert.deepEqual(under(), ['2 MCP servers docs github', 'unity'])
-  assert.equal(card.draw('nothing pre-approved · 1 unchecked').words, 'Nothing is allowed without asking you 1 other agent not checked allowctl')
-  assert.equal(card.draw('Codex: 4 MCP').all('source')[0].words, 'allowctl')
+test('the Access card gives each problem its fix, and the rest one line', () => {
+  const page = accessPage()
+  const draw = (more = {}) => page.draw({ ...accessCard(JSON.stringify(CARD)), ...more })
+  const row = i => draw().all('fix')[i]
+  assert.equal(draw().count, '2 to fix')
+  assert.equal(row(0).words, 'Claude can run 2 risky commands without asking find and nohup Fix:  type /permissions in Claude Code')
+  assert.equal(row(0).all('sdot')[0].attrs['aria-label'], 'fix soon')
+  // One that can wait has a hollow dot; with no facts, there is nothing to press.
+  assert.equal(row(1).all('sdot')[0].cls, 'sdot none')
+  assert.equal(row(1).tag, 'div')
+  assert.equal(row(2).words, '✓ Gemini and OpenCode are fine')
+  assert.equal(draw().all('agent-facts').length, 0)
+  row(0).onclick()
+  assert.deepEqual(page.saved['modboard.access'], { 'Claude risky-commands': true })
+  assert.equal(row(0).attrs['aria-expanded'], 'true')
+  assert.equal(draw().all('agent-facts')[0].words, 'Commands ls, find and nohup Web any website')
+  row(0).onclick()
+  row(2).onclick()
+  assert.equal(draw().all('agent-facts')[0].words, 'Gemini Files asks first OpenCode Files blocked')
+  row(2).onclick()
+  assert.equal(draw().all('card-foot')[0].words, 'Not checked: Cursor, Windsurf allowctl')
+  // Nothing to fix says so, and still says what wasn't checked.
+  const calm = draw({ problems: [] })
+  assert.equal(calm.count, '')
+  assert.equal(calm.words, '✓ Nothing to fix Not checked: Cursor, Windsurf allowctl')
+  assert.match(page.draw({ problems: [], agents: [], unchecked: [] }).words, /^No agents here that allowctl can check/)
 })

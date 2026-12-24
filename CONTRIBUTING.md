@@ -65,7 +65,7 @@ Then:
 | Change a CLI command or its output | `bin/board.mjs` |
 | Keep the board somewhere new | a storage block: see below |
 | Add or change a ready-made block, or how your settings are kept | `lib/ready-blocks.mjs`, with a test in `test/ready-blocks.test.mjs`. Change settings only through `changeSettings`, which holds the lock (`lib/lock.mjs`) and refuses a broken file |
-| Give a command's output a card of its own on the Board, as Access has | `VIEWS.line` in `lib/web/board.html`, with a test in `test/renderers.test.mjs`. Output it doesn't recognise must still show as plain text |
+| Give a command's output a card of its own on the Board, as Access has | the command prints JSON as its second line; check and limit every field in `lib/block-data.mjs` (`accessCard`), draw it in `lib/web/board.html`, and test both in `test/renderers.test.mjs`. Anything it doesn't know must still show as the plain first line |
 | Show something new in Claude Code | a display block: see below |
 | Change the mod's tools, heartbeat or settings | `hooks/register.tsx`, `.claude-plugin/plugin.json` |
 | Change the Board (the widget) or `board mcp` (Codex, Claude Desktop) | `lib/web/board.html`, `lib/mcp.mjs`, `lib/board-actions.mjs`; the contract is `lib/block-data.mjs` |

@@ -130,8 +130,6 @@
   .sdot.warn { background: var(--mb-warn) }
   .sdot.bad { background: var(--mb-bad) }
   .sdot.none { box-shadow: inset 0 0 0 1.5px var(--mb-muted); opacity: .6 }
-  .sdot.low { background: var(--mb-muted) }
-  .sdot.blank { visibility: hidden }
   /* Limits */
   /* Limits: one line each, the name, a thin bar, how full and when it
      resets; amber from 70%, red from 90%. Grouped under small capitals. */
@@ -324,24 +322,24 @@
      card's facts come from (task.md, allowctl). */
   .card-foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 12px; margin-top: 16px; font-size: 12px; color: var(--mb-muted) }
   .card-foot .source { margin-left: auto; min-width: 0; overflow-wrap: anywhere; font-weight: 600; letter-spacing: -.01em }
-  /* What each agent may do without asking (allowctl's line): Project's rows,
-     and how many more things did not fit. */
-  .access-note { margin: -8px 0 12px; font-size: 13px; color: var(--mb-muted) }
-  /* The whole row is pressed, name and all; its padding reaches into the gaps. */
-  .rows .agent { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; align-items: baseline; margin: -4px 0; padding: 4px 0; border: 0; border-radius: 6px; background: none; font: inherit; text-align: left }
-  .rows button.agent { outline-offset: 3px }
-  .rows button.agent:hover .name { color: var(--mb-fg) }
-  /* As wide as the dot, so the words line up under one another. */
-  .rows .line .chev { flex: none; align-self: flex-start; position: relative; width: 8px; height: 1lh; color: var(--mb-muted) }
-  .rows .line .chev::before { content: ''; position: absolute; top: 50%; left: 0; width: 7px; height: 7px; margin-top: -4px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; rotate: -45deg; transition: rotate .15s }
-  /* An open row's other lines, under its first; the servers open in turn. */
-  .rows .agent-more { grid-column: 2; display: grid; gap: 4px; margin-top: -6px; min-width: 0 }
-  .rows button.line { border: 0; border-radius: 6px; background: none; padding: 0; font: inherit; font-weight: 500; text-align: left; outline-offset: 3px }
-  .rows .line.dotted.server { font-size: 13px; font-weight: 400; color: var(--mb-muted) }
-  .rows .line .chev.warn { color: var(--mb-warn) }
-  .rows .line .chev.bad { color: var(--mb-bad) }
-  .rows button[aria-expanded="true"] .chev::before { rotate: 45deg }
-  .rows .line .more { margin-left: 8px; white-space: nowrap; font-size: 12px; font-weight: 400; color: var(--mb-muted) }
+  /* What agents may do without asking (allowctl): a row per problem, pressed
+     whole, with its fix. */
+  .fixes { display: grid; gap: 14px }
+  .fix { display: grid; grid-template-columns: 14px minmax(0, 1fr) auto; column-gap: 10px; align-items: baseline; width: 100%; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--mb-fg); font: inherit; text-align: left; outline-offset: 4px }
+  .fix .sdot { justify-self: center }
+  .fix .tick { justify-self: center; color: var(--mb-muted) }
+  .fix .words { display: grid; gap: 3px; min-width: 0; overflow-wrap: anywhere }
+  .fix .what { font-weight: 500 }
+  .fix .detail, .fix .how { font-size: 13px; color: var(--mb-muted) }
+  .fix .how b { font-weight: 600; color: var(--mb-fg) }
+  .fix .chev { width: 7px; height: 7px; margin: 0 4px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; color: var(--mb-muted); rotate: -45deg; transition: rotate .15s }
+  .fix[aria-expanded="true"] .chev { rotate: 45deg }
+  button.fix:hover .chev { color: var(--mb-fg) }
+  .agent-facts { display: grid; grid-template-columns: 68px minmax(0, 1fr); gap: 6px 14px; margin: -4px 0 4px 24px; padding: 10px 12px; border-radius: 8px; background: color-mix(in srgb, var(--mb-muted) 10%, transparent); font-size: 13px }
+  .agent-facts dt { color: var(--mb-muted) }
+  .agent-facts dt.who { grid-column: 1 / -1; font-weight: 600; color: var(--mb-fg) }
+  .agent-facts dd + dt.who { margin-top: 6px }
+  .agent-facts dd { margin: 0; overflow-wrap: anywhere }
   /* Narrow: titles wrap. */
   @container (max-width: 340px) {
     .todo-row { padding: 8px 0 }
@@ -901,121 +899,68 @@ function cardFoot(note, source) {
   return foot
 }
 
-// Which agents' lines are open on the Access card.
+// Which rows are open on the Access card.
 const accessOpen = stored('modboard.access')
-// allowctl's line, "Claude: some shell, web · Codex: 4 MCP · 1 unchecked",
-// as its agents and what is left over; null for any other text. With no agent
-// to name, it opens with a sentence instead.
-const ACCESS_AGENT = /^(Claude|Codex|Gemini|OpenCode): (.+)$/
-// With --names, the servers follow their count: "2 MCP (docs, github)".
-const ACCESS_SERVERS = /^(.*\b\d+ MCP) \(([^)]*)\)?$/
-const ACCESS_REST = /^(\d+) unchecked$/
-const ACCESS_NONE = {
-  'nothing pre-approved': 'Nothing is allowed without asking you',
-  'no supported agents found': 'No agents here that allowctl can check',
-}
-function accessOf(text) {
-  const agents = []
-  let unchecked = 0
-  const parts = text.trim().split(' · ')
-  const none = Object.hasOwn(ACCESS_NONE, parts[0]) ? ACCESS_NONE[parts.shift()] : null
-  for (const part of parts) {
-    const a = none ? null : part.match(ACCESS_AGENT)
-    const r = part.match(ACCESS_REST)
-    if (a) {
-      const s = a[2].match(ACCESS_SERVERS)
-      agents.push({ name: a[1], can: (s ? s[1] : a[2]).split(', '), servers: s ? s[2].split(', ') : [] })
-    }
-    else if (r) unchecked = Number(r[1])
-    else return null
-  }
-  return agents.length || none ? { agents, none, unchecked } : null
-}
-// Its colour, by the most serious thing it may do. Red: nothing holds it back,
-// or its settings can't be read. Grey: the web, or only connected servers.
-// Amber: the rest, a word this page doesn't know included.
-const ACCESS_BAD = ['unreadable', 'anything', 'no sandbox', 'no prompts', 'any shell']
-const ACCESS_LOW = /^(web|some sites|\d+ MCP)$/
-const accessDot = can => (can.some(c => ACCESS_BAD.includes(c)) ? 'bad' : can.every(c => ACCESS_LOW.test(c)) ? 'low' : 'warn')
-// The colour in words, for who can't see it.
-const ACCESS_RISK = { bad: 'high risk', warn: 'worth a look', low: '' }
-// allowctl's short words, said plainly. A connected MCP server is only that:
-// it is not leave to use its tools. A word not listed shows as it came.
-const ACCESS_SAYS = {
-  unreadable: "settings can't be read", anything: 'does anything', 'no sandbox': 'no sandbox', 'no prompts': 'runs commands freely',
-  'auto mode': 'decides itself when to ask', 'any shell': 'runs any command', 'some shell': 'runs some commands', secrets: 'reads secrets',
-  edits: 'changes files', web: 'uses the web', 'some sites': 'opens some websites', agents: 'starts other agents',
-  'MCP tools': 'uses MCP tools', other: 'other high-risk access',
-}
-function accessSays(can) {
-  const servers = can.match(/^(\d+) MCP$/)
-  if (servers) return `${servers[1]} MCP server${servers[1] === '1' ? '' : 's'}`
-  return Object.hasOwn(ACCESS_SAYS, can) ? ACCESS_SAYS[can] : can
-}
-function drawAccess({ agents, none, unchecked }, body) {
+// What agents may do without asking, from allowctl (lib/block-data.mjs
+// accessCard): is there anything to fix? A row per problem, worst first, each
+// with its fix; the agents with none share one line. A row opens to the facts.
+const ACCESS_DOT = { high: 'bad', review: 'warn', tidy: 'none' }
+const ACCESS_MEANS = { high: 'high risk', review: 'fix soon', tidy: 'can wait' }
+function drawAccess({ problems, agents, unchecked }, body) {
   const h2 = body.querySelector('h2')
-  if (h2 && !none) {
+  if (h2 && problems.length) {
     h2.classList.add('split')
-    // Not every agent here: allowctl leaves out one with nothing to say.
-    h2.append(el('span', 'count', `${agents.length} with access`))
+    h2.append(el('span', 'count', `${problems.length} to fix`))
   }
-  if (none) body.append(el('div', 'muted', none))
-  else body.append(el('div', 'access-note', 'Allowed without asking, plus MCP servers'))
-  const rows = el('div', 'rows')
-  // A button that opens and closes what is under it, remembered by its key.
-  const opener = (b, key, open) => {
-    b.dataset.agent = key
-    b.setAttribute('aria-expanded', String(open))
-    b.onclick = () => {
-      accessOpen[key] = !open
-      store('modboard.access', accessOpen)
-      redrawNow()
+  const rows = el('div', 'fixes')
+  // One row: a mark, its words, and an arrow when there are facts behind it.
+  const row = (key, mark, words, of) => {
+    const facts = agents.filter(a => of.includes(a.name) && a.facts.length)
+    const open = facts.length > 0 && accessOpen[key] === true
+    const r = el(facts.length ? 'button' : 'div', 'fix')
+    r.append(mark, words)
+    if (facts.length) {
+      r.append(el('span', 'chev'))
+      r.dataset.agent = key
+      r.setAttribute('aria-expanded', String(open))
+      r.onclick = () => {
+        accessOpen[key] = !open
+        store('modboard.access', accessOpen)
+        redrawNow()
+      }
     }
-  }
-  const lineOf = (tag, mark, text, cls = '') => {
-    const line = el(tag, `line dotted ${cls}`)
-    line.append(el('span', mark), el('span', '', text))
-    return line
-  }
-  for (const a of agents) {
-    // One line each: the most serious thing (allowctl puts it first) and how
-    // many more. Pressed, it opens to the rest, one under another.
-    const [first, ...others] = a.can
-    const opens = others.length > 0 || a.servers.length > 0
-    const open = opens && accessOpen[a.name] === true
-    const color = accessDot(a.can)
-    const risk = ACCESS_RISK[color]
-    // An arrow in the dot's place, in its colour, where there is more to open.
-    const line = lineOf('span', `${opens ? 'chev' : 'sdot'} ${color}`, accessSays(first))
-    const more = others.length && !open ? others.length : 0
-    if (more) line.lastElementChild.append(el('span', 'more', `+${more}`))
-    const row = el(opens ? 'button' : 'div', 'agent')
-    row.append(el('span', 'name', a.name), line)
-    if (opens) {
-      opener(row, a.name, open)
-      row.setAttribute('aria-label', `${a.name}${risk && `, ${risk}`}: ${accessSays(first)}${more ? `, ${more} more` : ''}`)
-    } else if (risk) {
-      line.firstElementChild.setAttribute('role', 'img')
-      line.firstElementChild.setAttribute('aria-label', risk)
+    rows.append(r)
+    if (!open) return
+    const list = el('dl', 'agent-facts')
+    for (const a of facts) {
+      if (facts.length > 1) list.append(el('dt', 'who', a.name))
+      for (const f of a.facts) list.append(el('dt', '', f.label), el('dd', '', f.text))
     }
-    rows.append(row)
-    if (!open) continue
-    const under = el('div', 'agent-more')
-    // The servers are the last thing allowctl lists. After others they are a
-    // dropdown of their own; alone, the row itself opened to them.
-    const own = a.servers.length > 0 && others.length > 0
-    const key = `${a.name} servers`
-    for (const can of own ? others.slice(0, -1) : others) under.append(lineOf('span', 'sdot blank', accessSays(can)))
-    if (own) {
-      const b = lineOf('button', 'chev', accessSays(others.at(-1)))
-      opener(b, key, accessOpen[key] === true)
-      under.append(b)
-    }
-    if (!own || accessOpen[key] === true) for (const name of a.servers) under.append(lineOf('span', 'sdot blank', name, 'server'))
-    rows.append(under)
+    rows.append(list)
   }
-  if (agents.length) body.append(rows)
-  body.append(cardFoot(unchecked ? `${unchecked} other agent${unchecked === 1 ? '' : 's'} not checked` : '', 'allowctl'))
+  for (const p of problems) {
+    const mark = el('span', `sdot ${ACCESS_DOT[p.level]}`)
+    mark.setAttribute('role', 'img')
+    mark.setAttribute('aria-label', ACCESS_MEANS[p.level])
+    const words = el('span', 'words')
+    words.append(el('span', 'what', p.text))
+    if (p.detail) words.append(el('span', 'detail', p.detail))
+    if (p.fix) {
+      const fix = el('span', 'how')
+      fix.append(el('b', '', 'Fix: '), el('span', '', p.fix))
+      words.append(fix)
+    }
+    row(`${p.agent} ${p.id}`, mark, words, [p.agent])
+  }
+  const fine = agents.map(a => a.name).filter(n => !problems.some(p => p.agent === n))
+  if (fine.length) {
+    const names = fine.length > 1 ? `${fine.slice(0, -1).join(', ')} and ${fine.at(-1)}` : fine[0]
+    const words = el('span', 'words')
+    words.append(el('span', 'what', problems.length ? `${names} ${fine.length > 1 ? 'are' : 'is'} fine` : 'Nothing to fix'))
+    row('fine', el('span', 'tick', '✓'), words, fine)
+  }
+  body.append(agents.length ? rows : el('div', 'muted', 'No agents here that allowctl can check'))
+  body.append(cardFoot(unchecked.length ? `Not checked: ${unchecked.join(', ')}` : '', 'allowctl'))
 }
 
 // The priority control. The card is drawn anew each time, so the lens starts
@@ -1683,9 +1628,8 @@ const VIEWS = {
   line(block, body) {
     if (Array.isArray(block.data.meters)) return drawMeters(block, body)
     if (Array.isArray(block.data.items)) return drawTodo(block, body)
+    if (block.data.access) return drawAccess(block.data.access, body)
     const text = String(block.data.text ?? '')
-    const access = accessOf(text)
-    if (access) return drawAccess(access, body)
     // Short values read big; a word that says how it went gets its colour.
     body.append(el('div', `value${text.length > 24 ? ' long' : ''}${toneOf(text)}`, text))
   },

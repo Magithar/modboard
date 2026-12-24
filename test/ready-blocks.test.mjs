@@ -308,6 +308,42 @@ test('a block of your own shows a long line whole, and marks one it had to cut',
   }
 })
 
+test("a command's second line is a card only when it is one the Board knows; its first line shows either way", async () => {
+  const dir = tmp()
+  const file = path.join(dir, 'settings.json')
+  const card = JSON.stringify({ card: 'access', version: 1, problems: [], agents: [{ name: 'Claude', facts: [] }], unchecked: ['Cursor'] })
+  fs.writeFileSync(path.join(dir, 'card'), `Claude: web\n${card}\n`)
+  fs.writeFileSync(path.join(dir, 'other'), 'one\n{"card":"mine"}\n')
+  fs.writeFileSync(file, JSON.stringify({ blocks: { commands: { access: { run: `/bin/cat "${dir}/card"` }, other: { run: `/bin/cat "${dir}/other"` } }, enabled: ['access', 'other'] } }))
+  const env = { BOARD_SETTINGS_FILE: file }
+  const run = id => JSON.parse(board(dir, ['blocks', 'run', id, '--json'], env).out)
+  assert.equal(run('access').text, 'Claude: web')
+  assert.deepEqual(run('access').access.unchecked, ['Cursor'])
+  assert.deepEqual(run('other'), { id: 'other', state: 'ok', text: 'one' })
+  assert.doesNotMatch(board(dir, ['blocks'], env).out, /Cursor/)
+})
+
+test('Access without allowctl, or with an old one, says what to do; other commands keep their own error', async () => {
+  const dir = tmp()
+  const file = path.join(dir, 'settings.json')
+  const bin = path.join(dir, 'my tools')
+  fs.mkdirSync(bin)
+  const old = path.join(bin, 'allowctl')
+  fs.writeFileSync(old, `#!/bin/sh\necho "error: unexpected argument '--card' found" >&2\nexit 2\n`, { mode: 0o755 })
+  const broken = path.join(dir, 'allowctl')
+  fs.writeFileSync(broken, '#!/bin/sh\necho "error: no home folder" >&2\nexit 1\n', { mode: 0o755 })
+  const run = command => {
+    fs.writeFileSync(file, JSON.stringify({ blocks: { commands: { access: { run: command } }, enabled: ['access'] } }))
+    const { state, text } = JSON.parse(board(dir, ['blocks', 'run', 'access', '--json'], { BOARD_SETTINGS_FILE: file }).out)
+    return `${state}: ${text}`
+  }
+  assert.equal(run(`${dir}/none/allowctl status --line --card`), 'missing: needs allowctl: github.com/Magithar/allowctl#install')
+  assert.equal(run(`"${old}" status --line --card`), 'missing: needs a newer allowctl: github.com/Magithar/allowctl#install')
+  assert.equal(run(`${broken} status --line --card`), 'error: error: no home folder')
+  assert.match(run('no-such-allowctl status'), /^error: .*not found/)
+  assert.match(run('no-such-tool allowctl'), /^error: .*not found/)
+})
+
 test('a settings file that is broken is never saved over: the change is refused, and says why', () => {
   const file = path.join(tmp(), 'settings.json')
   const env = { BOARD_SETTINGS_FILE: file, BOARD_TEST_SECRETS_FILE: path.join(tmp(), 'secrets.json') }

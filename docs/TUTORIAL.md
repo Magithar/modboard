@@ -678,16 +678,17 @@ shows what each agent on this machine may do without asking you.
 
 **It needs [allowctl](https://github.com/Magithar/allowctl)**, a separate tool
 you [install yourself](https://github.com/Magithar/allowctl#install), in a
-version that has `status --line --names` (not released yet). With it
+version that has `status --line --card` (not released yet). With it
 installed, in your own terminal:
 
 ```bash
-board blocks add access --run "allowctl status --line --names" --title Access
+board blocks add access --run "allowctl status --line --card" --title Access
 ```
 
-It says what it will run and asks you to type `yes`. On the Board, each agent
-is a row: red, amber or grey for how serious it is, with an arrow where there
-is more to open. `board blocks off access` hides it. The README covers
+It says what it will run and asks you to type `yes`. On the Board, each
+problem is one sentence with its fix, such as `Codex still trusts 380 folders
+that are gone`; press a row for the facts. `board blocks off access` hides
+it. The README covers
 [what the card says](../README.md#access-what-your-agents-may-do-without-asking).
 
 For blocks in code, or a storage block that keeps the board somewhere other
@@ -709,7 +710,7 @@ than a folder, see [Make your own block](../README.md#make-your-own-block).
 | a block of your own shows nothing | its command failed or printed nothing | run the command in a shell from the repo |
 | a block of your own says `timed out` | its command ran for over 10 seconds, and was stopped with everything it started | make it quicker, or have it print a result saved earlier |
 | `your settings file can't be read`, or every block is gone | a mistake in `settings.json`; nothing was saved over | fix the file the message names (any `board blocks on <id>` says what's wrong) |
-| Access says `allowctl: command not found` | allowctl isn't installed, or isn't on your `PATH` | [install it](https://github.com/Magithar/allowctl#install), then open a new terminal and restart the board |
+| Access says `needs allowctl` or `needs a newer allowctl` | allowctl isn't installed or isn't on your `PATH`, or is too old for the card | [install it](https://github.com/Magithar/allowctl#install), then open a new terminal and restart the board |
 | a toast says a block was skipped | its name is invalid or a built-in's | rename it in **Your own blocks** |
 | the board seems out of step | | `board doctor` checks the ledger against the state |
 

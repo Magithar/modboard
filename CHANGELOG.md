@@ -7,11 +7,11 @@ modboard was called agent-board until 0.5.0.
 
 ### Added
 
-- **The Board shows what your agents may do without asking.** A block of your
-  own that runs `allowctl status --line` reads as a row per agent, in
-  plain words: a dot in red, amber or grey for how serious it is, or an arrow
-  in that colour that opens to the rest. With `--names`, its MCP servers open
-  in turn, to their names. It needs
+- **Access: is there anything your agents may do that you should fix?** A block
+  of your own that runs `allowctl status --line --card` gets a card: each
+  problem in one sentence with its fix, such as `Claude can run 3 risky
+  commands without asking`, and one line for the agents that are fine. A row
+  opens to the commands, files, websites and tools behind it. It needs
   [allowctl](https://github.com/Magithar/allowctl) installed, which modBOARD
   doesn't do for you.
 

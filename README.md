@@ -984,42 +984,52 @@ the command started is stopped, not only the shell.
 > **Needs [allowctl](https://github.com/Magithar/allowctl).** It's a separate
 > tool, and modBOARD doesn't install it: see its
 > [install steps](https://github.com/Magithar/allowctl#install). The version
-> must have `status --line --names`, which isn't released yet. Without it,
-> the block shows an error.
+> must have `status --line --card`, which isn't released yet. Without it,
+> the block says what it needs and where to get it.
 
-A block of your own with a card made for it. allowctl reads the permissions of
-Claude Code, Codex, OpenCode and Gemini CLI on this machine, and this command
-changes none of them:
+A block of your own with a card made for it. It answers one question: is there
+anything here you should fix? allowctl reads the permissions of Claude Code,
+Codex, OpenCode and Gemini CLI on this machine, and this command changes none
+of them:
 
 ```bash
-board blocks add access --run "allowctl status --line --names" --title Access
+board blocks add access --run "allowctl status --line --card" --title Access
 ```
 
-On the Board it reads as one row per agent:
+On the Board, each problem is one sentence with its fix, the most serious
+first:
 
 ```
-Access
+Access                                        2 to fix
 
-Claude     ▸ runs some commands  +2
-OpenCode   ● uses the web
-Codex      ▸ 4 MCP servers
+● Claude can run 3 risky commands without asking     ▸
+  find, nohup and one allowctl can't name
+  Fix: type /permissions in Claude Code
 
-4 other agents not checked   allowctl
+○ Codex still trusts 380 folders that are gone       ▸
+  Fix: remove them from Codex's config.toml
+
+✓ Gemini and OpenCode are fine                       ▸
+
+Not checked: Cursor, Windsurf                 allowctl
 ```
 
-- **The colour is how serious it is**: red for high risk (runs any command,
-  no sandbox, settings that can't be read), amber for worth a look (runs some
-  commands), grey for low (uses the web, connected MCP servers).
-- **An arrow opens to the rest**; a dot means that's all there is. `+2` is how
-  many more are inside. MCP servers open in turn, to their names.
-- **`4 other agents not checked`** counts coding agents allowctl found but
-  can't check. Nothing in the card says those are safe.
-- Leave out `--names` to show how many MCP servers there are, not which.
-- `board blocks`, modPanel and agents get the same facts as allowctl's own
-  one line, not as rows.
-- The card follows what the command prints, not the block's name: any other
-  output shows as plain text, like any block of your own.
+- **The dot says when**: red for high risk (runs any command, no sandbox,
+  settings allowctl can't make sense of), amber for fix soon, hollow for can
+  wait.
+- **Press a row for the facts**: which commands, files, websites and connected
+  tools that agent may use without asking, and whether hooks run commands of
+  their own. allowctl doesn't check what a hook does.
+- **`Fine` means allowctl found nothing to fix**, not that an agent is fully
+  safe. Commands that only read (`ls`, `grep`) and opening websites are facts,
+  not problems. `Not checked` names agents it found but can't read.
+- The Board never changes a permission: you make the fix yourself.
+- It names commands, websites and tools, never a full command or a path. Leave
+  out `--card` for one line with no names, for a shared screen.
+- `board blocks`, modPanel and agents get allowctl's one-line summary.
 
+A command of yours can't draw a card of its own yet: a second line is read
+only when it is this one.
 
 ### A display block from a command (no code)
 
@@ -1345,7 +1355,7 @@ and a board of two tasks, one already held by `alice`. Codex was told only
 - that the CLI loads a block named in `config.json` and refuses a broken one
 - that a broken settings file is never saved over, changes made at once are
   all kept, and a block that times out leaves nothing running
-- that the Board draws allowctl's line as rows that open and close
+- that the Board draws allowctl's card, and takes nothing else for one
 - that `board taskfile` reads each way a task file keeps items and priorities
 
 **`claude plugin test .`** runs the mod's tests: modBar and how it fits a
