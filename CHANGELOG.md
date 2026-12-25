@@ -3,7 +3,10 @@
 All notable changes to modboard. Versions follow [semantic versioning](https://semver.org/).
 modboard was called agent-board until 0.5.0.
 
-## Unreleased
+## 0.16.0 — 2026-12-26
+
+The Board can show what your agents may do without asking, and what to fix.
+Your settings are safer from mistakes and from two changes at once.
 
 ### Added
 
@@ -12,8 +15,8 @@ modboard was called agent-board until 0.5.0.
   problem in one sentence with its fix, such as `Claude can run 3 risky
   commands without asking`, and one line for the agents that are fine. A row
   opens to the commands, files, websites and tools behind it. It needs
-  [allowctl](https://github.com/Magithar/allowctl) installed, which modBOARD
-  doesn't do for you.
+  [allowctl](https://github.com/Magithar/allowctl) 0.1.0 or newer, which
+  modBOARD doesn't install for you.
 
 ### Changed
 

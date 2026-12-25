@@ -146,7 +146,7 @@ board, in about fifteen minutes.
   have been tried.
 
 **To update later:** `npm update -g modboard`, then `board setup`. It updates
-each app still holding the old version (`update the mod (0.14.0 → 0.15.0)`).
+each app still holding the old version (`update the mod (0.15.0 → 0.16.0)`).
 
 </details>
 
@@ -983,9 +983,9 @@ the command started is stopped, not only the shell.
 
 > **Needs [allowctl](https://github.com/Magithar/allowctl).** It's a separate
 > tool, and modBOARD doesn't install it: see its
-> [install steps](https://github.com/Magithar/allowctl#install). The version
-> must have `status --line --card`, which isn't released yet. Without it,
-> the block says what it needs and where to get it.
+> [install steps](https://github.com/Magithar/allowctl#install). Any released
+> version works (0.1.0 or newer). Without it, the block says what it needs
+> and where to get it.
 
 A block of your own with a card made for it. It answers one question: is there
 anything here you should fix? allowctl reads the permissions of Claude Code,

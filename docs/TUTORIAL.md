@@ -677,9 +677,8 @@ first line in every app, the Board included. A useful one is **Access**, which
 shows what each agent on this machine may do without asking you.
 
 **It needs [allowctl](https://github.com/Magithar/allowctl)**, a separate tool
-you [install yourself](https://github.com/Magithar/allowctl#install), in a
-version that has `status --line --card` (not released yet). With it
-installed, in your own terminal:
+you [install yourself](https://github.com/Magithar/allowctl#install), version
+0.1.0 or newer. With it installed, in your own terminal:
 
 ```bash
 board blocks add access --run "allowctl status --line --card" --title Access
