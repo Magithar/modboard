@@ -70,6 +70,15 @@ test('every command and flag a person can use is in the help', () => {
   assert.deepEqual([...new Set(commands)].sort(), [...HELPED].sort())
 })
 
+test('a command that needs a task says how to use it when given none', () => {
+  const b = fresh()
+  for (const cmd of ['show', 'done', 'release']) {
+    const r = b.run(cmd, '--as', 'x')
+    assert.equal(r.status, 2, cmd)
+    assert.match(r.stderr, new RegExp(`usage: board ${cmd} <id>`))
+  }
+})
+
 test('with no name and no terminal, a claim is refused and says how to give one', () => {
   const b = fresh()
   b.run('add', 'x')
@@ -89,6 +98,10 @@ test('a person at a terminal is human; an agent there must still say, and human 
   const b = fresh()
   const tty = (args, extra = {}) =>
     spawnSync('python3', ['-c', 'import pty,os,sys\ns=pty.spawn(sys.argv[1:])\nsys.exit(os.WEXITSTATUS(s))', process.execPath, BOARD, ...args], { cwd: b.dir, env: { ...b.env, ...extra }, encoding: 'utf8', timeout: 20_000 })
+  // An empty board says how to begin, to a person; an agent or a script gets the answer alone.
+  assert.match(tty(['list']).stdout, /no open tasks\)\s+add one: board add/)
+  assert.equal(b.run('list').stdout.trim(), '(no open tasks)')
+  assert.doesNotMatch(tty(['list'], { CLAUDECODE: '1' }).stdout, /add one/)
   b.run('add', 'x')
   assert.match(tty(['claim', 'T-001'], { CLAUDECODE: '1' }).stdout, /who are you/)
   assert.match(tty(['claim', 'T-001']).stdout, /claimed T-001/)

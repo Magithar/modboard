@@ -46,7 +46,7 @@ Check it's on your PATH:
 board list
 ```
 
-Outside a board it answers `(no open tasks)`. That's fine: a board is made
+Outside a board it answers `(no open tasks)`, and how to add one. That's fine: a board is made
 the first time you add to it.
 
 ---

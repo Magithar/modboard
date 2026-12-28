@@ -6,7 +6,7 @@ Every app reaches the board one of two ways:
   note, hand off and finish tasks. This is how agents work from the board,
   everywhere. `docs/AGENT-SETUP.md` sets a project up for it.
 - **`board mcp`.** A local MCP server that shows the board. An app that
-  draws MCP Apps shows it as a page, live, with Add task, Claim, Note, Release and Done
+  draws MCP Apps shows it as a page, live, with Add task, I'll do it, Note, Release and Done
   buttons for the person; an app that doesn't gets the same board as text.
 
 Both need the CLI installed: `npm install -g modboard`.
@@ -25,7 +25,8 @@ loaded. Each new version of the page has a new address
 starts, but not while it is still running.
 
 The app screenshots below are from late November and early December, so some
-names in them are old: **Blocks** is now **Edit**, and To do is **From task.md**.
+names in them are old: **Blocks** is now **Edit**, **Claim** is **I'll do it**, and To do is **From
+task.md**.
 
 Nothing is listed as working until it has been tried in that app. "Not yet
 tried" means the setup below follows the app's own documentation, and no
@@ -59,7 +60,7 @@ Antigravity's side panel always show the whole board.
 
 In a chat, as it opens:
 
-<img src="page-chat.png" width="480" alt="The board as it opens in a chat: Needs you with one task stopped partway; Tasks with two in progress, yours with Note, Release and Done, one unfinished with its handoff, one ready with Claim, Add task, and Done folded; then the button Show the whole board"/>
+<img src="page-chat.png" width="480" alt="The board as it opens in a chat: Needs you with one task stopped partway; Tasks with two in progress, yours with Note, Release and Done, one unfinished with its handoff, one ready with I'll do it, Add task, and Done folded; then the button Show the whole board"/>
 
 In a side panel:
 
@@ -218,7 +219,7 @@ them isn't documented.
 
 ## Who can press the buttons
 
-The buttons go through tools that act for the person: `board_act` (Add task, Claim,
+The buttons go through tools that act for the person: `board_act` (Add task, I'll do it,
 Note, Release, Done), `board_blocks` (the Blocks list), `board_size` (a card's
 width), `board_look`, `board_weather`,
 `board_alarms` (the Clock and Timer blocks) and `board_changes` (staying in

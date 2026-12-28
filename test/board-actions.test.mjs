@@ -22,7 +22,7 @@ const refused = async (promise, re) => assert.match(await promise.then(() => 'we
 
 test('claim, note and release a free task as the person', async () => {
   const { board, act } = await setup()
-  assert.equal(await act({ action: 'claim', target: 'T-001' }), 'claimed T-001 as human')
+  assert.equal(await act({ action: 'claim', target: 'T-001' }), 'claimed T-001')
   assert.equal((await board.show('T-001')).claim.owner, 'human')
   await act({ action: 'note', target: 'T-001', text: '  looked at it  ' })
   assert.equal((await board.show('T-001')).notes.at(-1).text, 'looked at it')
@@ -58,7 +58,7 @@ test('done says how it was checked, and only for a task the person holds', async
   await refused(act({ action: 'done', target: 'T-002', text: 'ok' }), /held by codex 1/)
   await act({ action: 'claim', target: 'T-001' })
   await refused(act({ action: 'done', target: 'T-001' }), /needs some text/)
-  assert.equal(await act({ action: 'done', target: 'T-001', text: 'opened it' }), 'finished T-001 as human')
+  assert.equal(await act({ action: 'done', target: 'T-001', text: 'opened it' }), 'finished T-001')
   const t = await board.show('T-001')
   assert.deepEqual([t.status, t.notes.at(-1).text], ['done', 'VERIFIED: opened it'])
   assert.equal(await act({ action: 'done', target: 'T-001', text: 'opened it' }), 'T-001 is already finished')
@@ -115,7 +115,7 @@ test('mcp: board_act is for the widget only and refuses with the reason', async 
   assert.deepEqual(tool._meta.ui.visibility, ['app'])
 
   const ok = (await call('board_act', { action: 'claim', target: 'T-001' })).result
-  assert.equal(ok.content[0].text, 'claimed T-001 as human')
+  assert.equal(ok.content[0].text, 'claimed T-001')
   assert.equal(ok.structuredContent.blocks[0].data.tasks.find(t => t.id === 'T-001').owner, 'human')
 
   const no = (await call('board_act', { action: 'claim', target: 'T-002' })).result
@@ -142,7 +142,7 @@ test('mcp: without act the server is read-only and has no board_act', async () =
 test('the same claim or note twice is done once', async () => {
   const { board, act } = await setup()
   await act({ action: 'claim', target: 'T-001' })
-  assert.equal(await act({ action: 'claim', target: 'T-001' }), 'T-001 is already claimed by human')
+  assert.equal(await act({ action: 'claim', target: 'T-001' }), 'T-001 is already yours')
   await act({ action: 'note', target: 'T-001', text: 'looked at it' })
   assert.equal(await act({ action: 'note', target: 'T-001', text: ' looked at it ' }), 'already noted on T-001')
   await act({ action: 'note', target: 'T-001', text: 'and fixed it' })

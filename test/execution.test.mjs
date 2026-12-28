@@ -78,7 +78,7 @@ test('with no block on, showing the board and pressing its buttons runs nothing'
     act(4, { action: 'release', target: 'T-001' }),
     view(5),
   ])
-  assert.equal(r[2].result.content[0].text, 'claimed T-001 as human')
+  assert.equal(r[2].result.content[0].text, 'claimed T-001')
   assert.deepEqual(r[5].result.structuredContent.blocks.map(b => b.id), ['tasks'])
   assert.deepEqual(ran(m.marker), [])
 })

@@ -52,6 +52,19 @@ test('tasks: open tasks listed, done counted, claim offered only where it can su
   assert.deepEqual(b.actions.map(a => a.target), ['T-001', 'T-005'])
 })
 
+test('tasks: until an agent has worked, the page is told so; a person taking or finishing one does not count', () => {
+  const first = (tasks, me = 'human') => tasksBlock(tasks, { me }).data.noAgentYet
+  const by = who => [{ at: 'a', by: who, text: 'x' }]
+  assert.equal(first([]), undefined)
+  assert.equal(first([task('T-1')]), true)
+  assert.equal(first([task('T-1', { status: 'claimed', claim: { owner: 'human' } }), task('T-2', { status: 'done', notes: by('human') })]), true)
+  assert.equal(first([task('T-1', { notes: by('sam') })], 'sam'), true)
+  assert.equal(first([task('T-1', { status: 'claimed', claim: { owner: 'claude 1' } })]), undefined)
+  assert.equal(first([task('T-1'), task('T-2', { status: 'done', notes: by('codex 1') })]), undefined)
+  assert.equal(tasksBlock([task('T-1')], { me: 'human' }).data.me, 'human')
+  assert.equal(tasksBlock([task('T-1')], { me: 'human' }).actions[0].label, "I'll do it")
+})
+
 test('tasks: who is live, a handoff the board wrote, and done tasks that ring', () => {
   const b = tasksBlock(
     [

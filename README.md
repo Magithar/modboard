@@ -213,11 +213,11 @@ and [the panel](docs/REFERENCE.md#the-panel).
 ### In Codex, Claude Desktop and Antigravity
 
 Ask "show the board", and it opens beside the chat as a page with cards and
-Add task, Claim, Note, Release and Done buttons. In a chat it starts short, with
+buttons: **Add task**, **I'll do it** to take one yourself, then Note, Release and Done. In a chat it starts short, with
 Needs you and Tasks; **Show the whole board** has the rest.
 
 <p align="center">
-  <img src="docs/page-chat.png" width="480" alt="The board as it opens in a chat: Needs you with one task stopped partway; Tasks with two in progress, yours with Note, Release and Done, one unfinished with its handoff, one ready with Claim, Add task, and Done folded; then the button Show the whole board"/>
+  <img src="docs/page-chat.png" width="480" alt="The board as it opens in a chat: Needs you with one task stopped partway; Tasks with two in progress, yours with Note, Release and Done, one unfinished with its handoff, one ready with I'll do it, Add task, and Done folded; then the button Show the whole board"/>
 </p>
 
 ### In your browser
@@ -241,7 +241,7 @@ there's a shell: Cursor, Aider, OpenCode, a script, or you.
 </p>
 
 A claim made here shows everywhere else at once. At a terminal you
-are `human`, as on the page; an agent or a script gives its name with
+are `human`, and the page calls you `you`; an agent or a script gives its name with
 `--as <name>` or `BOARD_AGENT`. `board help` lists the commands, and
 [Everyday use](#everyday-use) shows them at work.
 

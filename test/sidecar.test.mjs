@@ -59,7 +59,7 @@ test('the panel shows the board and its buttons act, through board mcp', async t
   assert.deepEqual(view.structuredContent.blocks[0].actions.map(a => a.id), ['claim'])
 
   const claimed = await bridge.call({ workspace: p.uri, name: 'board_act', arguments: { action: 'claim', target: 'T-001' } })
-  assert.equal(claimed.content[0].text, 'claimed T-001 as human')
+  assert.equal(claimed.content[0].text, 'claimed T-001')
   assert.match(run(['list'], { cwd: p.dir, env: p.env }), /T-001 {2}free task {2}human/)
 
   const refused = await bridge.call({ workspace: p.uri, name: 'board_act', arguments: { action: 'claim', target: '../../etc' } })

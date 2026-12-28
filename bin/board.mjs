@@ -29,7 +29,7 @@ import { accessLines, lineBlock, tasksBlock } from '../lib/block-data.mjs'
 import { createBench, listen } from '../lib/serve.mjs'
 import { createMcp, runStdio } from '../lib/mcp.mjs'
 import { gitignoreStep, setupSteps } from '../lib/setup.mjs'
-import { help } from '../lib/help.mjs'
+import { help, usage } from '../lib/help.mjs'
 import { boardActions } from '../lib/board-actions.mjs'
 import { IDLE_MINUTES, boardId, endWhenIdle, findOrStart, whoIsOn } from '../lib/open.mjs'
 import { RELOAD, frontMcp, frontServe, startWorker, watcher } from '../lib/reload.mjs'
@@ -585,13 +585,20 @@ async function keepingClaim(board, actor, cmd, stdio) {
   }).finally(() => clearInterval(renew))
 }
 
+// The task a command is for; with none, how the command is typed.
+function needsId(cmd, id) {
+  if (!id) throw new BoardError(2, usage(cmd))
+  return id
+}
+
 const commands = {
   async list(board, _, flags) {
     const tasks = await board.list({ all: !!flags.all, ready: !!flags.ready, labels: many(flags.label) })
     if (flags.json) return tasks
-    return tasks.length ? tasks.map(line).join('\n') : flags.ready || flags.label ? '(nothing matches)' : '(no open tasks)'
+    return tasks.length ? tasks.map(line).join('\n') : flags.ready || flags.label ? '(nothing matches)' : `(no open tasks)${atTerminal() ? '\nadd one: board add "Add a login page"' : ''}`
   },
   async show(board, [id], flags) {
+    needsId('show', id)
     const t = await board.show(id)
     return flags.json ? t : describe(t)
   },
@@ -640,7 +647,7 @@ const commands = {
     if (!note) throw new BoardError(2, 'usage: board note <id> "<text>"')
     return board.note(id, await actorOf(board, flags), note)
   },
-  release: async (board, [id], flags) => board.release(id, await actorOf(board, flags), text(flags.handoff), whereNow()),
+  release: async (board, [id], flags) => board.release(needsId('release', id), await actorOf(board, flags), text(flags.handoff), whereNow()),
   // Which agents changed a file, from the files each handoff and check
   // recorded: the latest first, with the task and where the work was.
   async who(board, [file]) {
@@ -692,7 +699,7 @@ const commands = {
     console.error(`board: ${cmd} ${run.status === null ? `was stopped (${run.signal ?? run.error?.message})` : `exited ${run.status}`}; ${still}`)
     process.exit(run.status ?? 1)
   },
-  done: async (board, [id], flags) => board.done(id, await actorOf(board, flags), text(flags.note), { review: !!flags.review }),
+  done: async (board, [id], flags) => board.done(needsId('done', id), await actorOf(board, flags), text(flags.note), { review: !!flags.review }),
   'release-all': async (board, _, flags) => board.releaseAll(await actorOf(board, flags), { handoff: text(flags.handoff), session: text(flags.session), where: whereNow() }),
   register(board, [name], flags) {
     const session = text(flags.session)
@@ -1039,7 +1046,7 @@ const commands = {
     const todo = steps.filter(st => st.found && !st.done)
     if (flags.json && flags['dry-run']) return { dir, steps: steps.map(({ id, app, found, done, change }) => ({ id, app, found, done, change })) }
     if (flags['dry-run']) return [...plan, todo.length ? 'Nothing changed (--dry-run). Run board setup to make these changes (board setup --yes, once the person agreed).' : 'Nothing to change.'].join('\n')
-    if (!todo.length) return [...plan, 'Everything here is set up. In any of these apps, ask: "show the board".'].join('\n')
+    if (!todo.length) return [...plan, 'Everything here is set up. In any of these apps, say:', ...TO_SAY].join('\n')
     if (!yes && (!process.stdin.isTTY || !process.stderr.isTTY))
       throw new BoardError(2, 'board setup asks you at a terminal before it changes your apps: run it yourself, or show the person board setup --dry-run and, once they say yes, run board setup --yes')
     console.error(plan.join('\n'))
@@ -1067,7 +1074,7 @@ const commands = {
       ...results.map(r => `  ${r.mark} ${r.st.app.padEnd(width)}${r.said}`),
       ...(restart.length ? ['', 'Restart to load it:', ...restart] : []),
       '',
-      results.some(r => r.ok) ? 'Then, in any of these apps, ask: "show the board".' : 'Nothing changed. Run board setup again whenever you like.',
+      ...(results.some(r => r.ok) ? ['Then, in any of these apps, say:', ...TO_SAY] : ['Nothing changed. Run board setup again whenever you like.']),
     ].join('\n')
     if (results.some(r => r.failed)) {
       console.log(summary)
@@ -1185,6 +1192,9 @@ function checkFlags(cmd, flags) {
       `${cmd} doesn't take ${unknown.map(f => `--${f}`).join(', ')}; it takes ${known.map(f => `--${f}`).join(', ')}`,
     )
 }
+
+// What to say in an app once it's connected: the page says the second too.
+const TO_SAY = ['  "show the board"                               to see it', '  "take the next task on the board and do it"    to put an agent to work']
 
 // The browser pane's entry for the board (board launch).
 export const LAUNCH_NAME = 'modboard'

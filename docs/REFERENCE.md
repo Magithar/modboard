@@ -39,8 +39,9 @@ board open
 
 The board in your own browser, updated the moment it changes: who's on what,
 the blocks you turned on, and buttons that act for you (`BOARD_AGENT`, else
-`human`): **Add task**, then Claim, Note, Release and **Done**, which asks how
-you checked it. It's the same page the apps draw.
+`human`): **Add task**, **I'll do it** to take a task yourself, then Note, Release
+and **Done**, which asks how you checked it. Until an agent has worked on the
+board, it also has the words that put one to work, with **Copy**. It's the same page the apps draw.
 
 ![The page: Needs you with two tasks stopped partway; Tasks with four in progress, yours with Note, Release and Done, two unfinished handoffs, each with where, path and files, and Ready with Add task; Clock, Weather and Timer beside it; From task.md under it, with its priorities and kinds to pick from](page-wide.png)
 
@@ -457,7 +458,7 @@ tests    npm test passed · 4 min ago · T-004
 | Block | Shows | Needs |
 |---|---|---|
 | `branch` | the current git branch | git |
-| `changes` | modified and untracked files | git |
+| `changes` | modified and untracked files, the board's own `.modboard/` left out | git |
 | `ci` | the latest GitHub Actions run on this branch | git, gh |
 | `prs` | your open pull requests and the ones waiting for your review | git, gh |
 | `tests` | the last check an agent recorded with `board check`; it never runs your tests | nothing |

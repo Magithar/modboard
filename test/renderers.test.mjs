@@ -49,6 +49,12 @@ test('the text renderer draws every view as words, not raw data', () => {
   assert.match(blocksText([{ ...SAMPLES.line, type: 'chart', data: { n: 1 } }]), /\{"n":1\}/)
 })
 
+test('the words that put an agent to work are the same on the page, in setup and in the README', () => {
+  const words = 'take the next task on the board and do it'
+  const flat = file => fs.readFileSync(new URL(`../${file}`, import.meta.url), 'utf8').replace(/\s+/g, ' ')
+  for (const file of ['lib/web/board.html', 'bin/board.mjs', 'README.md']) assert.ok(flat(file).includes(words), file)
+})
+
 test('every ready-made block names a view the renderers draw', () => {
   for (const def of registry()) assert.ok(VIEW_TYPES.includes(def.view), `${def.id}: ${def.view}`)
 })
@@ -216,7 +222,7 @@ test('the Tasks card leads with what is ready, and says waiting only of what wai
   assert.equal(card.all('counts').length, 0)
   assert.deepEqual(card.all('group').map(g => g.words), ['In progress 1', 'Ready 1 + Add task', 'Waiting 1', 'Done 1'])
   // Done is folded; the rest is open, each task with its ID and kind under it.
-  assert.deepEqual(card.all('task').map(t => t.words), ['Login T-001 · bug claude 2 · 8 m', 'Codex T-002 Claim', 'Release T-003 waits on T-001'])
+  assert.deepEqual(card.all('task').map(t => t.words), ['Login T-001 · bug claude 2 · 8 m', "Codex T-002 I'll do it", 'Release T-003 waits on T-001'])
   // Adding is on the Ready line, once; with nothing ready, above Done, or last.
   assert.equal(card.words.split('+ Add task').length, 2)
   const without = (tasks, done) => draw({ ...block, data: { ...block.data, tasks: block.data.tasks.filter(tasks), ...(done ? {} : { done: [], counts: { ...block.data.counts, done: 0 } }) } })
@@ -226,6 +232,18 @@ test('the Tasks card leads with what is ready, and says waiting only of what wai
   assert.equal(card.h2.words, 'Tasks')
   assert.match(card.words, /claude 2/)
   assert.doesNotMatch(card.words, /claude 1|open/)
+  // Agents have worked here, so nobody is told how to begin.
+  assert.equal(card.all('tell').length, 0)
+})
+
+test('until an agent has worked, the words that put one to work are under what is ready', () => {
+  const draw = tasksPage()
+  const ready = [{ id: 'T-001', title: 'Login', status: 'todo', notes: [] }]
+  const card = draw(tasksBlock(ready, { me: 'human' }))
+  assert.deepEqual(card.all('tell').map(t => t.words), ['Tell your agent:  take the next task on the board and do it Copy'])
+  // With nothing ready for it to take, they aren't said.
+  const taken = [{ id: 'T-001', title: 'Login', status: 'claimed', claim: { owner: 'human', since: new Date().toISOString() }, notes: [] }]
+  assert.equal(draw(tasksBlock(taken, { me: 'human' })).all('tell').length, 0)
 })
 
 test('the clock, its alarms and their picker tell the time one way, without seconds', () => {
@@ -379,8 +397,8 @@ test('Needs you on the page: the panel\'s limit, its words, and a fix to press',
   const box = el('section')
   let clipboard = async () => {}
   const said = []
-  const draw = new Function('el', 'document', 'copyText', 'say', 'redrawNow', 'setTimeout', `let copiedId = null; ${src}; return drawNeeds`)(
-    el, { getElementById: () => box }, text => clipboard(text), (...a) => said.push(a), () => {}, () => {})
+  const draw = new Function('el', 'document', 'copyText', 'say', 'redrawNow', 'setTimeout', 'nameOf', `let copiedId = null; ${src}; return drawNeeds`)(
+    el, { getElementById: () => box }, text => clipboard(text), (...a) => said.push(a), () => {}, () => {}, who => (who === 'human' ? 'you' : who))
   const access = fix => ({ kind: 'access', level: 'review', text: 'risky', detail: 'find', fix })
   const task = n => ({ kind: 'task', level: 'review', id: `T-00${n}`, text: 'half done', by: 'codex 1' })
   draw({ items: [access('type /permissions in Claude Code'), ...[1, 2, 3, 4, 5].map(task)], checked: [] })

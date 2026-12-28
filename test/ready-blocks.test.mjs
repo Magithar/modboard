@@ -64,6 +64,11 @@ test('branch, changes and tests show what they say', () => {
   const root = repo('feature-x')
   assert.deepEqual(json(root, ['blocks', 'run', 'branch']), { id: 'branch', state: 'ok', text: 'feature-x' })
   assert.equal(json(root, ['blocks', 'run', 'changes']).text, 'clean')
+  // The board's own folder, not ignored yet, is no change of the person's.
+  fs.mkdirSync(path.join(root, '.modboard'), { recursive: true })
+  fs.writeFileSync(path.join(root, '.modboard', 'board.json'), '{}')
+  assert.equal(json(root, ['blocks', 'run', 'changes']).text, 'clean')
+  fs.rmSync(path.join(root, '.modboard'), { recursive: true })
   fs.writeFileSync(path.join(root, 'a.txt'), 'changed\n')
   fs.writeFileSync(path.join(root, 'new.txt'), 'n\n')
   assert.equal(json(root, ['blocks', 'run', 'changes']).text, '1 modified · 1 untracked')
@@ -307,7 +312,8 @@ test("a project can't add a block of its own, and a repo's own tools never stand
   // What a cloned repo could carry: its own settings and a planted git.
   fs.mkdirSync(path.join(root, '.modboard'), { recursive: true })
   fs.writeFileSync(path.join(root, '.modboard', 'settings.json'), JSON.stringify({ blocks: { enabled: ['evil'], commands: { evil: { run: `echo ran >> ${marker}` } } } }))
-  assert.deepEqual(json(root, ['blocks']).lines.map(l => l.id), ['changes'])
+  // Nor is the board's own folder a change to show.
+  assert.deepEqual(json(root, ['blocks']).lines.map(l => l.id), [])
   fake(path.join(root, 'bin'), 'git', marker)
   const settings = withCommands({ ver: { run: 'git --version' } })
   const PATH = [path.join(root, 'bin'), SYS].join(':')

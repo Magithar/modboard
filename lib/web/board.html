@@ -98,7 +98,7 @@
   .need .id { font-variant-numeric: tabular-nums }
   .need .by { color: var(--mb-warn) }
   .need .detail, .need .how { font-size: 14px; overflow-wrap: anywhere }
-  /* The fix, where a task has Claim: as wide copied as before, so nothing
+  /* The fix, where a task has its button: as wide copied as before, so nothing
      moves. On a narrow card it goes under the words. */
   .need > button { align-self: center; min-width: 152px; margin-left: 8px }
   @container (max-width: 440px) { .need > button { grid-column: 2; justify-self: start; margin: 10px 0 0 } }
@@ -129,6 +129,10 @@
   /* The first screen: one thing to do. */
   .first .say { margin: 0 0 18px; color: var(--mb-muted) }
   .first .say q { color: var(--mb-fg); font-weight: 600 }
+  /* Until an agent has worked here: what to tell one, under what is ready. */
+  .tell { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-top: 14px; color: var(--mb-muted) }
+  .tell q { color: var(--mb-fg); font-weight: 500 }
+  .tell button { min-width: 86px }
   /* Moving a block: it lifts off the board and follows the pointer, and the
      others slide out of its way. */
   /* Sizing a card: an edge is a handle, the left one for a card in the last
@@ -924,6 +928,10 @@ function heldFor(since) {
   return min < 60 ? `${Math.max(1, min)} m` : min < 1440 ? `${Math.floor(min / 60)} h` : `${Math.floor(min / 1440)} d`
 }
 
+// The person at the page is "you" wherever they are named.
+let meName = null
+const nameOf = who => (who && who === meName ? 'you' : who)
+
 // Who a row is about; the group's heading says what they did. Yellow is
 // what needs you: an agent gone quiet, or work left partway.
 function whoOf(t, group) {
@@ -933,7 +941,7 @@ function whoOf(t, group) {
     const held = heldFor(t.since)
     return idle ? { text: `${name} · idle`, warn: true } : { text: held ? `${name} · ${held}` : name, warn: false }
   }
-  if (t.handedOff) return { text: t.handedOffBy ?? '', warn: true }
+  if (t.handedOff) return { text: nameOf(t.handedOffBy) ?? '', warn: true }
   if (t.waitingOn?.length) return { text: `waits on ${t.waitingOn.join(', ')}`, warn: false }
   return { text: '', warn: false }
 }
@@ -945,7 +953,7 @@ function doneRow(t, rows) {
   const title = el('span', 'title', t.title)
   title.title = [t.id, t.kind, t.title].filter(Boolean).join(' · ')
   r.append(title)
-  const who = [t.by, t.at && heldFor(t.at)].filter(Boolean).join(' · ')
+  const who = [nameOf(t.by), t.at && heldFor(t.at)].filter(Boolean).join(' · ')
   if (who) r.append(el('span', 'state', who))
   rows.append(r)
 }
@@ -1074,6 +1082,34 @@ function handoffView(t) {
 const ACTIVE_MS = 90_000
 // A claim within this of its lease's end reads as idle.
 const IDLE_MS = 5 * 60_000
+
+// What puts an agent to work, in the words to say, with a button that copies
+// them. The README and board setup say the same ones.
+const PUT_TO_WORK = 'take the next task on the board and do it'
+function tellAgent() {
+  const row = el('div', 'tell')
+  const words = el('span', '', 'Tell your agent: ')
+  words.append(el('q', '', PUT_TO_WORK))
+  const copied = copiedId === 'tell'
+  const b = el('button', 'act', copied ? '✓ Copied' : 'Copy')
+  b.title = 'Paste it in your agent’s chat'
+  b.dataset.fold = 'tell'
+  b.onclick = async () => {
+    try {
+      await copyText(PUT_TO_WORK)
+    } catch {
+      return say("couldn't copy here; select the words instead", 'error')
+    }
+    copiedId = 'tell'
+    redrawNow()
+    setTimeout(() => {
+      if (copiedId === 'tell') copiedId = null
+      redrawNow()
+    }, 2000)
+  }
+  row.append(words, b)
+  return row
+}
 
 // The project's own task file, as the mod's To do: what is open, by
 // priority, then the file's order. When the file has priorities, a segmented
@@ -1276,7 +1312,7 @@ function drawNeeds(needs) {
     if (n.id) named.append(el('span', 'id', n.id))
     named.append(el('span', 'what', n.text))
     top.append(named)
-    if (n.kind === 'task') top.append(el('span', 'by', `stopped partway${n.by ? ` by ${n.by}` : ''}`))
+    if (n.kind === 'task') top.append(el('span', 'by', `stopped partway${n.by ? ` by ${nameOf(n.by)}` : ''}`))
     words.append(top)
     // Copied: what to do next, for a moment, in the detail's place.
     const next = n.fix === COPY_PERMISSIONS && copiedId === `need:${n.text}`
@@ -1846,9 +1882,10 @@ let rungSeen = null
 function ringFinished(blocks) {
   const tasks = blocks.find(b => b.type === 'tasks')
   const rung = Array.isArray(tasks?.data?.rung) ? tasks.data.rung : null
+  meName = tasks?.data?.me ?? null
   if (!rung) return
   const ids = rung.map(t => t.id)
-  if (rungSeen) for (const t of rung) if (!rungSeen.includes(t.id)) ring(`${t.id} done · ${t.title}${t.by ? ` (by ${t.by})` : ''}`, { loop: false })
+  if (rungSeen) for (const t of rung) if (!rungSeen.includes(t.id)) ring(`${t.id} done · ${t.title}${t.by ? ` (by ${nameOf(t.by)})` : ''}`, { loop: false })
   rungSeen = ids
 }
 
@@ -2065,6 +2102,7 @@ const VIEWS = {
       const rows = el('div', `group-rows ${name}`)
       if (name === 'done') drawDone(list, counts.done, rows)
       else for (const t of list) taskRow(block, t, name, rows)
+      if (name === 'ready' && block.data.noAgentYet) rows.append(tellAgent())
       body.append(rows)
     }
     if (!done.length && !ready.length) add(body)
@@ -2750,7 +2788,9 @@ function draw(blocks) {
   const onFold = document.activeElement?.dataset.fold
   // Whether the keyboard put it there: after a click, focus comes back without the ring.
   const ringed = document.activeElement?.matches(':focus-visible:not(.unringed)')
-  drawNeeds(blocks.find(b => b.type === 'tasks')?.data?.needs)
+  const board = blocks.find(b => b.type === 'tasks')?.data
+  meName = board?.me ?? null
+  drawNeeds(board?.needs)
   root.replaceChildren(
     ...gather(shownOf(blocks, whole)).map(block => {
       const card = el('section', `block${block.type === 'tasks' ? ' wide' : SQUARE.has(block.id) ? ' square' : ''}`)

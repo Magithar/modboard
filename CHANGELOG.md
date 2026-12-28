@@ -3,7 +3,7 @@
 All notable changes to modboard. Versions follow [semantic versioning](https://semver.org/).
 modboard was called agent-board until 0.5.0.
 
-## Unreleased
+## 0.17.0 — 2026-12-29
 
 ### Added
 
@@ -20,7 +20,6 @@ modboard was called agent-board until 0.5.0.
   command does and how to use it. They printed one long line, as an error.
 - **`board setup` offers to add `.modboard/` to `.gitignore`**, in a git repo
   that doesn't ignore it yet.
-
 - **Three looks: Classic, Mono and Clear.** Press **Edit**, then **Look**, on
   the page, or type `/board look` in Claude Code. One tap, and every display
   follows. A small sample under them, on the page and in the panel, shows the look you pressed.
@@ -34,7 +33,6 @@ modboard was called agent-board until 0.5.0.
   Both showed only a one-line summary.
   All three, the page too, count only the worst: `1 to fix`, or `1 minor
   issue` when there is nothing to fix.
-
 - **Ask me first.** Where Claude can run risky commands without asking,
   press it in the panel, tick the commands Claude should ask you about, and it
   asks again. **undo** puts it back. It blocks nothing. It needs an allowctl with `revoke --ask`; without it, the button
@@ -51,6 +49,12 @@ modboard was called agent-board until 0.5.0.
 
 ### Changed
 
+- **The page says how to put an agent to work.** Until one has worked on the
+  board, the words to tell it are under your ready tasks, with **Copy**. **Claim** is
+  now **I'll do it**: it gives the task to you, so an agent asked for the next one
+  found nothing.
+- **You are `you` on the page**, everywhere. Its messages called you `human`.
+- **`board setup` ends with what to say**: to see the board, and to put an agent to work.
 - **A shorter README.** It has what a newcomer needs. Every setting, block and
   command is in the new `docs/REFERENCE.md`.
 - **Done on the page opens to the five just finished**, one line each, with who
@@ -195,6 +199,10 @@ modboard was called agent-board until 0.5.0.
 
 ### Fixed
 
+- **modBOARD's own `.modboard/` folder no longer counts as a change** in Git
+  Changes, where it wasn't ignored yet.
+- **`board done`, `show` and `release` with no task say how to use them.** They said
+  `no task undefined`. At a terminal, an empty `board list` says how to add one.
 - **Clear weather is a moon after dark**, `☾`, on every display. It was a sun.
 - **A name no longer colours a Project row.** A branch called `fix-failing-login`, or
   a passing run of a workflow called Broken links, was red. A CI run that timed out and

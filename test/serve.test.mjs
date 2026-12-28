@@ -128,7 +128,7 @@ test("the dashboard's page carries a token, and its buttons act through it", asy
   const claimed = await d.post({ action: 'claim', target: 'T-001' })
   assert.equal(claimed.status, 200)
   const body = JSON.parse(claimed.body)
-  assert.equal(body.said, 'claimed T-001 as human')
+  assert.equal(body.said, 'claimed T-001')
   assert.equal(body.blocks[0].data.tasks.find(t => t.id === 'T-001').owner, 'human')
   assert.equal((await d.board.show('T-001')).claim.owner, 'human')
 
