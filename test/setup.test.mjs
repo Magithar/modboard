@@ -186,6 +186,8 @@ test('board setup --dry-run lists the plan; run without a terminal it changes no
     assert.equal(yes.status, 0, yes.stderr)
     assert.match(yes.stdout, /✓ Codex/)
     assert.match(yes.stdout, /✓ Claude Desktop/)
+    // What works now comes before what needs a restart.
+    assert.match(yes.stdout, /See it now: board open --dir "[^"]+"\n\nRestart to load it in your apps:\n(  .+\n)+\nThen, in any of these apps, say:\n  "show the board"/)
     assert.equal(fs.existsSync(m.desktop), true, 'Claude Desktop was set up')
   } finally {
     m.done()

@@ -15,7 +15,7 @@ import path from 'node:path'
 import readline from 'node:readline/promises'
 import { fileURLToPath } from 'node:url'
 
-import { BoardError, createEngine } from '../lib/engine.mjs'
+import { BoardError, KEEP_MS, createEngine, isKept } from '../lib/engine.mjs'
 import { createHolder } from '../lib/holder.mjs'
 import { blockPlan, blocksDir, installBlock, listBlocks, loadStore, removeBlock, storeStatus } from '../lib/load-store.mjs'
 import { readTaskFile } from '../lib/taskfile.mjs'
@@ -25,7 +25,7 @@ import { LOOKS, ROLES } from '../lib/colours.mjs'
 import { readTimer, startTimer, stopTimer, takeRing } from '../lib/timer.mjs'
 import { accessWatched, addCommandBlock, agentsLine, agentsSeen, blockById, blockRunner, findPlaces, findTool, inOrder, networkOff, projectRoot, quietIds, registry, rememberSecret, removeCommandBlock, runBlock, placeFromIp, saveLimits, limitsFor, secretNames, setBlocks, setEnabled, setSize, readLook, setColours, setLook, settingsToChange, blockSizes, setNetwork, setWeather, enabledIds, viewOf, weatherSettings, worthShowing } from '../lib/ready-blocks.mjs'
 import { removeSecret, setSecret } from '../lib/secrets.mjs'
-import { accessLines, lineBlock, tasksBlock } from '../lib/block-data.mjs'
+import { accessLines, agentWorked, lineBlock, tasksBlock } from '../lib/block-data.mjs'
 import { createBench, listen } from '../lib/serve.mjs'
 import { createMcp, runStdio } from '../lib/mcp.mjs'
 import { gitignoreStep, setupSteps } from '../lib/setup.mjs'
@@ -220,9 +220,9 @@ function describe(t) {
   if (t.labels?.length) out.push(`Labels: ${t.labels.join(', ')}`, '')
   if (t.reviewOf) out.push(`Reviews ${t.reviewOf}.`, '')
   if (t.after?.length) out.push(`Waits on ${t.after.join(', ')}${t.waitingOn?.length ? `; still open: ${t.waitingOn.join(', ')}` : '; all done'}`, '')
-  if (t.claim) out.push(`claimed by ${t.claim.owner} until ${t.claim.expiresAt}`)
+  if (t.claim) out.push(`claimed by ${t.claim.owner}${isKept(t.claim) ? '' : ` until ${hhmm(t.claim.expiresAt)}`}`)
   for (const n of t.notes) {
-    out.push(`- [${n.at.slice(0, 16)}] ${n.by}: ${n.text}${n.check ? (n.check.ran ? ' (run by the board, passed)' : ' (passed, as reported)') : ''}`)
+    out.push(`- [${day(n.at)} ${hhmm(n.at)}] ${n.by}: ${n.text}${n.check ? (n.check.ran ? ' (run by the board, passed)' : ' (passed, as reported)') : ''}`)
     if (n.where) out.push(`    in ${place(n.where)}`)
     if (n.where?.files?.length) out.push(`    files: ${n.where.files.join(', ')}`)
   }
@@ -338,6 +338,13 @@ const LEASE_MS = Number(process.env.BOARD_LEASE_MS ?? 15 * 60 * 1000)
 
 // Local clock time, for people: "19:45".
 const hhmm = iso => new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+// The local day, for what may be days old: "2026-12-29".
+const day = iso => {
+  const d = new Date(iso)
+  return [d.getFullYear(), d.getMonth() + 1, d.getDate()].map(n => String(n).padStart(2, '0')).join('-')
+}
+// How long a claim just made or renewed is held: a person's, until they end it.
+const yours = c => (isKept(c) ? 'yours until you finish it or give it back' : `yours until ${hhmm(c.expiresAt)}`)
 const ids = list => (list.length ? list.join(', ') : 'nothing')
 
 // A ready-made block for a person: its line, or Access's card, each line under
@@ -384,12 +391,12 @@ const SAY = {
       'In Antigravity: Customizations > Installed, turn modboard on (off and on again after an update),',
       'then in a conversation: the ⋮ menu (top right) > Plugins > modBOARD.',
     ].join('\n'),
-  add: t => `added ${line(t)}${t.ring ? '\nit rings an alarm when done' : ''}`,
+  add: t => `added ${line(t)}${t.ring ? '\nit rings an alarm when done' : ''}${t.tell ? `\nnext, tell your agent: "${PUT_TO_WORK}"` : ''}`,
   ring: t => (t.ring ? `${t.id} rings an alarm when done` : `${t.id} no longer rings when done`),
-  claim: t => `claimed ${t.id}  ${t.title}\nit's yours until ${hhmm(t.claim.expiresAt)}; a note or heartbeat renews it`,
+  claim: t => `claimed ${t.id}  ${t.title}\nit's ${yours(t.claim)}${isKept(t.claim) ? '' : '; a note or heartbeat renews it'}`,
   tail: () => '',
   heartbeat: r => `renewed ${ids(r.renewed)}`,
-  note: t => `noted on ${t.id}; yours until ${hhmm(t.claim.expiresAt)}`,
+  note: t => `noted on ${t.id}; ${yours(t.claim)}`,
   release: t => {
     const n = t.notes.at(-1)
     const handoff = n?.text.startsWith('HANDOFF:')
@@ -401,7 +408,7 @@ const SAY = {
       : `no handoff or check recorded a change to ${r.file}`,
   check: t => {
     const n = t.notes.at(-1)
-    return `checked ${t.id}: ${n.check.cmd} passed${n.where ? ` at ${at(n.where)}` : ''}; yours until ${hhmm(t.claim.expiresAt)}`
+    return `checked ${t.id}: ${n.check.cmd} passed${n.where ? ` at ${at(n.where)}` : ''}; ${yours(t.claim)}`
   },
   done: t => `done ${line(t)}\n${t.notes.at(-1).text}${t.review ? `\nadded ${t.review} to review it` : ''}`,
   'release-all': r => `released ${ids(r.released)}`,
@@ -605,7 +612,7 @@ const commands = {
   async add(board, [title], flags) {
     if (!title) throw new BoardError(2, 'usage: board add "<title>" [--desc "..."] [--accept "how to tell it is done"] [--after T-001] [--label kind=bug] [--ring]')
     const by = text(flags.as) ?? process.env.BOARD_AGENT ?? (process.env.CODEX_THREAD_ID ? await actorOf(board, flags) : 'human')
-    return board.add(by, {
+    const t = await board.add(by, {
       title,
       description: text(flags.desc),
       accept: text(flags.accept),
@@ -613,6 +620,9 @@ const commands = {
       after: many(flags.after),
       labels: many(flags.label),
     })
+    // Until an agent has worked here, a person is told how to put one to work, as on the page.
+    const tell = !flags.json && atTerminal() && !t.after?.length && !agentWorked(await board.list({ all: true }), by)
+    return tell ? { ...t, tell } : t
   },
   // board ring <id>: ring an alarm when it is done. --off takes that back.
   async ring(board, [id], flags) {
@@ -625,7 +635,8 @@ const commands = {
   // ready. --lease 1h holds it that long between renewals.
   async claim(board, [id], flags) {
     const actor = await actorOf(board, flags)
-    const leaseMs = duration(flags.lease, 'lease')
+    // A person's is theirs until they end it, unless they asked for a time.
+    const leaseMs = duration(flags.lease, 'lease') ?? (actor === PERSON ? KEEP_MS : undefined)
     if (!flags.next) {
       if (!id || flags.label || flags.wait) throw new BoardError(2, 'usage: board claim <id> [--lease 1h], or board claim --next [--label kind=bug] [--wait 10m] [--lease 1h]')
       // With no name given, "human" may be someone else (an agent in a
@@ -695,7 +706,7 @@ const commands = {
     await holding(board, id, actor)
     const run = await keepingClaim(board, actor, cmd, 'inherit')
     const t = await board.show(id)
-    const still = t.claim?.owner === actor ? `${t.id} is still yours until ${hhmm(t.claim.expiresAt)}` : `${t.id} is no longer yours`
+    const still = t.claim?.owner === actor ? `${t.id} is still ${yours(t.claim)}` : `${t.id} is no longer yours`
     console.error(`board: ${cmd} ${run.status === null ? `was stopped (${run.signal ?? run.error?.message})` : `exited ${run.status}`}; ${still}`)
     process.exit(run.status ?? 1)
   },
@@ -1044,9 +1055,11 @@ const commands = {
     const state = st => (!st.found ? 'not installed, skipped' : st.done ? 'already set up' : st.change)
     const plan = [`modBOARD setup · default board: ${dir}`, '', ...steps.map(st => `  ${st.app.padEnd(width)}${state(st)}`), '']
     const todo = steps.filter(st => st.found && !st.done)
+    // The browser needs no restart, so it is the first thing to try.
+    const seeNow = ['', `See it now: board open${flags.dir === undefined ? '' : ` --dir ${JSON.stringify(dir)}`}`, '']
     if (flags.json && flags['dry-run']) return { dir, steps: steps.map(({ id, app, found, done, change }) => ({ id, app, found, done, change })) }
     if (flags['dry-run']) return [...plan, todo.length ? 'Nothing changed (--dry-run). Run board setup to make these changes (board setup --yes, once the person agreed).' : 'Nothing to change.'].join('\n')
-    if (!todo.length) return [...plan, 'Everything here is set up. In any of these apps, say:', ...TO_SAY].join('\n')
+    if (!todo.length) return [...plan, 'Everything here is set up.', ...seeNow, 'In any of these apps, say:', ...TO_SAY].join('\n')
     if (!yes && (!process.stdin.isTTY || !process.stderr.isTTY))
       throw new BoardError(2, 'board setup asks you at a terminal before it changes your apps: run it yourself, or show the person board setup --dry-run and, once they say yes, run board setup --yes')
     console.error(plan.join('\n'))
@@ -1072,8 +1085,8 @@ const commands = {
     const summary = [
       '',
       ...results.map(r => `  ${r.mark} ${r.st.app.padEnd(width)}${r.said}`),
-      ...(restart.length ? ['', 'Restart to load it:', ...restart] : []),
-      '',
+      ...(results.some(r => r.ok) ? seeNow : ['']),
+      ...(restart.length ? ['Restart to load it in your apps:', ...restart, ''] : []),
       ...(results.some(r => r.ok) ? ['Then, in any of these apps, say:', ...TO_SAY] : ['Nothing changed. Run board setup again whenever you like.']),
     ].join('\n')
     if (results.some(r => r.failed)) {
@@ -1194,7 +1207,8 @@ function checkFlags(cmd, flags) {
 }
 
 // What to say in an app once it's connected: the page says the second too.
-const TO_SAY = ['  "show the board"                               to see it', '  "take the next task on the board and do it"    to put an agent to work']
+const PUT_TO_WORK = 'take the next task on the board and do it'
+const TO_SAY = ['  "show the board"                               to see it', `  "${PUT_TO_WORK}"    to put an agent to work`]
 
 // The browser pane's entry for the board (board launch).
 export const LAUNCH_NAME = 'modboard'

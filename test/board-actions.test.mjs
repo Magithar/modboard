@@ -20,6 +20,25 @@ async function setup() {
 }
 const refused = async (promise, re) => assert.match(await promise.then(() => 'went through', e => e.message), re)
 
+test('a task the person takes stays theirs, past any lease, a note included; an agent’s does not', async () => {
+  const board = createEngine(memoryStore(), { leaseMs: 30, holder: { hold: () => ({ pid: 1, name: 'node' }), gone: h => !!h } })
+  for (const title of ['mine', 'theirs']) await board.add('human', { title })
+  const act = boardActions(board, 'human')
+  await act({ action: 'claim', target: 'T-001' })
+  await board.claim('T-002', 'codex 1')
+  await act({ action: 'note', target: 'T-001', text: 'half way' })
+  await new Promise(resolve => setTimeout(resolve, 60))
+  const [mine, theirs] = await board.list()
+  assert.deepEqual([mine.status, mine.claim.owner, theirs.status], ['claimed', 'human', 'todo'])
+  // Tied to no process, so closing where it was made doesn't end it.
+  assert.equal(mine.claim.holder, undefined)
+  // Nor is it "idle" to a display.
+  assert.ok(Date.parse(mine.claim.expiresAt) - Date.now() > 365 * 86_400_000)
+  await refused(board.claim('T-001', 'codex 1'), /^T-001 is already claimed by human$/)
+  await act({ action: 'release', target: 'T-001' })
+  assert.equal((await board.claim('T-001', 'codex 1')).claim.owner, 'codex 1')
+})
+
 test('claim, note and release a free task as the person', async () => {
   const { board, act } = await setup()
   assert.equal(await act({ action: 'claim', target: 'T-001' }), 'claimed T-001')

@@ -479,7 +479,7 @@ test('a lease that runs out after work leaves a handoff too', async () => {
   b.run(['note', 'T-001', 'half done', '--as', 'codex'], { BOARD_LEASE_MS: '300' })
   await new Promise(resolve => setTimeout(resolve, 500))
   const left = b.json(['show', 'T-001']).notes.at(-1)
-  assert.equal(left.text, 'HANDOFF: lease of codex expired; read the notes above')
+  assert.equal(left.text, 'HANDOFF: codex went quiet, and its time on the task ran out; read the notes above')
   assert.equal(left.where, undefined)
 })
 
@@ -696,7 +696,7 @@ test('a note after the lease ran out says the board took the claim back', async 
   await new Promise(resolve => setTimeout(resolve, 300))
   const late = b.run(['note', 'T-001', 'still going', '--as', 'codex'])
   assert.equal(late.code, 5)
-  assert.match(late.out, /the board took it back at .*lease of codex expired.*Claim it again/)
+  assert.match(late.out, /the board took it back at .*codex went quiet.*Claim it again/)
 })
 
 test('a long check renews the claim while it runs', () => {

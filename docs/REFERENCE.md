@@ -431,7 +431,7 @@ the model's own `effortLevel` under `modelSettings`, else the general
 |---|---|---|
 | `BOARD_AGENT` | a number, given by the board | the name to use on the board |
 | `BOARD_DIR` | `.modboard/`, beside the repo's git folder | where the board lives |
-| `BOARD_LEASE_MS` | 15 minutes | how long a claim lasts without a note or heartbeat |
+| `BOARD_LEASE_MS` | 15 minutes | how long an agent's claim lasts without a note or heartbeat |
 | `BOARD_ARCHIVE_DAYS` | 14 | days after which a done task moves to the archive; `off` for never |
 | `BOARD_PRESENCE_MS` | 3 minutes | how long a Claude session can be silent before its claims go back |
 
@@ -993,7 +993,7 @@ read it without learning those terms.
 | **Where the board lives** | `.modboard/`, beside the repo's git folder, so every worktree shares one board. `board setup` offers to add it to `.gitignore`. |
 | **Old finished tasks** | Done more than 14 days ago, a task moves whole to `.modboard/archive.jsonl`; the board keeps a stub with its last note, so every write stays small. `board show` and `board who` still read all of it. `BOARD_ARCHIVE_DAYS` (or `archiveDays` in `config.json`) changes the 14; `off` keeps everything in `board.json`. |
 | **One claim wins** | Each change takes a lock and replaces the board in one step, so exactly one claimant wins. Only the holder can note, release or finish a task. |
-| **Claims expire** | A claim lasts 15 minutes; a note or heartbeat renews it. An expired claim goes back to waiting. If its agent had recorded work (a note or a check), the board writes a handoff for it, so the task shows under Unfinished with the last place the work was seen, marked *last known, may be stale*. |
+| **An agent's claim expires** | It lasts 15 minutes; a note or heartbeat renews it. A person's doesn't: one made with **I'll do it**, or at a terminal with no name set, is held until they finish or release it (`--lease 1h` gives it a time). An expired claim goes back to waiting. If its agent had recorded work (a note or a check), the board writes a handoff for it, so the task shows under Unfinished with the last place the work was seen, marked *last known, may be stale*. |
 | **Crashes recover fast** | An open Claude session pings the board every minute. If it's killed, its claims go back after 3 minutes of silence. Codex and other CLI agents send no ping, so each claim records the agent's own process instead; once that process has exited, the next board read frees its claims. |
 | **Names** | The board numbers sessions as they join: `claude 1`, `codex 1`. A session keeps its name while it's open; a new one takes the lowest free number. |
 | **Handoffs** | `release --handoff` leaves a note the next agent reads first, with the worktree, branch and commit the work is in, and the files it changed (`board who` finds them). A Claude session that ends releases what it holds, with a handoff of its own. |

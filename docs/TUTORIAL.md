@@ -117,8 +117,9 @@ BOARD_AGENT=backend board claim T-001
 board: T-001 is already claimed by frontend until 17:33
 ```
 
-A claim is a lease of 15 minutes. Each note renews it, so record progress as
-you go:
+An agent's claim is a lease of 15 minutes. Each note renews it, so record progress
+as you go. (A task you take yourself, with no name set, has no time limit: it's
+yours until you finish it or give it back.)
 
 ```bash
 board note T-001 "form renders; sign-in call next"
@@ -161,11 +162,11 @@ board show T-001
 
 Accept when: visiting /login shows a form that signs in
 
-- [2026-11-19T11:48] frontend: form renders; sign-in call next
-- [2026-11-19T11:48] frontend: CHECKED: npm test (run by the board, passed)
+- [2026-11-19 11:48] frontend: form renders; sign-in call next
+- [2026-11-19 11:48] frontend: CHECKED: npm test (run by the board, passed)
     in /code/app-login · login @ 4f2a9c1
     files: src/login.tsx
-- [2026-11-19T11:48] frontend: HANDOFF: form done in src/login.tsx; sign-in call not wired yet, see api/auth.ts
+- [2026-11-19 11:48] frontend: HANDOFF: form done in src/login.tsx; sign-in call not wired yet, see api/auth.ts
     in /code/app-login · login @ 4f2a9c1, uncommitted changes
     files: api/auth.ts, src/login.tsx
 ```

@@ -85,8 +85,9 @@ board setup
 ```
 
 It finds Claude Code, Codex, Claude Desktop and Antigravity on your machine,
-says what it would change in each, and connects the ones you say yes to. Then
-restart those apps; it tells you how.
+says what it would change in each, and connects the ones you say yes to. To see
+the board right away, run `board open`; your apps show it once you restart
+them, and it tells you how.
 
 The board lives in a `.modboard/` folder in your project. In a git repo,
 `board setup` also offers to add it to `.gitignore`.
@@ -94,7 +95,7 @@ The board lives in a `.modboard/` folder in your project. In a git repo,
 **3. Add a task.** Or ask your agent to add some.
 
 ```bash
-board add "Add a login page" --accept "signing in works"
+board add "Add a login page"
 ```
 
 **4. See the board.** It's one board. Open it from wherever you are:
@@ -329,8 +330,7 @@ board tail                                # follow the board as it changes; --js
 you stop it. Pipe it into your own script to post to a chat or start an agent
 when something happens; the board itself never does.
 
-Each command answers in a line or two (`claimed T-001 … it's yours until
-14:05`). Add `--json` for the data instead.
+Each command answers in a line or two (`added T-001 …`). Add `--json` for the data instead.
 
 A handoff and a check record the worktree, branch and commit they were made
 in, whether anything was uncommitted, and the files the work changed, so the
@@ -353,8 +353,9 @@ name, a heartbeat on every tool call, and the display. Every other agent uses
 the CLI directly.
 
 The board lives in `.modboard/`, beside the repo's git folder, so every
-worktree shares it. A claim lasts 15 minutes and each note renews it, so work
-held by an agent that died comes back on its own.
+worktree shares it. An agent's claim lasts 15 minutes and each note renews it, so
+work held by an agent that died comes back on its own. A task you take yourself is
+yours until you finish it or give it back.
 [How it works, in detail](docs/REFERENCE.md#how-it-works).
 
 ### What modBOARD is not

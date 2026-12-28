@@ -56,6 +56,13 @@ modboard was called agent-board until 0.5.0.
 - **The panel says it too**: press the words and they go in your prompt box.
 - **The first handoff says what to do with it.** Until an agent has picked one up, Needs
   you on the page has the words, with **Copy**. The panel has **pick up** for that.
+- **A task you take yourself stays yours** until you finish it or give it back. The board
+  took it back after 15 minutes at a terminal, or 4 hours on the page, and offered it to
+  an agent. Agents keep their time limit.
+- **`board setup` says how to see the board now**: `board open`, before any restart.
+- **`board add` at a terminal says what to tell your agent**, until one has worked on the board.
+- **Plainer words**: a claim that ran out says the agent `went quiet`, not `lease of … expired`,
+  and `board show` gives your local time.
 - **You are `you` on the page**, everywhere. Its messages called you `human`.
 - **`board setup` ends with what to say**: to see the board, and to put an agent to work.
 - **A shorter README.** It has what a newcomer needs. Every setting, block and
