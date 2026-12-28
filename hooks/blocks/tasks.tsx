@@ -1,6 +1,6 @@
 import type { Note, Task } from '../../types'
 import { apart, pressable, type Block, type Ctx } from './types'
-import { branchOf, commitOf, goingQuiet, handedOffBy, handoffWaiting, heldFor, lastCheck, tilde } from './attention'
+import { agentWorked, branchOf, commitOf, goingQuiet, handedOffBy, handoffWaiting, heldFor, lastCheck, tilde } from './attention'
 import { YELLOW } from './board'
 import { KINDS, LOGO, PRESS } from './colours'
 
@@ -49,6 +49,9 @@ export function takeUp(c: Ctx, t: Task, key: string, label: 'start' | 'pick up')
   const title = t.title.replace(/\s+/g, ' ').trim().slice(0, 200)
   return pressable(c, key, () => c.act.askClaude(`${label === 'start' ? 'Start' : 'Pick up'} ${t.id}: ${title}`), <Text color={PRESS}>{label}</Text>)
 }
+
+// What puts an agent to work, as the page, setup and the README say it.
+const PUT_TO_WORK = 'take the next task on the board and do it'
 
 // `kindW`: the width of the kind column after the ID, 0 when the group has no kinds.
 function Row(c: Ctx, t: Task, kindW = 0) {
@@ -405,6 +408,14 @@ export const tasks: Block = {
             {groups.map(([name, list], i) => Group(inner, name, list, i === groups.length - 1, kindW))}
           </Box>
         )}
+        {/* Until an agent has worked here: how to put one to work. Pressed, the
+            words go in the prompt box, as start and pick up do. */}
+        {tasksOpen && ready.length && !agentWorked(c.tasks) ? (
+          <Box key="tell-box" marginTop={1} paddingLeft={2} flexWrap="wrap" columnGap={2}>
+            <Text dimColor>Tell Claude:</Text>
+            {pressable(c, 'tell', () => c.act.askClaude(PUT_TO_WORK), <Text color={PRESS} hover={{ underline: true }}>{`"${PUT_TO_WORK}"`}</Text>)}
+          </Box>
+        ) : null}
       </Box>
     )
   },

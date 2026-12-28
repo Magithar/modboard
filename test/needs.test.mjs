@@ -36,5 +36,5 @@ test('All clear names only what was checked', () => {
 
 test("the board's tasks carry it, with who stopped partway", () => {
   const t = { id: 'T-001', title: 'Login', status: 'todo', claim: null, notes: [{ at: '', by: 'codex 1', text: 'HANDOFF: half done' }] }
-  assert.deepEqual(tasksBlock([t]).data.needs.items, [{ kind: 'task', level: 'review', id: 'T-001', text: 'Login', by: 'codex 1' }])
+  assert.deepEqual(tasksBlock([t]).data.needs.items, [{ kind: 'task', level: 'review', id: 'T-001', text: 'Login', by: 'codex 1', say: 'pick up T-001 from its handoff' }])
 })

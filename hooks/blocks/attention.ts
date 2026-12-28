@@ -29,6 +29,11 @@ export function heldFor(since: string | undefined, now: number) {
 export const goingQuiet = (t: Task, now: number) =>
   t.status === 'claimed' && t.claim !== null && Date.parse(t.claim.expiresAt) - now < QUIET_MS
 
+// Whether any agent has worked on this board yet, as lib/block-data.mjs has it
+// for the page: the person is `human`, and `board` is the board itself.
+const isAgent = (name?: string) => !!name && name !== 'human' && name !== 'board'
+export const agentWorked = (tasks: Task[]) => tasks.some(t => isAgent(t.claim?.owner) || t.notes.some(n => isAgent(n.by)))
+
 // The last check that passed on a task, if any agent recorded one.
 export const lastCheck = (t: Task): Note | undefined => [...t.notes].reverse().find(n => n.check)
 

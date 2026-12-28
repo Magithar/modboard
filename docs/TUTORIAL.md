@@ -265,7 +265,7 @@ the chat, in the app's own browser. To have that browser start the page itself,
 machine's paths, so keep it out of git. The same board shows in Codex,
 Claude Desktop and Antigravity too: [docs/HOSTS.md](HOSTS.md) says how.
 
-<img src="page-wide.png" alt="The page: Needs you with two tasks stopped partway; Tasks with four in progress, yours with Note, Release and Done, two unfinished handoffs, each with where, path and files, and Ready with Add task; Clock, Weather and Timer beside it; From task.md under it, with its priorities and kinds to pick from"/>
+<img src="page-wide.png" alt="The page: Needs you with two tasks stopped partway, the first with what to tell your agent and Copy; Tasks with four in progress, yours with Note, Release and Done, two unfinished handoffs, each with where, path and files, and Ready with Add task; Clock, Weather and Timer beside it; From task.md under it, with its priorities and kinds to pick from"/>
 
 ---
 

@@ -65,6 +65,20 @@ test('tasks: until an agent has worked, the page is told so; a person taking or 
   assert.equal(tasksBlock([task('T-1')], { me: 'human' }).actions[0].label, "I'll do it")
 })
 
+test('tasks: the words that have an agent pick up a handoff, on the first one, until an agent has', () => {
+  const left = (id, ...after) => task(id, { notes: [{ at: 'a', by: 'claude 1', text: 'HANDOFF: half; the rest' }, ...after] })
+  const says = tasks => tasksBlock(tasks, { me: 'human' }).data.needs.items.map(i => i.say)
+  const by = who => ({ at: 'b', by: who, text: 'on it' })
+  const held = who => task('T-9', { status: 'claimed', claim: { owner: who }, notes: left('T-9').notes })
+  assert.deepEqual(says([left('T-1'), left('T-2')]), ['pick up T-1 from its handoff', undefined])
+  // The person picking one up isn't an agent doing it.
+  assert.deepEqual(says([left('T-1'), held('human')]), ['pick up T-1 from its handoff'])
+  assert.deepEqual(says([left('T-1'), held('codex 1')]), [undefined])
+  assert.deepEqual(says([left('T-1'), { ...left('T-2', by('codex 1')), status: 'done' }]), [undefined])
+  // An archived task has lost the notes that would say.
+  assert.deepEqual(says([left('T-1'), task('T-2', { status: 'done', archived: true, notes: [by('human')] })]), [undefined])
+})
+
 test('tasks: who is live, a handoff the board wrote, and done tasks that ring', () => {
   const b = tasksBlock(
     [

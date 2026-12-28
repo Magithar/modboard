@@ -98,6 +98,8 @@
   .need .id { font-variant-numeric: tabular-nums }
   .need .by { color: var(--mb-warn) }
   .need .detail, .need .how { font-size: 14px; overflow-wrap: anywhere }
+  .need .detail q { color: var(--mb-fg) }
+  .need .detail.words { margin-top: 4px }
   /* The fix, where a task has its button: as wide copied as before, so nothing
      moves. On a narrow card it goes under the words. */
   .need > button { align-self: center; min-width: 152px; margin-left: 8px }
@@ -132,7 +134,7 @@
   /* Until an agent has worked here: what to tell one, under what is ready. */
   .tell { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-top: 14px; color: var(--mb-muted) }
   .tell q { color: var(--mb-fg); font-weight: 500 }
-  .tell button { min-width: 86px }
+  .tell button, .need > button.short { min-width: 86px }
   /* Moving a block: it lifts off the board and follows the pointer, and the
      others slide out of its way. */
   /* Sizing a card: an edge is a handle, the left one for a card in the last
@@ -1090,24 +1092,7 @@ function tellAgent() {
   const row = el('div', 'tell')
   const words = el('span', '', 'Tell your agent: ')
   words.append(el('q', '', PUT_TO_WORK))
-  const copied = copiedId === 'tell'
-  const b = el('button', 'act', copied ? '✓ Copied' : 'Copy')
-  b.title = 'Paste it in your agent’s chat'
-  b.dataset.fold = 'tell'
-  b.onclick = async () => {
-    try {
-      await copyText(PUT_TO_WORK)
-    } catch {
-      return say("couldn't copy here; select the words instead", 'error')
-    }
-    copiedId = 'tell'
-    redrawNow()
-    setTimeout(() => {
-      if (copiedId === 'tell') copiedId = null
-      redrawNow()
-    }, 2000)
-  }
-  row.append(words, b)
+  row.append(words, sayButton(PUT_TO_WORK, 'tell'))
   return row
 }
 
@@ -1292,6 +1277,26 @@ function needFix(n, where = 'need') {
   }
   return b
 }
+// Copies words to say to an agent; ✓ Copied for a moment. key: which one it is.
+function sayButton(words, key) {
+  const b = el('button', 'act short', copiedId === key ? '✓ Copied' : 'Copy')
+  b.title = 'Paste it in your agent’s chat'
+  b.dataset.fold = key
+  b.onclick = async () => {
+    try {
+      await copyText(words)
+    } catch {
+      return say("couldn't copy here; select the words instead", 'error')
+    }
+    copiedId = key
+    redrawNow()
+    setTimeout(() => {
+      if (copiedId === key) copiedId = null
+      redrawNow()
+    }, 2000)
+  }
+  return b
+}
 function drawNeeds(needs) {
   const box = document.getElementById('needs')
   const items = Array.isArray(needs?.items) ? needs.items : []
@@ -1318,6 +1323,13 @@ function drawNeeds(needs) {
     const next = n.fix === COPY_PERMISSIONS && copiedId === `need:${n.text}`
     if (next || n.detail) words.append(el('div', 'detail', next ? 'Now paste it in Claude Code' : n.detail))
     row.append(dot, words)
+    // Until an agent has picked up a handoff: the words that have one do it.
+    if (n.say) {
+      const tell = el('div', 'detail words', 'Tell your agent: ')
+      tell.append(el('q', '', n.say))
+      words.append(tell)
+      row.append(sayButton(n.say, `say:${n.id}`))
+    }
     if (n.fix) (n.fix === COPY_PERMISSIONS ? row : words).append(needFix(n))
     return row
   })

@@ -1176,6 +1176,33 @@ test('an empty board has one thing to do: the first task, in words to say', asyn
   expect(shown.some(t => /in progress|All clear/.test(t))).toBe(false)
 })
 
+test('until an agent has worked, the panel has the words that put one to work, and a press writes them', async ($, on) => {
+  const words = '"take the next task on the board and do it"'
+  const show = async (tasks: any[]) => {
+    host(on, tasks)
+    await $.session.start(START)
+    return $.ui.mount({ plugin: 'modboard', surface: 'terminal', ...PANE } as any)
+  }
+  let box = ''
+  on('prompt.read' as any, () => ({ value: { text: box, cursor: 0 } }) as any)
+  on('prompt.fill', (_$, e: any) => ((box = e.text), { isFilled: true }) as any)
+  const ui = await show([task('T-001', 'todo')])
+  expect((await texts(ui)) as string[]).toEqual(expect.arrayContaining(['▸ Ready', 'Tell Claude:', words]))
+  await ui.press({ key: 'tell' })
+  expect(box).toBe('take the next task on the board and do it')
+})
+
+for (const [why, tasks] of [
+  ['an agent holds a task', [task('T-001', 'todo'), task('T-002', 'claimed', 'codex')]],
+  ['nothing is ready', [task('T-001', 'claimed', 'human')]],
+] as const)
+  test(`how to put an agent to work is not said when ${why}`, async ($, on) => {
+    host(on, [...tasks])
+    await $.session.start(START)
+    const ui = await $.ui.mount({ plugin: 'modboard', surface: 'terminal', ...PANE } as any)
+    expect((await texts(ui)) as string[]).not.toContain('Tell Claude:')
+  })
+
 test('one task reads as one task', QUIET, async ($, on) => {
   host(on, [task('T-001', 'todo')])
   await $.session.start(START)

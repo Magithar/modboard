@@ -217,7 +217,7 @@ buttons: **Add task**, **I'll do it** to take one yourself, then Note, Release a
 Needs you and Tasks; **Show the whole board** has the rest.
 
 <p align="center">
-  <img src="docs/page-chat.png" width="480" alt="The board as it opens in a chat: Needs you with one task stopped partway; Tasks with two in progress, yours with Note, Release and Done, one unfinished with its handoff, one ready with I'll do it, Add task, and Done folded; then the button Show the whole board"/>
+  <img src="docs/page-chat.png" width="480" alt="The board as it opens in a chat: Needs you with one task stopped partway, with what to tell your agent and Copy; Tasks with two in progress, yours with Note, Release and Done, one unfinished with its handoff, one ready with I'll do it, Add task, and Done folded; then the button Show the whole board"/>
 </p>
 
 ### In your browser
@@ -227,7 +227,7 @@ desktop app the page opens beside your chat, in Claude's own browser; in a
 terminal, in your default one. Outside Claude Code, run `board open`. It's the
 same page, on this machine only.
 
-![The page: Needs you with two tasks stopped partway; Tasks with four in progress, yours with Note, Release and Done, two unfinished handoffs, each with where, path and files, and Ready with Add task; Clock, Weather and Timer beside it; From task.md under it, with its priorities and kinds to pick from](docs/page-wide.png)
+![The page: Needs you with two tasks stopped partway, the first with what to tell your agent and Copy; Tasks with four in progress, yours with Note, Release and Done, two unfinished handoffs, each with where, path and files, and Ready with Add task; Clock, Weather and Timer beside it; From task.md under it, with its priorities and kinds to pick from](docs/page-wide.png)
 
 **Edit** picks what shows. [More about the page](docs/REFERENCE.md#the-page).
 

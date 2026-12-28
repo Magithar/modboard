@@ -49,10 +49,10 @@ test('the text renderer draws every view as words, not raw data', () => {
   assert.match(blocksText([{ ...SAMPLES.line, type: 'chart', data: { n: 1 } }]), /\{"n":1\}/)
 })
 
-test('the words that put an agent to work are the same on the page, in setup and in the README', () => {
+test('the words that put an agent to work are the same on the page, in the panel, in setup and in the README', () => {
   const words = 'take the next task on the board and do it'
   const flat = file => fs.readFileSync(new URL(`../${file}`, import.meta.url), 'utf8').replace(/\s+/g, ' ')
-  for (const file of ['lib/web/board.html', 'bin/board.mjs', 'README.md']) assert.ok(flat(file).includes(words), file)
+  for (const file of ['lib/web/board.html', 'hooks/blocks/tasks.tsx', 'bin/board.mjs', 'README.md']) assert.ok(flat(file).includes(words), file)
 })
 
 test('every ready-made block names a view the renderers draw', () => {
@@ -193,9 +193,9 @@ function tasksPage() {
     all(c) { return [...(this.cls.split(' ').includes(c) ? [this] : []), ...this.kids.flatMap(k => k.all(c))] },
   })
   const page = new Function(
-    'el', 'localStorage', 'redrawNow', 'act', 'note', 'adding', 'actionButton', 'addButton',
+    'el', 'localStorage', 'redrawNow', 'act', 'note', 'adding', 'actionButton', 'addButton', 'sayButton',
     `let noteKept; ${groups}; return { ${view} }`,
-  )(el, { getItem: () => null, setItem() {} }, () => {}, () => {}, null, null, a => el('button', 'act', a.label), () => el('button', 'add', '+ Add task'))
+  )(el, { getItem: () => null, setItem() {} }, () => {}, () => {}, null, null, a => el('button', 'act', a.label), () => el('button', 'add', '+ Add task'), () => el('button', 'act', 'Copy'))
   return block => {
     const h2 = el('h2', '', 'Tasks')
     const body = Object.assign(el('section'), { querySelector: () => h2 })
@@ -418,6 +418,14 @@ test('Needs you on the page: the panel\'s limit, its words, and a fix to press',
   await box.all('act')[0].onclick()
   draw(risky)
   assert.deepEqual([copied, said.length, box.all('need')[0].words], [['/permissions'], 1, 'risky Now paste it in Claude Code ✓ Copied'])
+  // Until an agent has picked up a handoff, the words that have one do it, and a button that copies them.
+  const teach = { items: [{ ...task(1), say: 'pick up T-001 from its handoff' }, task(2)], checked: [] }
+  draw(teach)
+  assert.deepEqual(box.all('need').map(n => n.words), ['T-001 half done stopped partway by codex 1 Tell your agent:  pick up T-001 from its handoff Copy', 'T-002 half done stopped partway by codex 1'])
+  await box.all('act')[0].onclick()
+  draw(teach)
+  assert.equal(copied.at(-1), 'pick up T-001 from its handoff')
+  assert.equal(box.all('act')[0].words, '✓ Copied')
   // The panel's own words and limit, so a change there is made here too.
   const panel = fs.readFileSync(new URL('../hooks/blocks/needs.tsx', import.meta.url), 'utf8') + fs.readFileSync(new URL('../hooks/blocks/access.tsx', import.meta.url), 'utf8')
   for (const words of ['const SHOWN = 3', 'more unfinished', 'stopped partway', "'Copy /permissions'"]) assert.ok(panel.includes(words), words)

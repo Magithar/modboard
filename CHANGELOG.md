@@ -53,6 +53,9 @@ modboard was called agent-board until 0.5.0.
   board, the words to tell it are under your ready tasks, with **Copy**. **Claim** is
   now **I'll do it**: it gives the task to you, so an agent asked for the next one
   found nothing.
+- **The panel says it too**: press the words and they go in your prompt box.
+- **The first handoff says what to do with it.** Until an agent has picked one up, Needs
+  you on the page has the words, with **Copy**. The panel has **pick up** for that.
 - **You are `you` on the page**, everywhere. Its messages called you `human`.
 - **`board setup` ends with what to say**: to see the board, and to put an agent to work.
 - **A shorter README.** It has what a newcomer needs. Every setting, block and

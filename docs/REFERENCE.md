@@ -41,9 +41,10 @@ The board in your own browser, updated the moment it changes: who's on what,
 the blocks you turned on, and buttons that act for you (`BOARD_AGENT`, else
 `human`): **Add task**, **I'll do it** to take a task yourself, then Note, Release
 and **Done**, which asks how you checked it. Until an agent has worked on the
-board, it also has the words that put one to work, with **Copy**. It's the same page the apps draw.
+board, it also has the words that put one to work, with **Copy**. Until one has
+picked up a handoff, **Needs you** has the words for that. It's the same page the apps draw.
 
-![The page: Needs you with two tasks stopped partway; Tasks with four in progress, yours with Note, Release and Done, two unfinished handoffs, each with where, path and files, and Ready with Add task; Clock, Weather and Timer beside it; From task.md under it, with its priorities and kinds to pick from](page-wide.png)
+![The page: Needs you with two tasks stopped partway, the first with what to tell your agent and Copy; Tasks with four in progress, yours with Note, Release and Done, two unfinished handoffs, each with where, path and files, and Ready with Add task; Clock, Weather and Timer beside it; From task.md under it, with its priorities and kinds to pick from](page-wide.png)
 
 - **Nothing to stop.** `board open` opens the page already running for this
   project, or starts one, which stops by itself 10 minutes after you close the
@@ -147,7 +148,7 @@ Code tab it's in the side panel's **Plugin** tab.
 | **Tasks** | the heading over every task group. Click it to fold them all away; it then shows the totals (`3 in progress · 5 ready · 21 done`) |
 | **In progress** | who is on what, and for how long (`claude 4 · 12 m`). `codex 1 · idle` in yellow: no note or heartbeat for most of its claim's time |
 | **Unfinished** | work stopped partway, each folded to its title. Press the title for the handoff as points, then `where` (branch and commit), `path` (the worktree; press it to put a `cd` to it on the clipboard), `files` (what the work changed) and `check` (the last check that passed). Press it again to fold these away |
-| **Ready** | what anyone can claim now. **start** beside one, or **pick up** beside unfinished work, writes `Start T-009: Add export to CSV` in the prompt box, after anything you've typed: press Enter and Claude takes it |
+| **Ready** | what anyone can claim now. **start** beside one, or **pick up** beside unfinished work, writes `Start T-009: Add export to CSV` in the prompt box, after anything you've typed: press Enter and Claude takes it. Until an agent has worked on the board, the words that put one to work are under the groups: press them the same way |
 | **Waiting** | what can't start yet, each with the task it waits on |
 | **Done** | the last five finished, who finished each and how long ago; the rest open in the browser |
 | **From task.md** | what's left in [your task.md](#your-taskmd), if the project has one |
