@@ -3,6 +3,7 @@
 
 import http from 'node:http'
 import net from 'node:net'
+import fs from 'node:fs'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 
@@ -321,4 +322,11 @@ test("the dashboard's Timer block starts, stops and takes its ring through its t
   assert.deepEqual((await post({ timerTake: 1 })).body.said, { ring: false }, 'rung once')
   assert.equal((await post({ off: 'all', note: 'x' })).status, 409, 'a note only with timer')
   assert.equal((await post({ timer: 5 }, 'd'.repeat(48))).status, 403, 'not without the page\'s token')
+})
+
+// An on… handler that returns false cancels the key, so `e => e.key === 'Escape' && close()`
+// there stops every other key: nothing can be typed, and Tab and Return do nothing.
+test("the page's key handlers never cancel the keys they don't use", () => {
+  const page = fs.readFileSync(new URL('../lib/web/board.html', import.meta.url), 'utf8')
+  assert.doesNotMatch(page, /onkey(down|up|press) = \(?\w*\)? => [^{]/)
 })

@@ -1,8 +1,17 @@
-import type { Agent, ReadyBlock, ReadyValue, Reminder, SharedTimer, Task, TaskFile, Usage, Weather } from '../../types'
+// Blank rows between the pane's sections: one blank line, with no rule. The
+// desktop draws a blank row as half a line, so two make one there.
+export const apart = (surface: string) => (surface === 'desktop' ? 2 : 1)
+
+import type { Agent, AskAbout, ReadyBlock, ReadyValue, Reminder, SharedTimer, Task, TaskFile, Usage, Weather } from '../../types'
 
 // What every block draws from. `ui` is the surface's own element table.
 export type Ctx = {
-  ui: { Box: any; Text: any; Button: any }
+  // Svg is there on every surface but the terminal.
+  ui: { Box: any; Text: any; Button: any; Link: any; Svg?: any }
+  // Yellow in the person's colours, as an image needs it: an exact colour.
+  alertInk: string
+  // Where it is drawn: 'terminal', 'desktop'.
+  surface: string
   width: number
   now: number
   who: string
@@ -44,7 +53,8 @@ export type Ctx = {
   reminders: Reminder[]
   // The shared timer, or null; and the length the Timer's button is on.
   timer: SharedTimer | null
-  timerLength: number
+  // Whether the Timer draws inside Clock: when both are ticked.
+  timerInClock: boolean
   // Whether the weather has a place; without one the clock says how to give it.
   located: boolean
   // The block just moved on the Order screen, lit for a moment.
@@ -53,14 +63,26 @@ export type Ctx = {
   // then old. The work block says it under its title; the pane says it on
   // top when work isn't the first block.
   problem: string
+  // The agent just set to ask first, for as long as undo is offered, or null.
+  asked: Asked | null
+  // The same for folders just cleaned up: how many, and its snapshot.
+  tidied: Tidied | null
   // Ready-made blocks that are on, in the registry's order, and each one's
   // last line (see lib/ready-blocks.mjs).
   ready: ReadyBlock[]
+  // Ones read only for Needs you, their own block off.
+  watched: ReadyBlock[]
   readyValues: Record<string, ReadyValue>
   // What a pressed block can do: each switches the session the way the
   // matching slash command would.
-  act: { nextModel: () => Promise<void>; nextEffort: () => Promise<void>; toggleTaskfile: () => Promise<void>; nextTier: () => Promise<void>; nextKind: () => Promise<void>; toggleGroup: (name: string) => Promise<void>; toggleTask: (id: string) => Promise<void>; showGroup: (name: string) => Promise<void>; compact: () => Promise<void>; openBoard: () => Promise<void>; openBlocks: () => Promise<void>; copyPath: (id: string, path: string, surface: string) => Promise<void>; copy: (key: string, text: string, surface: string, instead: string) => Promise<void>; stopAlarm: () => Promise<void>; nextTimerLength: () => Promise<void>; startTimer: () => Promise<void>; stopTimer: () => Promise<void> }
+  act: { nextModel: () => Promise<void>; nextEffort: () => Promise<void>; toggleTaskfile: () => Promise<void>; nextTier: () => Promise<void>; nextKind: () => Promise<void>; toggleGroup: (name: string, open?: boolean) => Promise<void>; toggleTask: (id: string) => Promise<void>; compact: () => Promise<void>; openBoard: () => Promise<void>; openPage: (surface: string) => Promise<void>; openBlocks: () => Promise<void>; askClaude: (text: string) => Promise<void>; copyPath: (id: string, path: string, surface: string) => Promise<void>; copy: (key: string, text: string, surface: string, instead: string) => Promise<void>; openPermissions: (surface: string) => Promise<void>; openCodexConfig: (key: string, surface: string) => Promise<void>; askFirst: (agent: string, id: string, commands: AskAbout[]) => Promise<void>; undoAskFirst: () => Promise<void>; tidy: (agent: string, id: string) => Promise<void>; undoTidy: () => Promise<void>; stopAlarm: () => Promise<void>; setAlarm: () => Promise<void>; clearAlarm: (at: string) => Promise<void>; setCity: () => Promise<void>; startTimer: (min: number) => Promise<void>; askTimer: () => Promise<void>; stopTimer: () => Promise<void> }
 }
+
+// What `Ask me first` changed: the commands it asks about (none named when it
+// was all of them), and allowctl's snapshot of the settings before it.
+export type Asked = { agent: string; about: string; snapshot: string; at: number }
+
+export type Tidied = { count: number; snapshot: string; at: number }
 
 export type CommandState = { ok: number | null; failing: number | null }
 
@@ -84,12 +106,28 @@ export type Block = {
   listed?: false
   band?: (c: Ctx) => BandForm[] | null
   pane?: (c: Ctx) => any
+  // For one under a ▾ heading: whether it is open now. Folded ones sit together
+  // as a list. One without it has no arrow, and is set in to line up with those.
+  open?: (c: Ctx) => boolean
   // A bar block's figures for the Limits heading when it is folded:
-  // "context 72%". Each comes with its percent, which colours it.
-  brief?: (c: Ctx) => { name: string; percent: number }[]
+  // "context 72%". Each comes with its percent, which colours it, and, when
+  // it runs low, with when it is back (`after`), said while there's room.
+  brief?: (c: Ctx) => { name: string; percent: number; after?: string }[]
 }
 
 // A run of text that never wraps, and its width.
 export function words(Text: any, text: string, props: Record<string, unknown> = {}): BandForm {
   return { tree: <Text {...props} wrap="truncate">{text}</Text>, width: [...text].length }
+}
+
+// A line of text to press that starts in the same column as plain text. The
+// desktop draws a plain Button as its own, set in from the left; around a Box
+// it draws no button of its own. The terminal is the other way round: there a
+// Button around a Box is what moves over, so it keeps the plain one.
+export function pressable({ ui: { Box, Button }, surface }: Ctx, key: string, press: (e: { surface: string }) => unknown, text: any) {
+  return (
+    <Button key={key} plain onPress={press}>
+      {surface === 'desktop' ? <Box>{text}</Box> : text}
+    </Button>
+  )
 }

@@ -1,7 +1,7 @@
-// Draws pictures of the /board pane for the README with headless Chrome, in
+// Draws pictures of the /board pane for the README and docs/REFERENCE.md with headless Chrome, in
 // the look of the pane in a terminal: the same background, font and colours,
 // and the text each block draws, as the mod lays it out.
-//   node docs/pane.mjs [pane-board] [pane-done] [pane-all] [blocks-list] [blocks-order] [pane-clock] [clock-ringing] [pane-checks] [taskfile-p0] [taskfile-all]
+//   node docs/pane.mjs [pane-board] [pane-done] [pane-all] [blocks-list] [blocks-order] [pane-clock] [clock-ringing] [pane-checks] [pane-access] [taskfile-p0] [taskfile-all]
 //
 // The pixel clock's digits are drawn as cells, not font glyphs, so the half
 // blocks meet as they do in a terminal.
@@ -52,20 +52,24 @@ const rule = () => line([[' '], ['─'.repeat(COLS - 2), 'rule']])
 // Shown capitalised, as the list draws them; settings keep the lowercase names.
 const TICKED = [
   ['Tasks', "who's doing what", true],
-  ['Todo', 'your task.md', true],
-  ['Pixel-clock', 'big clock, weather, alarm', true],
-  ['Agents', 'who is live', false],
+  ['From task.md', "what's left in your task file", true],
+  ['Clock', 'time, weather and alarms', true],
+  ['Timer', 'a countdown, the same on every board', false],
+  ['Agents', 'who is connected', false],
 ]
 const PROJECT = [
-  ['Branch', 'current git branch', true],
-  ['Changes', 'working tree changes', true],
-  ['Ci', 'latest GitHub Actions run on this branch', true],
-  ['Prs', 'your open pull requests and reviews', false],
-  ['Tests', 'last test result agents recorded', false],
+  ['Branch', "the git branch you're on", true],
+  ['Git Changes', 'files changed and not committed yet', true],
+  ['CI', 'whether the last GitHub check passed', true],
+  ['Pull Requests', 'your open pull requests and reviews', false],
+  ['Tests', 'the last test result an agent saved', false],
 ]
-const tick = ([name, about, on]) => line([['   '], [`${on ? '[x]' : '[ ]'} ${name.padEnd(13)}${about}`, on ? 'cap' : 'dim']])
+// Only the tick is orange; the name is plain, the description grey.
+const tick = ([name, about, on]) => line([['   '], [on ? '[x]' : '[ ]', on ? 'cap' : 'dim'], [` ${name.padEnd(15)}`, on ? '' : 'dim'], [about, 'dim']])
 const tabs = (on, note) => [
-  line([[' '], ['Blocks', on === 'blocks' ? 'bold' : 'dim'], ['    '], ['Order', on === 'order' ? 'bold' : 'dim']], note ? [[note, 'warn'], [' ']] : []),
+  line([[' '], ['‹ back to the board', 'press']]),
+  blank(),
+  line([[' '], ['Blocks', on === 'blocks' ? 'bold' : 'dim'], ['    '], ['Order', on === 'order' ? 'bold' : 'dim'], ['    '], ['Look', 'dim']], note ? [[note, 'dim'], [' ']] : []),
   line([[on === 'blocks' ? ' ━━━━━━' : `${' '.repeat(11)}━━━━━`, 'cap']]),
 ]
 
@@ -79,40 +83,55 @@ const clockColumn = (time, rows, { ringing } = {}) => {
 // A task row: ID, kind in its column, title, and who at the right end.
 // A title with a handoff is bold with the headings' arrow (open or folded).
 const KIND = { feature: 'feature', bug: 'bug', review: 'review' }
-const task = (id, kind, title, who, { warn, handoff } = {}) =>
+const task = (id, kind, title, who, { warn, handoff, held, take } = {}) =>
   line(
     [['    '], [id, 'dim'], ['  '], [(kind ?? '').padEnd(9), kind ? KIND[kind] : ''], ...(handoff ? [[`${handoff === 'open' ? '▾' : '▸'} ${title}`, 'bold']] : [[title]])],
-    [[who, warn ? 'warn' : 'dim']],
+    [[who, warn ? 'warn' : 'dim'], ...(held ? [[` · ${held}`, 'dim']] : []), ...(take ? [[who ? '  ' : ''], [take, 'press']] : [])],
   )
 // Under a handoff, lined up with the title's words past its arrow: its
 // points, then its facts.
 // Two more columns in: the groups sit under the Tasks heading.
 const UNDER = ' '.repeat(2 + 2 + 7 + 9 + 2)
 const point = text => line([[UNDER], [`· ${text}`, 'dim']])
-const fact = (label, value) => line([[UNDER], [label.padEnd(7), 'dim'], [value]])
+const fact = (label, value, cls) => line([[UNDER], [label.padEnd(7), 'dim'], [value, cls]])
 // A Limits row: label, a 10-cell bar, the figure, then what goes with it.
 const bar = (label, pct, after, cls = 'dim') => {
   const n = Math.round(pct / 10)
-  return line([['  '], [label.padEnd(13), 'dim'], ['▓'.repeat(n)], ['░'.repeat(10 - n), 'dim'], [`${pct}%`.padStart(5)], ['   '], [after, cls]])
+  return line([['  '], [label.padEnd(10), 'dim'], ['▓'.repeat(n)], ['░'.repeat(10 - n), 'dim'], [`${pct}%`.padStart(5)], ['   '], [after, cls]])
 }
 
 // The three pane pictures share one board: its top, In progress, and the
 // groups, folded or open.
 const heading = (title, count, open) => line([['  '], [`${open ? '▾' : '▸'} ${title}`, 'bold'], [` · ${count}`, 'dim']])
-// The tasks block's title, then its Tasks line: the board page's three totals.
-const title = () => line([['modBOARD', 'okbold'], [' · claude 1', 'dim']])
-// The Tasks heading folds every group, as Limits does; the totals stay beside it.
-const totals = (working, waiting, done) => line([['▾ Tasks', 'bold'], [' · ', 'dim'], [`${working} in progress`, working ? 'ok' : 'dim'], [` · ${waiting} waiting · ${done} done`, 'dim']])
+// The panel's title, then the Tasks heading.
+// At its right end, what opens it in the browser: blue, as everything to press is.
+const title = () => line([['modBOARD', 'okbold'], [' · claude 1', 'dim']], [['open in browser ›', 'press'], [' ']])
+// The Tasks heading folds every group, as Limits does; open, each counts its own.
+const tasksHead = () => line([['▾ Tasks', 'bold']])
+// What waits on a person comes first, under the title (hooks/blocks/needs.tsx).
+const need = (id, title, by) => {
+  const what = [['  '], ['● ', 'warn'], [`${id} `, 'dim'], [title]]
+  const who = [[`stopped partway by ${by}`, 'warn'], ['   '], ['pick up', 'press']]
+  const long = [...what, ['   '], ...who].reduce((n, [t]) => n + t.length, 0) > COLS - 2
+  // Too long for one line, who stopped and pick up go under the title together.
+  return long ? line(what) + line([['    '], ...who]) : line([...what, ['   '], ...who])
+}
+const NEEDS = [
+  line([['  '], ['Needs you', 'bold']]),
+  need('T-005', 'Ghost task: settings screen', 'claude 1'),
+  blank(),
+  need('T-008', 'Fix login redirect', 'codex 1'),
+  blank(),
+]
 const TOP = [
   title(),
   blank(),
-  totals(3, 10, 6),
-  blank(),
+  ...NEEDS,
+  tasksHead(),
   heading('In progress', 3, true),
-  blank(),
-  task('T-002', 'feature', 'Set up the database', 'claude 4'),
+  task('T-002', 'feature', 'Set up the database', 'claude 4', { held: '12 m' }),
   task('T-006', 'feature', 'Add dark mode', 'codex 1 · idle', { warn: true }),
-  task('T-007', 'review', 'Review T-003: Cache API results', 'claude 2'),
+  task('T-007', 'review', 'Review T-003: Cache API results', 'claude 2', { held: '3 m' }),
   blank(),
 ]
 const NOT_STARTED = [
@@ -126,12 +145,11 @@ const NOT_STARTED = [
   ['T-016', 'feature', 'Keyboard shortcuts'],
 ]
 const DONE = [
-  ['T-004', 'feature', 'Add a test script', 'claude 4'],
-  ['T-001', 'feature', 'Add a login page', 'codex 1'],
-  ['T-003', 'bug', 'Fix the signup form', 'claude 2'],
-  ['T-017', null, 'Write the README', 'you'],
-  ['T-018', 'feature', 'Add a favicon', 'codex 1'],
-  ['T-019', 'review', 'Review T-001: Add a login page', 'claude 2'],
+  ['T-004', 'feature', 'Add a test script', 'claude 4', '8 m'],
+  ['T-001', 'feature', 'Add a login page', 'codex 1', '40 m'],
+  ['T-003', 'bug', 'Fix the signup form', 'claude 2', '1 h'],
+  ['T-017', null, 'Write the README', 'you', '3 h'],
+  ['T-018', 'feature', 'Add a favicon', 'codex 1', '1 d'],
 ]
 // The project's task.md: priority, kind (its #tag), item.
 const TODO = [
@@ -146,28 +164,28 @@ const TODO = [
   ['–', null, 'Keyboard shortcuts'],
 ]
 // To do, as hooks/blocks/taskfile.tsx draws it: the heading with the
-// priority's button and, open, the tags button; every row its priority, then
-// its kind in a column as wide as the longest shown, then the item; under the
+// count and, open, the priority's button and the tags button;
+// every row its priority (under "all" only), then its kind in a column as wide as the longest shown, then the item; under the
 // list, the file it came from.
-const todo = (tier, { open = true } = {}) => {
+const todo = (tier, { open = true, cols = COLS } = {}) => {
   const items = TODO.filter(([p]) => tier === 'all' || p === tier)
-  const head = line([[`${open ? '▾' : '▸'} To do`, 'bold'], [' · 9 open', 'dim'], ['   '], [tier, 'bold'], ...(open ? [['   '], ['all tags', 'bold']] : [])])
+  const head = line([[`${open ? '▾' : '▸'} From TASKS.md`, 'bold'], [open ? (items.length < TODO.length ? ` · ${items.length} of ${TODO.length} open` : ` · ${TODO.length} open`) : ` · ${TODO.length} open · 3 P0`, 'dim'], ...(open ? [['   '], [tier, 'bold'], ['   '], ['all tags', 'bold']] : [])])
   if (!open) return [head]
   const kindW = Math.max(0, ...items.map(([, k]) => k?.length ?? 0)) + 2
   return [
     head,
-    blank(),
-    ...items.map(([p, kind, item]) => line([[p.padEnd(4), 'dim'], [(kind ?? '').padEnd(kindW), KIND[kind] ?? 'dim'], [item]])),
-    blank(),
-    line([['from TASKS.md', 'dim']]),
+    ...items.map(([p, kind, item]) => {
+      const row = [['  '], ...(tier === 'all' ? [[p.padEnd(4), 'dim']] : []), [(kind ?? '').padEnd(kindW), KIND[kind] ?? 'dim'], [item]]
+      const gap = cols - 5 - row.reduce((n, [t]) => n + t.length, 0)
+      return line([...row, [' '.repeat(gap)], ['start', 'press']])
+    }),
   ]
 }
 const LIMITS = [
   line([['▾ Limits', 'bold']]),
+  bar('Context', 3, 'compact', 'press'),
   blank(),
-  bar('context', 3, 'compact', 'bold'),
-  blank(),
-  bar('5-hour limit', 21, 'resets 08:00'),
+  bar('5-hour', 21, 'resets 08:00'),
   blank(),
 ]
 
@@ -175,145 +193,145 @@ const PAGES = {
   'pane-board': [
     ...TOP,
     line([['  '], ['▾ Unfinished', 'bold'], [' · 2', 'dim']]),
-    blank(),
-    task('T-005', 'feature', 'Ghost task: settings screen', 'claude 1', { warn: true, handoff: 'open' }),
-    blank(),
+    task('T-005', 'feature', 'Ghost task: settings screen', 'claude 1', { warn: true, handoff: 'open', take: 'pick up' }),
     point('layout done in src/settings.tsx'),
     point("saving isn't wired yet"),
     blank(),
     fact('where', 'settings @ 4f2a9c1'),
-    blank(),
-    fact('path', '~/code/app-settings'),
-    blank(),
+    fact('path', '~/code/app-settings', 'press'),
     fact('files', 'src/settings.tsx, src/settings.css'),
-    blank(),
     fact('check', 'npm test passed at 4f2a9c1'),
     blank(),
-    task('T-008', 'bug', 'Fix login redirect', 'codex 1', { warn: true, handoff: 'folded' }),
+    task('T-008', 'bug', 'Fix login redirect', 'codex 1', { warn: true, handoff: 'folded', take: 'pick up' }),
     blank(),
-    heading('Not started', 8),
-    blank(),
+    heading('Ready', 8),
     heading('Done', 6),
     blank(),
-    rule(),
-    blank(),
     ...todo('P0', { open: false }),
+    line([['▸ Limits', 'bold'], [' · context 3% · 5-hour 21%', 'dim']]),
     blank(),
-    rule(),
-    blank(),
-    ...LIMITS,
   ],
   'pane-done': [
     ...TOP,
     heading('Unfinished', 2),
-    blank(),
-    heading('Not started', 8),
-    blank(),
+    heading('Ready', 8),
     heading('Done', 6, true),
-    blank(),
-    ...DONE.map(([id, kind, title, who]) => task(id, kind, title, who)),
-    blank(),
-    rule(),
+    ...DONE.map(([id, kind, title, who, held]) => task(id, kind, title, who, { held })),
+    line([['    '], ['… 1 more in the browser ›', 'press']]),
     blank(),
     ...todo('P0'),
-    blank(),
-    rule(),
     blank(),
     ...LIMITS,
   ],
   'pane-all': [
     ...TOP,
     heading('Unfinished', 2),
-    blank(),
-    heading('Not started', 8, true),
-    blank(),
-    ...NOT_STARTED.map(([id, kind, title]) => task(id, kind, title, '')),
+    heading('Ready', 8, true),
+    ...NOT_STARTED.map(([id, kind, title]) => task(id, kind, title, '', { take: 'start' })),
     blank(),
     heading('Done', 6),
     blank(),
-    rule(),
-    blank(),
     ...todo('all'),
-    blank(),
-    rule(),
     blank(),
     line([['▸ Limits', 'bold'], [' · context 3% · 5-hour 21%', 'dim']]),
     blank(),
   ],
   'blocks-list': [
-    ...tabs('blocks', 'saved · added pixel-clock'),
+    ...tabs('blocks', 'saved · Clock on, here and on the page'),
     blank(),
     ...TICKED.map(tick),
     // The groups below, each a row that opens or folds it.
     blank(),
-    line([[' '], ['▼ Project']]),
+    line([[' '], ['▾ Project', 'bold']]),
+    blank(),
     ...PROJECT.map(tick),
     blank(),
-    line([[' '], ['▶ Limits']]),
+    line([[' '], ['▸ Limits', 'bold'], [' · Plan, Context', 'dim']]),
     blank(),
   ],
   'blocks-order': [
     ...tabs('order', 'saved · order changed'),
     blank(),
-    ...['Pixel-clock', 'Tasks', 'Todo', 'Project', 'Limits'].map((name, at, all) =>
+    ...['Clock', 'Tasks', 'From task.md', 'Project', 'Limits'].map((name, at, all) =>
       line([
         ['   '],
-        [`${String(at + 1).padStart(2)}  ${name.padEnd(14)}`, at === 0 ? 'capbold' : ''],
+        [`${at + 1} ${name.padEnd(15)}`, at === 0 ? 'capbold' : ''],
         [' '],
         ['[ ▲ ]', at === 0 ? 'dim' : 'capbold'],
-        [' '],
+        ['   '],
         ['[ ▼ ]', at === all.length - 1 ? 'dim' : 'capbold'],
       ]),
     ),
     blank(),
   ],
-  // The clock first, as the order puts it; the tasks block, with its title,
-  // under the rule.
+  // Under the title, the clock first, as the order puts it, then Tasks.
   'pane-clock': [
+    title(),
+    blank(),
+    line([['✓ ', 'ok'], ['All clear · checked Tasks, CI, Access', 'dim']]),
+    blank(),
     line([['▾ Clock', 'bold']]),
     blank(),
     ...clockColumn('09:41', [
-      [['☁︎ 24°  Bengaluru', 'bold']],
-      [['partly cloudy · H 27°', 'dim']],
-      [['⏰ 18:00 · check the deploy', 'dim']],
+      [['☁︎ 24°', 'bold'], ['  Bengaluru', 'dim']],
+      [['Partly cloudy · High 27°', 'dim']],
+      [['⏰ 18:00 · check the deploy', 'dim'], ['  '], ['clear', 'press']],
     ]),
     blank(),
-    rule(),
-    blank(),
-    title(),
-    blank(),
-    totals(1, 2, 6),
-    blank(),
+    tasksHead(),
     line([['  '], ['▾ In progress', 'bold'], [' · 1', 'dim']]),
+    task('T-004', 'feature', 'Ship release', 'claude 2', { held: '12 m' }),
     blank(),
-    task('T-004', 'feature', 'Ship release', 'claude 2'),
-    blank(),
-    line([['  '], ['▸ Not started', 'bold'], [' · 2', 'dim']]),
-    blank(),
+    line([['  '], ['▸ Ready', 'bold'], [' · 2', 'dim']]),
     line([['  '], ['▸ Done', 'bold'], [' · 6', 'dim']]),
     blank(),
   ],
+  // Your own blocks first, by the names you gave them, then the ready-made ones.
   'pane-checks': [
     line([['▾ Project', 'bold']]),
+    ...[
+      ['e2e', ['✗ 1 failed, 41 passed · login', 'err']],
+      ['deploy', ['✓ live · v0.9.0', 'ok'], [' · not updating since 14:02', 'warn']],
+      ['Branch', ['main', 'dim']],
+      ['Changes', ['3 modified · 1 untracked', 'dim']],
+      ['CI', ['passed', 'ok'], [' · 12 min ago', 'dim']],
+      ['PRs', ['2 open · ', 'dim'], ['1 to review', 'warn'], [' · ', 'dim'], ['#41 approved', 'ok']],
+      ['Tests', ['passed', 'ok'], [' · npm test · 4 min ago · T-004', 'dim']],
+    ].map(([name, ...row]) => line([['  '], [name.padEnd(10), 'dim'], ...row])),
     blank(),
-    line([['  '], ['tests   ', 'dim'], ['✗ 1 failed, 41 passed · login', 'err']]),
+  ],
+  // Access opened, under the Needs you that has its reasons and its button.
+  'pane-access': [
+    title(),
     blank(),
-    line([['  '], ['ci      ', 'dim'], ['success', 'ok'], [' · 12 min ago', 'dim']]),
+    line([['  '], ['Needs you', 'bold']]),
+    line([['  '], ['● ', 'warn'], ['Claude can run 3 risky commands without asking']]),
+    ...[['find', 'can also delete files'], ['nohup', 'keeps running after the chat ends'], ['2', 'not a program, so probably a leftover']].map(([name, why]) => line([['    '], [name.padEnd(7)], [why, 'dim']])),
+    line([['    '], ['Ask me first ›', 'press']]),
     blank(),
-    line([['  '], ['deploy  ', 'dim'], ['✓ live · v0.9.0', 'ok'], [' · not updating since 14:02', 'warn']]),
+    line([['▾ Access', 'bold'], [' · 1 to fix above · 1 minor', 'dim']]),
+    line([['  '], ['● ', 'warn'], ['▸ Claude can run 3 risky commands without asking', 'bold']]),
+    blank(),
+    line([['  '], ['○ ', 'dim'], ['Codex still trusts 380 folders that are gone', 'dim']]),
+    line([['    '], ['Clean up ›', 'press']]),
+    blank(),
+    line([['  '], ['✓ ', 'ok'], ['Nothing to fix in Gemini and OpenCode', 'dim']]),
+    blank(),
+    line([['  '], ['Checked by ', 'dim'], ['allowctl', 'ok']]),
+    line([['  '], ["It can't check Cursor or Windsurf", 'dim']]),
     blank(),
   ],
   // To do on its own, narrow, for the task.md section.
-  'taskfile-p0': [...todo('P0'), blank()],
-  'taskfile-all': [...todo('all'), blank()],
+  'taskfile-p0': [...todo('P0', { cols: 51 }), blank()],
+  'taskfile-all': [...todo('all', { cols: 51 }), blank()],
   'clock-ringing': [
     line([['▾ Clock', 'bold']]),
     blank(),
     ...clockColumn(
       '14:02',
       [
-        [['☁︎ 24°  Bengaluru', 'bold']],
-        [['partly cloudy · H 27°', 'dim']],
+        [['☁︎ 24°', 'bold'], ['  Bengaluru', 'dim']],
+        [['Partly cloudy · High 27°', 'dim']],
         [['⏰ T-004 done · Ship release', 'warnbold'], ['  '], ['stop', 'okbold']],
       ],
       { ringing: true },
@@ -323,7 +341,7 @@ const PAGES = {
 }
 
 // The To do pictures are a block alone, narrower and without the pane's ✕.
-const NARROW = { 'taskfile-p0': 44, 'taskfile-all': 44 }
+const NARROW = { 'taskfile-p0': 53, 'taskfile-all': 53 }
 const names = process.argv.slice(2).length ? process.argv.slice(2) : Object.keys(PAGES)
 for (const name of names) {
   const lines = PAGES[name]
@@ -338,8 +356,8 @@ font:13.5px/${LINE}px Menlo,"SF Mono",monospace;color:#e6e6e6;white-space:pre}
 .l{height:${LINE}px}
 .dim{color:#9a9a9a} .bold{font-weight:700;color:#f2f2f2} .ok{color:#5fd068} .okbold{color:#5fd068;font-weight:700}
 .cap{color:#F27238} .capbold{color:#F27238;font-weight:700} .warn{color:#f2c200} .warnbold{color:#f2c200;font-weight:700}
-.rule{color:#6a6a6a} .err{color:#ff6b6b}
-.feature{color:#6698BF} .bug{color:#BE6565} .review{color:#9688BD}
+.press{color:#6698BF} .rule{color:#6a6a6a} .err{color:#ff6b6b}
+.feature{color:#C97BAF} .bug{color:#BE6565} .review{color:#9688BD}
 .px{display:inline-block;width:1ch;height:${LINE}px;vertical-align:top}
 .px.t{background:linear-gradient(currentColor 50%,transparent 50%)}
 .px.b{background:linear-gradient(transparent 50%,currentColor 50%)}

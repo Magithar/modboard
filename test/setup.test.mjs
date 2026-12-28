@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 
-import { setupSteps, which } from '../lib/setup.mjs'
+import { gitignoreStep, setupSteps, which } from '../lib/setup.mjs'
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
 const BIN = path.join(ROOT, 'bin', 'board.mjs')
@@ -228,6 +228,37 @@ test("Claude Desktop's entry from another terminal (another PATH) still counts a
     byId(steps(m))['claude-desktop'].apply()
     m.env.PATH = `/opt/elsewhere/bin${path.delimiter}${m.env.PATH}`
     assert.equal(byId(steps(m))['claude-desktop'].done, true)
+  } finally {
+    m.done()
+  }
+})
+
+test('setup offers to keep the board out of git, once, and leaves the file as it was otherwise', () => {
+  const m = machine()
+  try {
+    const git = (...args) => spawnSync('git', args, { cwd: m.project, encoding: 'utf8' })
+    const setup = (...args) => spawnSync(process.execPath, [BIN, 'setup', ...args], { cwd: m.project, env: { ...m.env, HOME: m.root }, encoding: 'utf8' }).stdout
+    // Not a git repo: nothing to offer.
+    assert.doesNotMatch(setup('--dry-run'), /gitignore/)
+    git('init', '-q')
+    const file = path.join(m.project, '.gitignore')
+    fs.writeFileSync(file, 'node_modules')
+    assert.match(setup('--dry-run'), /\.gitignore +add \.modboard\/ to it/)
+    assert.equal(fs.readFileSync(file, 'utf8'), 'node_modules')
+    assert.match(setup('--yes'), /✓ \.gitignore +added \.modboard\//)
+    assert.equal(fs.readFileSync(file, 'utf8'), 'node_modules\n.modboard/\n')
+    assert.match(setup('--yes'), /\.gitignore +already set up/)
+    assert.equal(fs.readFileSync(file, 'utf8'), 'node_modules\n.modboard/\n')
+    // From a worktree, it is the main checkout's, where the board is.
+    git('add', '.')
+    git('-c', 'user.name=a', '-c', 'user.email=a@a', 'commit', '-qm', 'x')
+    git('worktree', 'add', '-q', '../wt')
+    const run = args => {
+      const r = spawnSync('git', args, { encoding: 'utf8' })
+      if (r.status) throw new Error(r.stderr)
+      return r.stdout
+    }
+    assert.equal(gitignoreStep({ dir: path.join(m.root, 'wt'), git: run, folder: () => '.modboard' }).done, true)
   } finally {
     m.done()
   }

@@ -1,7 +1,7 @@
 // Pictures of the board page for the README and docs/HOSTS.md: the same page
 // the dashboard (board serve), Codex, Claude Desktop, Antigravity and the
 // Claude desktop app's browser pane all draw.
-//   node docs/page.mjs [page-wide] [page-panel] [page-blocks]
+//   node docs/page.mjs [page-wide] [page-panel] [page-blocks] [page-chat] [cli]
 //
 // Everything it shows is made up for the picture, the same story as the
 // pane pictures (docs/pane.mjs): a board seeded in a temp folder, its own
@@ -11,8 +11,10 @@
 
 import { execFileSync, spawn } from 'node:child_process'
 import fs from 'node:fs'
+import http from 'node:http'
 import os from 'node:os'
 import path from 'node:path'
+import readline from 'node:readline'
 import { fileURLToPath } from 'node:url'
 
 const DIR = path.dirname(fileURLToPath(import.meta.url))
@@ -25,9 +27,21 @@ const SHOTS = {
   'page-wide': { width: 1280, blocks: ['clock', 'weather', 'todo', 'timer'], sizes: { todo: 2 } },
   // As an app's side panel shows it: two narrow columns.
   'page-panel': { width: 560, blocks: ['timer', 'weather', 'todo'], sizes: {} },
-  // Blocks pressed: the sheet that picks what shows, over the board. Only
+  // Edit pressed: the sheet that picks what shows, over the board. Only
   // the window's height, as you'd see it.
-  'page-blocks': { width: 1000, height: 760, blocks: ['clock', 'weather', 'todo', 'branch', 'ci', 'limits'], sizes: {}, press: 'blocks-btn' },
+  'page-blocks': { width: 1000, height: 760, blocks: ['clock', 'weather', 'todo', 'branch', 'ci', 'limits'], sizes: {}, press: 'edit-btn' },
+  // In a chat (Codex, Claude Desktop) it starts short: Needs you, Tasks, and
+  // the button for the rest. A few tasks, so the whole of it fits a page.
+  'page-chat': { width: 720, blocks: ['clock', 'weather', 'todo', 'timer'], sizes: {}, chat: true, tasks: ['Add a login page', 'Set up the database', 'Ghost task: settings screen', 'Add export to CSV', 'Mobile layout'] },
+  // The same board in a terminal: what these commands print, word for word.
+  // They print no colour, so there is none here.
+  cli: {
+    width: 720,
+    blocks: ['branch', 'changes', 'tests'],
+    sizes: {},
+    tasks: ['Add a login page', 'Set up the database', 'Ghost task: settings screen', 'Add export to CSV', 'Benchmark the parser'],
+    run: [['list'], ['claim', 'T-004'], ['blocks']],
+  },
 }
 const PLACE = { name: 'Bengaluru', latitude: 12.97, longitude: 77.59 }
 
@@ -60,7 +74,8 @@ const SEED = [
   ['Review T-003: Cache API results', 'review', { claim: 'claude 2' }],
   ['Fix login redirect', 'bug', { claim: 'codex 1', in: 'app-login', handoff: 'redirect found in src/auth.ts; reads ?next= but never checks it' }],
   ['Add export to CSV', 'feature', {}],
-  ['Mobile layout', 'feature', {}],
+  // Yours: the one with Note, Release and Done.
+  ['Mobile layout', 'feature', { claim: 'you' }],
   ['Benchmark the parser', null, {}],
   ['Add a favicon', 'feature', { done: 'codex 1', note: 'VERIFIED: shows in Safari and Chrome' }],
 ]
@@ -89,15 +104,16 @@ function partway(dir) {
   for (const [file, text] of Object.entries(PARTWAY[path.basename(dir)] ?? {})) fs.writeFileSync(path.join(dir, file), text)
 }
 
-function seed(root, env) {
+function seed(root, env, only) {
+  const tasks = SEED.filter(([title]) => !only || only.includes(title))
   project(root)
   const board = (...args) => execFileSync(process.execPath, [BIN, ...args], { cwd: root, env, stdio: 'pipe' })
   // The same, run in another worktree, as an agent working there would.
   const boardIn = (dir, ...args) => execFileSync(process.execPath, [BIN, ...args], { cwd: path.join(root, '..', dir), env, stdio: 'pipe' })
-  const agents = [...new Set(SEED.flatMap(([, , s]) => [s.claim, s.done].filter(Boolean)))]
+  const agents = [...new Set(tasks.flatMap(([, , s]) => [s.claim, s.done].filter(a => a && a !== 'you')))]
   agents.forEach((a, i) => board('register', a, '--session', `docs-${i}`))
-  SEED.forEach(([title, kind]) => board('add', title, ...(kind ? ['--label', `kind=${kind}`] : [])))
-  SEED.forEach(([, , s], i) => {
+  tasks.forEach(([title, kind]) => board('add', title, ...(kind ? ['--label', `kind=${kind}`] : [])))
+  tasks.forEach(([, , s], i) => {
     const id = `T-${String(i + 1).padStart(3, '0')}`
     const who = s.claim ?? s.done
     if (!who) return
@@ -135,6 +151,53 @@ async function devtools(port) {
   return { send, close: () => ws.close() }
 }
 
+// What an app is to the board in a chat, as small as it gets: the real page
+// from the real `board mcp`, in a frame as tall as the page asks for.
+const FRAME = `<!doctype html><style>body{margin:0}iframe{display:block;border:0;width:100%;height:600px}</style><iframe src="/page"></iframe><script>
+const frame = document.querySelector('iframe')
+addEventListener('message', async ({ source, data }) => {
+  if (source !== frame.contentWindow) return
+  const answer = result => source.postMessage({ jsonrpc: '2.0', id: data.id, ...result }, '*')
+  if (data.method === 'ui/initialize') answer({ result: { hostContext: { theme: 'dark', displayMode: 'inline' } } })
+  if (data.method === 'ui/notifications/size-changed') frame.style.height = data.params.height + 'px'
+  if (data.method === 'tools/call') answer(await (await fetch('/call', { method: 'POST', body: JSON.stringify(data.params) })).json())
+})
+</script>`
+async function chatApp(cwd, env) {
+  const board = spawn(process.execPath, [BIN, 'mcp'], { cwd, env, stdio: ['pipe', 'pipe', 'ignore'] })
+  const waiting = new Map()
+  readline.createInterface({ input: board.stdout }).on('line', line => {
+    const { id, result, error } = JSON.parse(line)
+    waiting.get(id)?.(error ? { error } : { result })
+    waiting.delete(id)
+  })
+  let n = 0
+  const ask = (method, params) =>
+    new Promise(resolve => {
+      waiting.set(++n, resolve)
+      board.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', id: n, method, params })}\n`)
+    })
+  await ask('initialize', { protocolVersion: '2025-06-18', clientInfo: { name: 'docs', version: '1' }, capabilities: { extensions: { 'io.modelcontextprotocol/ui': { mimeTypes: ['text/html;profile=mcp-app'] } } } })
+  const { result } = await ask('resources/list', {})
+  const page = (await ask('resources/read', { uri: result.resources[0].uri })).result.contents[0].text
+  const server = http.createServer(async (req, res) => {
+    if (req.url !== '/call') return res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }).end(req.url === '/page' ? page : FRAME)
+    let body = ''
+    for await (const part of req) body += part
+    res.end(JSON.stringify(await ask('tools/call', JSON.parse(body))))
+  })
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
+  return { url: `http://127.0.0.1:${server.address().port}/`, kill: () => (server.closeAllConnections(), server.close(), board.kill()) }
+}
+
+// The commands and their answers, as a terminal shows them.
+function terminal(cwd, env, commands) {
+  const esc = t => t.replace(/&/g, '&amp;').replace(/</g, '&lt;')
+  const said = commands.map(args => `<i>$</i> <b>board ${esc(args.join(' '))}</b>\n${esc(execFileSync(process.execPath, [BIN, ...args], { cwd, env, encoding: 'utf8' }).trimEnd())}`)
+  const html = `<!doctype html><meta charset="utf-8"><style>body{margin:0;background:#0c0c0c}pre{margin:0;padding:22px 26px;font:14px/21px Menlo,monospace;color:#d6d6d6;white-space:pre-wrap}i{font-style:normal;color:#8a8a8a}b{color:#fff}</style><pre>${said.join('\n\n')}</pre>`
+  return { url: `data:text/html;charset=utf-8,${encodeURIComponent(html)}`, kill: () => {} }
+}
+
 const wait = ms => new Promise(r => setTimeout(r, ms))
 const started = (child, pattern, what) =>
   new Promise((resolve, reject) => {
@@ -169,29 +232,39 @@ try {
     fs.mkdirSync(root, { recursive: true })
     const settings = path.join(root, 'cfg', 'settings.json')
     fs.mkdirSync(path.dirname(settings))
-    fs.writeFileSync(settings, JSON.stringify({ blocks: { enabled: shot.blocks, sizes: shot.sizes }, weather: PLACE }))
+    // accessOff: Needs you would show this computer's own permissions.
+    fs.writeFileSync(settings, JSON.stringify({ blocks: { enabled: shot.blocks, sizes: shot.sizes, accessOff: true }, weather: PLACE }))
     // The project, in a folder of its own; the board and settings beside it,
     // so they are no change of the project's.
     const app = path.join(root, 'app-settings')
     fs.mkdirSync(app)
     fs.writeFileSync(path.join(app, 'task.md'), TASK_MD)
-    const env = { ...process.env, BOARD_DIR: path.join(root, 'board'), BOARD_SETTINGS_FILE: settings, BOARD_NO_RELOAD: '1', BOARD_AGENT: 'you' }
-    seed(app, env)
-    const server = spawn(process.execPath, [BIN, 'serve', '--port', '0'], { cwd: app, env })
+    const env = { ...process.env, BOARD_DIR: path.join(root, 'board'), BOARD_SETTINGS_FILE: settings, BOARD_NO_RELOAD: '1', BOARD_AGENT: shot.run ? 'human' : 'you' }
+    seed(app, env, shot.tasks)
+    const server = shot.run ? terminal(app, env, shot.run) : shot.chat ? await chatApp(app, env) : spawn(process.execPath, [BIN, 'serve', '--port', '0'], { cwd: app, env })
     try {
-      const [url] = await started(server, /http:\/\/127\.0\.0\.1:\d+\//, 'board serve')
+      const [url] = server.url ? [server.url] : await started(server, /http:\/\/127\.0\.0\.1:\d+\//, 'board serve')
       const page = await devtools(port)
       await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'dark' }] })
       await page.send('Emulation.setDeviceMetricsOverride', { width: shot.width, height: 900, deviceScaleFactor: 2, mobile: false })
       await page.send('Page.enable')
       await page.send('Page.navigate', { url })
       // The board, the weather and the page's first draw.
-      await wait(5000)
+      await wait(shot.run ? 300 : 5000)
+      // An app's first answer can take longer: until the tasks are drawn.
+      const there = async () => (await page.send('Runtime.evaluate', { expression: "!!document.querySelector('iframe').contentDocument.querySelector('.block')" })).result.value
+      for (let n = 0; shot.chat && !(await there()); n++) {
+        if (n === 40) throw new Error('the board never came')
+        await wait(500)
+      }
+      await wait(shot.chat ? 1000 : 0)
       if (shot.press) {
         await page.send('Runtime.evaluate', { expression: `document.getElementById(${JSON.stringify(shot.press)}).click()` })
         await wait(800)
       }
-      const { result } = await page.send('Runtime.evaluate', { expression: 'document.documentElement.scrollHeight' })
+      // In a chat, the frame has the height the page asked for.
+      const tall = shot.run ? "document.querySelector('pre').offsetHeight" : shot.chat ? "document.querySelector('iframe').offsetHeight" : 'document.documentElement.scrollHeight'
+      const { result } = await page.send('Runtime.evaluate', { expression: tall })
       await page.send('Emulation.setDeviceMetricsOverride', { width: shot.width, height: shot.height ?? result.value, deviceScaleFactor: 2, mobile: false })
       await wait(800)
       const { data } = await page.send('Page.captureScreenshot', { format: 'png' })

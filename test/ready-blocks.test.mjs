@@ -76,9 +76,9 @@ test('on and off are kept in your own settings, and --all lists every block', ()
   assert.deepEqual(json(root, ['blocks', 'on', 'ci'], { BOARD_SETTINGS_FILE: settings }), { id: 'ci', enabled: true })
   json(root, ['blocks', 'on', 'branch'], { BOARD_SETTINGS_FILE: settings })
   json(root, ['blocks', 'off', 'ci'], { BOARD_SETTINGS_FILE: settings })
-  assert.deepEqual(JSON.parse(fs.readFileSync(settings, 'utf8')).blocks.enabled, ['branch'])
+  assert.deepEqual(JSON.parse(fs.readFileSync(settings, 'utf8')).blocks.enabled, ['changes', 'todo', 'limits', 'branch'])
   const all = json(root, ['blocks', '--all'], { BOARD_SETTINGS_FILE: settings }).all
-  assert.deepEqual(all.map(b => [b.id, b.enabled]), [['branch', true], ['changes', false], ['ci', false], ['prs', false], ['tests', false], ['clock', false], ['todo', false], ['timer', false], ['limits', false], ['context', false], ['live', false], ['weather', false]])
+  assert.deepEqual(all.map(b => [b.id, b.enabled]), [['branch', true], ['changes', true], ['ci', false], ['prs', false], ['tests', false], ['clock', false], ['todo', true], ['timer', false], ['limits', true], ['context', false], ['live', false], ['weather', false]])
   assert.equal(board(root, ['blocks', 'on', 'nope'], { BOARD_SETTINGS_FILE: settings }).code, 4)
 })
 
@@ -144,9 +144,54 @@ test('a block that is off never runs: nothing executes', () => {
   fake(tools, 'git', marker, `exec ${JSON.stringify(path.join(GIT_DIR, 'git'))} "$@"`)
   fake(tools, 'gh', marker)
   const PATH = [tools, SYS].join(':')
-  assert.deepEqual(json(root, ['blocks'], { PATH }), { lines: [] })
-  json(root, ['blocks', '--all'], { PATH })
+  const BOARD_SETTINGS_FILE = path.join(tmp(), 'settings.json')
+  fs.writeFileSync(BOARD_SETTINGS_FILE, JSON.stringify({ blocks: { enabled: [] } }))
+  assert.deepEqual(json(root, ['blocks'], { PATH, BOARD_SETTINGS_FILE }), { lines: [] })
+  json(root, ['blocks', '--all'], { PATH, BOARD_SETTINGS_FILE })
   assert.equal(fs.existsSync(marker), false)
+})
+
+test('before you choose, CI, changes, task.md and Limits are on, and each shows only with something to say', () => {
+  // No GitHub remote and no task.md: not a word about either, and gh never runs.
+  const plain = tmp()
+  const marker = path.join(tmp(), 'ran')
+  const tools = path.join(tmp(), 'tools')
+  fake(tools, 'gh', marker, `echo '[{"status":"completed","conclusion":"success","workflowName":"CI","createdAt":"2026-10-12T00:00:00Z"}]'`)
+  const PATH = [tools, SYS].join(':')
+  const HOME = tmp()
+  const env = { PATH, HOME, XDG_CONFIG_HOME: path.join(HOME, '.config') }
+  assert.deepEqual(json(plain, ['blocks'], env).lines.map(l => l.id), [])
+  assert.equal(fs.existsSync(marker), false)
+  // In a GitHub repo with a task.md, in the order people ask.
+  const root = repo()
+  fs.writeFileSync(path.join(root, 'task.md'), '- [ ] ship it\n')
+  assert.deepEqual(json(root, ['blocks'], env).lines.map(l => l.id), ['ci', 'changes', 'todo'])
+  // Chosen by name, one says what it lacks; the others stay quiet.
+  const BOARD_SETTINGS_FILE = path.join(tmp(), 'settings.json')
+  json(plain, ['blocks', 'on', 'ci'], { ...env, BOARD_SETTINGS_FILE })
+  assert.deepEqual(json(plain, ['blocks'], { ...env, BOARD_SETTINGS_FILE }).lines.map(l => l.id), ['ci'])
+  const kept = JSON.parse(fs.readFileSync(BOARD_SETTINGS_FILE, 'utf8')).blocks
+  assert.deepEqual(kept.quiet, ['changes', 'todo', 'limits'])
+  // A choice already made is kept as it is: nothing is added to it.
+  fs.writeFileSync(BOARD_SETTINGS_FILE, JSON.stringify({ blocks: { enabled: ['branch'] } }))
+  assert.deepEqual(json(root, ['blocks'], { ...env, BOARD_SETTINGS_FILE }).lines.map(l => l.id), ['branch'])
+})
+
+test('Access is there once allowctl is, read for Needs you until you turn it off by name', () => {
+  const root = repo()
+  const tools = path.join(tmp(), 'tools')
+  fake(tools, 'allowctl', path.join(tmp(), 'ran'), 'echo "Access: 0 to fix"')
+  const env = { PATH: [tools, SYS].join(':'), BOARD_SETTINGS_FILE: path.join(tmp(), 'settings.json') }
+  const access = () => json(root, ['blocks', '--all'], env).all.find(b => b.id === 'access')
+  assert.deepEqual([access().enabled, access().watched, access().source], [false, true, 'built-in'])
+  assert.equal(json(root, ['blocks', '--all'], { ...env, PATH: SYS }).all.some(b => b.id === 'access'), false)
+  json(root, ['blocks', 'on', 'access'], env)
+  assert.deepEqual([access().enabled, access().watched], [true, undefined])
+  json(root, ['blocks', 'off', 'access'], env)
+  assert.deepEqual([access().enabled, access().watched], [false, undefined])
+  // Another change leaves that as it is.
+  json(root, ['blocks', 'on', 'clock'], env)
+  assert.equal(access().watched, undefined)
 })
 
 test('a hanging tool times out, and the other blocks still show', () => {
@@ -262,7 +307,7 @@ test("a project can't add a block of its own, and a repo's own tools never stand
   // What a cloned repo could carry: its own settings and a planted git.
   fs.mkdirSync(path.join(root, '.modboard'), { recursive: true })
   fs.writeFileSync(path.join(root, '.modboard', 'settings.json'), JSON.stringify({ blocks: { enabled: ['evil'], commands: { evil: { run: `echo ran >> ${marker}` } } } }))
-  assert.deepEqual(json(root, ['blocks']).lines, [])
+  assert.deepEqual(json(root, ['blocks']).lines.map(l => l.id), ['changes'])
   fake(path.join(root, 'bin'), 'git', marker)
   const settings = withCommands({ ver: { run: 'git --version' } })
   const PATH = [path.join(root, 'bin'), SYS].join(':')
@@ -279,9 +324,9 @@ test('a block of your own needs a good name and a command, and is added only at 
     for (const [id, line] of [['Bad', 'x'], ['branch', 'x'], ['a'.repeat(17), 'x'], ['ok', ''], ['ok', 'x'.repeat(501)], [undefined, 'x']])
       assert.throws(() => addCommandBlock(id, line), { code: 2 }, String(id))
     addCommandBlock('deploy', 'echo live', { title: 'Deploy' })
-    assert.deepEqual(enabledIds(), ['deploy'])
+    assert.deepEqual(enabledIds(), ['ci', 'changes', 'todo', 'limits', 'deploy'])
     removeCommandBlock('deploy')
-    assert.deepEqual(enabledIds(), [])
+    assert.deepEqual(enabledIds(), ['ci', 'changes', 'todo', 'limits'])
     assert.throws(() => removeCommandBlock('deploy'), { code: 4 })
   } finally {
     prior === undefined ? delete process.env.BOARD_SETTINGS_FILE : (process.env.BOARD_SETTINGS_FILE = prior)
@@ -320,7 +365,29 @@ test("a command's second line is a card only when it is one the Board knows; its
   assert.equal(run('access').text, 'Claude: web')
   assert.deepEqual(run('access').access.unchecked, ['Cursor'])
   assert.deepEqual(run('other'), { id: 'other', state: 'ok', text: 'one' })
-  assert.doesNotMatch(board(dir, ['blocks'], env).out, /Cursor/)
+  assert.doesNotMatch(board(dir, ['blocks'], env).out, /Cursor|mine/)
+})
+
+test('board blocks prints the Access card: each problem with its fix, then the agents that are fine', () => {
+  const dir = tmp()
+  const file = path.join(dir, 'settings.json')
+  fs.writeFileSync(file, JSON.stringify({ blocks: { commands: { access: { run: `/bin/cat "${dir}/card"` } }, enabled: ['access'] } }))
+  const said = (problems, agents, args = ['blocks']) => {
+    fs.writeFileSync(path.join(dir, 'card'), `the summary\n${JSON.stringify({ card: 'access', version: 1, problems, agents: agents.map(name => ({ name, facts: [] })), unchecked: ['Cursor'] })}\n`)
+    return board(dir, args, { BOARD_SETTINGS_FILE: file }).out.trimEnd()
+  }
+  const problems = [
+    { agent: 'Claude', id: 'a', level: 'high', text: 'Claude can run any\u001b[2J command', detail: 'sh', fix: 'type /permissions' },
+    { agent: 'Codex', id: 'b', level: 'tidy', text: 'Codex trusts 3 folders that are gone', fix: '' },
+  ]
+  const card = ['access   1 to fix', '         ● High risk: Claude can run any [2J command', '           sh', '           Fix: type /permissions', '         ○ Codex trusts 3 folders that are gone', '         ✓ Gemini and OpenCode are fine', '         Checked by allowctl'].join('\n')
+  const all = ['Claude', 'Codex', 'Gemini', 'OpenCode']
+  assert.equal(said(problems, all), card)
+  assert.equal(said(problems, all, ['blocks', 'run', 'access']), card)
+  assert.equal(said([], ['Claude']), 'access   ✓ Nothing to fix\n         Checked by allowctl')
+  assert.match(said([problems[1]], all), /^access   1 minor issue\n/)
+  assert.match(said([problems[1], { ...problems[1], id: 'c' }], all), /^access   2 minor issues\n/)
+  assert.equal(said([], []), 'access   No agents here it can check\n         Checked by allowctl')
 })
 
 test('Access without allowctl, or with an old one, says what to do; other commands keep their own error', async () => {
@@ -361,7 +428,7 @@ test('a settings file that is broken is never saved over: the change is refused,
   // An empty file holds nothing to lose.
   fs.writeFileSync(file, '')
   assert.equal(board(tmp(), ['blocks', 'on', 'clock'], env).code, 0)
-  assert.deepEqual(JSON.parse(fs.readFileSync(file, 'utf8')).blocks.enabled, ['clock'])
+  assert.deepEqual(JSON.parse(fs.readFileSync(file, 'utf8')).blocks.enabled, ['ci', 'changes', 'todo', 'limits', 'clock'])
 })
 
 test('settings changed by several processes at once are all kept', async () => {
@@ -369,7 +436,7 @@ test('settings changed by several processes at once are all kept', async () => {
   const ids = ['clock', 'timer', 'todo', 'branch', 'changes', 'ci', 'prs', 'tests']
   await Promise.all(ids.map(id => new Promise((resolve, reject) =>
     execFile(process.execPath, [BOARD, 'blocks', 'on', id], { cwd: tmp(), env: { ...process.env, BOARD_SETTINGS_FILE: file } }, err => (err ? reject(err) : resolve())))))
-  assert.deepEqual(JSON.parse(fs.readFileSync(file, 'utf8')).blocks.enabled.sort(), [...ids].sort())
+  assert.deepEqual(JSON.parse(fs.readFileSync(file, 'utf8')).blocks.enabled.sort(), [...ids, 'limits'].sort())
   assert.equal(fs.existsSync(`${file}.lock`), false)
 })
 
@@ -426,7 +493,10 @@ test('weather says when no place is set, and reads the forecast for the one that
     assert.deepEqual(urls, [], 'nothing is sent without a place')
     fs.writeFileSync(process.env.BOARD_SETTINGS_FILE, JSON.stringify({ weather: { name: 'Bengaluru', latitude: 12.97, longitude: 77.59 } }))
     const ok = await runBlock('weather', tmp(), { fetchJson: reply({ current: { temperature_2m: 24.4, weather_code: 0 }, daily: { temperature_2m_max: [29.6] } }) })
-    assert.deepEqual(ok, { id: 'weather', state: 'ok', text: '☀ 24° clear · H 30° · Bengaluru' })
+    assert.deepEqual(ok, { id: 'weather', state: 'ok', place: 'Bengaluru', text: '☀ 24° clear · H 30° · Bengaluru' })
+    // After dark, clear is a moon.
+    const night = await runBlock('weather', tmp(), { fetchJson: reply({ current: { temperature_2m: 24.4, weather_code: 0, is_day: 0 }, daily: { temperature_2m_max: [29.6] } }) })
+    assert.equal(night.text, '☾ 24° clear · H 30° · Bengaluru')
     assert.match(urls.at(-1), /^https:\/\/api\.open-meteo\.com\/v1\/forecast\?latitude=12\.97&longitude=77\.59&/)
     assert.equal((await runBlock('weather', tmp(), { fetchJson: async () => { throw new Error('ENOTFOUND') } })).state, 'offline')
     assert.equal((await runBlock('weather', tmp(), { fetchJson: async () => { throw Object.assign(new Error('t'), { name: 'TimeoutError' }) } })).state, 'timeout')
@@ -459,7 +529,7 @@ function withLimitHomes(fn) {
 test('Claude limits are saved by board limits and shown as bars, the weekly one too', withLimitHomes(async dir => {
   const { runBlock } = await import('../lib/ready-blocks.mjs')
   const { lineBlock } = await import('../lib/block-data.mjs')
-  assert.equal((await runBlock('limits', tmp())).state, 'empty')
+  assert.deepEqual(await Promise.all(['limits', 'context'].map(async id => (({ state, text }) => [state, text])(await runBlock(id, tmp())))), [['empty', 'no reading yet'], ['empty', 'no conversation right now']])
   const reading = { limits: [
     { kind: 'five_hour', percentUsed: 42.4, resetsAt: '2026-11-27T18:00:00Z', tokens: 'not kept' },
     { kind: 'seven_day', percentUsed: 12 },
@@ -613,36 +683,86 @@ test("here is this machine's place from its IP, asked of ipapi.co only, and only
   assert.equal(await placeFromIp({ get: reply({ latitude: 200, longitude: 0 }) }), null)
 })
 
-test('a place is coordinates as given, or a name looked up once; board weather turns the block on and off', async () => {
-  const { findPlace } = await import('../lib/ready-blocks.mjs')
-  const never = async () => assert.fail('coordinates are not looked up')
-  assert.deepEqual(await findPlace(' 12.97 , 77.59 ', { get: never }), { name: '12.97 , 77.59', latitude: 12.97, longitude: 77.59 })
-  assert.equal(await findPlace('91,0', { get: never }), null)
-  assert.equal(await findPlace('', { get: never }), null)
+test('a name with more than one place gives each, by region; the region typed picks one', async () => {
+  const { findPlaces } = await import('../lib/ready-blocks.mjs')
+  const at = (name, admin1, country, country_code, latitude) => ({ name, admin1, country, country_code, latitude, longitude: 1 })
   let asked
-  const found = await findPlace('Bengaluru', { get: async url => ((asked = url), { results: [{ name: 'Bengaluru', latitude: 12.97, longitude: 77.59 }] }) })
-  assert.deepEqual(found, { name: 'Bengaluru', latitude: 12.97, longitude: 77.59 })
-  assert.match(asked, /^https:\/\/geocoding-api\.open-meteo\.com\/v1\/search\?count=1&name=Bengaluru$/)
-  assert.equal(await findPlace('Nowhere', { get: async () => ({}) }), null)
+  const get = async url => ((asked = url), { results: [at('Springfield', 'Missouri', 'United States', 'US', 37), at('Springfield', 'Illinois', 'United States', 'US', 39), at('Springfield', 'Illinois', 'United States', 'US', 40), at('Springfield Township', 'Ohio', 'United States', 'US', 41)] })
+  const all = await findPlaces('Springfield', { get })
+  // One for each region, and not a place that only starts with the name.
+  assert.deepEqual(all.map(p => [p.name, p.where, p.latitude]), [['Springfield, Missouri', 'Missouri, United States', 37], ['Springfield, Illinois', 'Illinois, United States', 39]])
+  assert.deepEqual((await findPlaces('Springfield, illinois', { get })).map(p => p.name), ['Springfield, Illinois'])
+  assert.match(asked, /name=Springfield$/, 'only the city is asked for')
+  assert.equal(await findPlaces('Springfield, Kerala', { get }), null)
+})
+
+test('the weather: a failed read keeps the last one, is tried again in a minute, and a new place is read at once', async () => {
+  const { blockRunner } = await import('../lib/ready-blocks.mjs')
+  const prior = process.env.BOARD_SETTINGS_FILE
+  process.env.BOARD_SETTINGS_FILE = path.join(tmp(), 'settings.json')
+  const live = name => fs.writeFileSync(process.env.BOARD_SETTINGS_FILE, JSON.stringify({ weather: { name, latitude: 1, longitude: name.length } }))
+  const MIN = 60_000
+  let t = Date.parse('2026-12-28T10:00:00Z')
+  let runs = 0
+  const good = place => ({ id: 'weather', state: 'ok', text: `☀ 24° clear · H 30° · ${place}`, place })
+  const down = { id: 'weather', state: 'offline', text: 'offline', place: 'Berlin' }
+  let answer = good('Berlin')
+  const run = blockRunner({ run: async () => (runs++, answer), now: () => t })
+  const after = min => ((t += min * MIN), run('weather', '/', {}))
+  try {
+    live('Berlin')
+    assert.deepEqual(await after(0), good('Berlin'))
+    await after(14)
+    assert.equal(runs, 1, 'every 15 minutes')
+    // Down at its next turn: the reading is hardly old, so nothing is said yet.
+    answer = down
+    assert.deepEqual(await after(1), good('Berlin'))
+    assert.equal(runs, 2)
+    // Tried each minute; once it is overdue it says how old it is, and why.
+    assert.deepEqual(await after(5), { ...good('Berlin'), stale: { at: '2026-12-28T10:00:00.000Z', why: 'offline' } })
+    assert.equal(runs, 3)
+    answer = good('Berlin')
+    assert.deepEqual(await after(1), good('Berlin'))
+    // Another place, set in any app: read now, and never the old one's reading.
+    live('Oslo')
+    answer = { ...down, place: 'Oslo' }
+    assert.deepEqual(await after(0), answer)
+    assert.equal(runs, 5)
+  } finally {
+    prior === undefined ? delete process.env.BOARD_SETTINGS_FILE : (process.env.BOARD_SETTINGS_FILE = prior)
+  }
+})
+
+test('a place is coordinates as given, or a name looked up once; board weather turns the block on and off', async () => {
+  const { findPlaces } = await import('../lib/ready-blocks.mjs')
+  const never = async () => assert.fail('coordinates are not looked up')
+  assert.deepEqual(await findPlaces(' 12.97 , 77.59 ', { get: never }), [{ name: '12.97 , 77.59', latitude: 12.97, longitude: 77.59 }])
+  assert.equal(await findPlaces('91,0', { get: never }), null)
+  assert.equal(await findPlaces('', { get: never }), null)
+  let asked
+  const [found, ...rest] = await findPlaces('Bengaluru', { get: async url => ((asked = url), { results: [{ name: 'Bengaluru', latitude: 12.97, longitude: 77.59 }] }) })
+  assert.deepEqual([found.name, found.latitude, found.longitude, rest], ['Bengaluru', 12.97, 77.59, []])
+  assert.match(asked, /^https:\/\/geocoding-api\.open-meteo\.com\/v1\/search\?count=10&name=Bengaluru$/)
+  assert.equal(await findPlaces('Nowhere', { get: async () => ({}) }), null)
 
   const settings = path.join(tmp(), 'settings.json')
   const root = repo()
   assert.match(board(root, ['weather', '12.97,77.59', '--fahrenheit'], { BOARD_SETTINGS_FILE: settings }).out, /weather for 12\.97,77\.59, in °F; the weather block is on/)
   const kept = JSON.parse(fs.readFileSync(settings, 'utf8'))
   assert.deepEqual(kept.weather, { name: '12.97,77.59', latitude: 12.97, longitude: 77.59, fahrenheit: true })
-  assert.deepEqual(kept.blocks.enabled, ['weather'])
+  assert.deepEqual(kept.blocks.enabled, ['ci', 'changes', 'todo', 'limits', 'weather'])
   // The mod passes the place it found, by coordinates and with its name; the
   // board says its place back with the coordinates. Setting it again leaves
   // the block where it is on the board.
   board(root, ['blocks', 'on', 'clock'], { BOARD_SETTINGS_FILE: settings })
   board(root, ['weather', '52.52,13.41', '--name', 'Berlin'], { BOARD_SETTINGS_FILE: settings })
   assert.deepEqual(json(root, ['weather'], { BOARD_SETTINGS_FILE: settings }), { weather: 'Berlin', latitude: 52.52, longitude: 13.41, fahrenheit: false })
-  assert.deepEqual(JSON.parse(fs.readFileSync(settings, 'utf8')).blocks.enabled, ['weather', 'clock'])
+  assert.deepEqual(JSON.parse(fs.readFileSync(settings, 'utf8')).blocks.enabled, ['ci', 'changes', 'todo', 'limits', 'weather', 'clock'])
   assert.equal(board(root, ['weather', '52.52,13.41', '--name', 'x'.repeat(61)], { BOARD_SETTINGS_FILE: settings }).code, 2)
   board(root, ['weather', 'off'], { BOARD_SETTINGS_FILE: settings })
   const off = JSON.parse(fs.readFileSync(settings, 'utf8'))
   assert.equal(off.weather, undefined)
-  assert.deepEqual(off.blocks.enabled, ['clock'])
+  assert.deepEqual(off.blocks.enabled, ['ci', 'changes', 'todo', 'limits', 'clock'])
 })
 
 test('clock and timer are drawn by the page, and say what they are as text', () => {
@@ -750,7 +870,7 @@ test('with the network off for blocks, nothing is fetched and the block says why
     assert.equal(networkOff(), true)
     let fetched = 0
     const line = await runBlock('weather', tmp(), { fetchJson: async () => (fetched++, {}) })
-    assert.deepEqual(line, { id: 'weather', state: 'offline', text: 'network off for blocks (board blocks network on)' })
+    assert.deepEqual(line, { id: 'weather', state: 'offline', text: 'network off for blocks (board blocks network on)', place: 'Bengaluru' })
     assert.equal(fetched, 0)
     setNetwork(true)
     assert.equal(networkOff(), false)
@@ -811,6 +931,42 @@ test('a card keeps the width you dragged it to, for every app, and goes back to 
   }
 })
 
+// Tasks is a card like the rest: it moves, and keeps its place.
+test('Tasks comes first until you move it, and keeps its place among the blocks that are on', async () => {
+  const { setBlocks, setEnabled, tasksAt, enabledIds, inOrder } = await import('../lib/ready-blocks.mjs')
+  const prior = process.env.BOARD_SETTINGS_FILE
+  process.env.BOARD_SETTINGS_FILE = path.join(tmp(), 'settings.json')
+  const kept = () => JSON.parse(fs.readFileSync(process.env.BOARD_SETTINGS_FILE, 'utf8')).blocks
+  const order = (...missing) => inOrder({ id: 'tasks' }, enabledIds().filter(id => !missing.includes(id)).map(id => ({ id }))).map(b => b.id)
+  try {
+    assert.equal(order()[0], 'tasks', 'a new board')
+    setBlocks(['clock', 'todo', 'tasks', 'limits'])
+    // An older modBOARD reads the list alone, and knows every name in it.
+    assert.deepEqual([kept().enabled, kept().tasksAt], [['clock', 'todo', 'limits'], 2])
+    assert.deepEqual(order(), ['clock', 'todo', 'tasks', 'limits'])
+    assert.deepEqual(order('todo'), ['clock', 'tasks', 'limits'], 'one with nothing to say is not drawn')
+    // Turning blocks on and off, from the list or by name, leaves it after the same ones.
+    setBlocks(['todo', 'limits'])
+    assert.deepEqual(order(), ['todo', 'tasks', 'limits'])
+    setEnabled('clock', true)
+    assert.deepEqual(order(), ['todo', 'tasks', 'limits', 'clock'])
+    setEnabled('todo', false)
+    assert.deepEqual(order(), ['tasks', 'limits', 'clock'])
+    // Back to first leaves nothing behind.
+    setBlocks(['limits', 'tasks', 'clock'])
+    setBlocks(['tasks', 'limits', 'clock'])
+    assert.equal('tasksAt' in kept(), false)
+    assert.throws(() => setBlocks(['tasks', 'limits', 'tasks']), { code: 2 })
+    // A place that can't be read is first; one past the end is last.
+    for (const [at, want] of [['2', 0], [-1, 0], [1.5, 0], [99, 2]]) {
+      fs.writeFileSync(process.env.BOARD_SETTINGS_FILE, JSON.stringify({ blocks: { enabled: ['limits', 'clock'], tasksAt: at } }))
+      assert.equal(tasksAt(), want, String(at))
+    }
+  } finally {
+    prior === undefined ? delete process.env.BOARD_SETTINGS_FILE : (process.env.BOARD_SETTINGS_FILE = prior)
+  }
+})
+
 // The Claude desktop app's browser pane: board launch adds an entry it can
 // start, by absolute paths, and keeps whatever else the file holds.
 test('board launch adds the browser pane entry once, keeps other entries, and refuses a broken file', () => {
@@ -846,4 +1002,13 @@ test('board serve takes its port from PORT when --port is not given', async () =
   } finally {
     child.kill()
   }
+})
+
+test('the live line names each agent in order, and says when a quiet one was seen', async () => {
+  const now = Date.parse('2026-12-28T10:00:00Z')
+  const seen = min => new Date(now - min * 60_000).toISOString()
+  const list = [{ name: 'codex 1', lastSeen: seen(4) }, { name: 'claude 10', lastSeen: seen(0) }, { name: 'claude 2', lastSeen: seen(1) }]
+  const { runBlock } = await import('../lib/ready-blocks.mjs')
+  assert.equal((await runBlock('live', tmp(), { now, agents: async () => list })).text, 'claude 2, claude 10, codex 1 (seen 4 m ago)')
+  assert.equal((await runBlock('live', tmp(), { now, agents: async () => [] })).state, 'empty')
 })

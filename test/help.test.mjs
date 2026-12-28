@@ -1,0 +1,99 @@
+// board help, and who a person is at a terminal: the first things a new user meets.
+
+import { execFileSync, spawnSync } from 'node:child_process'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+
+import { HELPED, help } from '../lib/help.mjs'
+
+const BOARD = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'bin', 'board.mjs')
+const SOURCE = fs.readFileSync(BOARD, 'utf8')
+function fresh() {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'board-help-'))
+  const env = { ...process.env, BOARD_DIR: path.join(dir, '.modboard') }
+  for (const v of ['BOARD_AGENT', 'CODEX_THREAD_ID', 'CLAUDECODE', 'CURSOR_AGENT', 'GEMINI_CLI', 'OPENCODE', 'AGENT', 'AI_AGENT']) delete env[v]
+  return { dir, env, run: (...args) => spawnSync(process.execPath, [BOARD, ...args], { cwd: dir, env, encoding: 'utf8', timeout: 20_000 }) }
+}
+
+test('board, board help and board --help list the commands, and are not an error', () => {
+  const b = fresh()
+  for (const args of [[], ['help'], ['--help'], ['-h']]) {
+    const r = b.run(...args)
+    assert.equal(r.status, 0, args.join(' '))
+    assert.equal(r.stdout.trim(), help())
+  }
+  assert.equal(fs.existsSync(path.join(b.dir, '.modboard')), false)
+})
+
+test('a command says how to use it, and does nothing else', () => {
+  const b = fresh()
+  for (const args of [['claim', '--help'], ['claim', '-h'], ['claim', 'T-001', '--help'], ['help', 'claim']]) {
+    const r = b.run(...args)
+    assert.equal(r.status, 0, args.join(' '))
+    assert.match(r.stdout, /^board claim <id> \| --next/)
+  }
+  // These two start a server otherwise.
+  for (const cmd of ['serve', 'mcp', 'setup']) assert.equal(b.run(cmd, '--help').stdout.trim(), help(cmd))
+})
+
+test('an unknown command is named, and still an error', () => {
+  const b = fresh()
+  for (const args of [['foo'], ['help', 'foo'], ['toString']]) {
+    const r = b.run(...args)
+    assert.equal(r.status, 2)
+    assert.match(r.stderr, new RegExp(`no command "${args.at(-1)}"; board help lists them`))
+  }
+})
+
+test('--help after a bare -- is text, not a question', () => {
+  const b = fresh()
+  b.run('add', 'x')
+  b.run('claim', 'T-001', '--as', 'a')
+  assert.match(b.run('note', 'T-001', '--as', 'a', '--', '--help').stdout, /^noted on T-001/)
+})
+
+test('every command and flag a person can use is in the help', () => {
+  const flags = new Function(`return ${/^const FLAGS = (\{[\s\S]*?^\})/m.exec(SOURCE)[1]}`)()
+  const hidden = ['secret', 'limits', 'sync']
+  // Between the apps showing the board: not for people.
+  const internal = { alarm: ['take', 'active', 'leave', 'ring', 'by', 'stop'], timer: ['take'], weather: ['name'] }
+  for (const [cmd, list] of Object.entries(flags)) {
+    if (hidden.includes(cmd)) continue
+    for (const f of list) if (!internal[cmd]?.includes(f)) assert.ok(help(cmd)?.includes(`--${f}`), `board help ${cmd} leaves out --${f}`)
+  }
+  const said = /\nconst commands = \{([\s\S]*?)\n\}\n/.exec(SOURCE)[1]
+  const commands = [...said.matchAll(/^  (?:async )?'?([a-z][a-z-]*)'?(?:\(|:)/gm)].map(m => m[1]).filter(c => !hidden.includes(c))
+  assert.deepEqual([...new Set(commands)].sort(), [...HELPED].sort())
+})
+
+test('with no name and no terminal, a claim is refused and says how to give one', () => {
+  const b = fresh()
+  b.run('add', 'x')
+  const r = b.run('claim', 'T-001')
+  assert.equal(r.status, 2)
+  assert.match(r.stderr, /export BOARD_AGENT=<name>/)
+})
+
+// A terminal of its own, as a person has: python's pty, on macOS and Linux.
+let python = process.platform !== 'win32'
+try {
+  execFileSync('python3', ['-c', 'import pty'], { stdio: 'ignore' })
+} catch {
+  python = false
+}
+test('a person at a terminal is human; an agent there must still say, and human is not claimed twice', { skip: !python }, () => {
+  const b = fresh()
+  const tty = (args, extra = {}) =>
+    spawnSync('python3', ['-c', 'import pty,os,sys\ns=pty.spawn(sys.argv[1:])\nsys.exit(os.WEXITSTATUS(s))', process.execPath, BOARD, ...args], { cwd: b.dir, env: { ...b.env, ...extra }, encoding: 'utf8', timeout: 20_000 })
+  b.run('add', 'x')
+  assert.match(tty(['claim', 'T-001'], { CLAUDECODE: '1' }).stdout, /who are you/)
+  assert.match(tty(['claim', 'T-001']).stdout, /claimed T-001/)
+  const again = tty(['claim', 'T-001'])
+  assert.equal(again.status, 6)
+  assert.match(again.stdout, /already claimed by human/)
+  assert.match(tty(['done', 'T-001', '--note', 'looked']).stdout, /VERIFIED: looked/)
+})

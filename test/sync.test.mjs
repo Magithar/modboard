@@ -84,7 +84,7 @@ test('a file that cannot be read counts as not there, and never stops the doorbe
   const file = path.join(dir, 'plain-file')
   fs.writeFileSync(file, 'x')
   const broken = { board: path.join(file, 'board.json'), alarms: null, taskfile: null }
-  assert.deepEqual(stamp(broken), { board: '-', alarms: '', taskfile: '' })
+  assert.deepEqual(stamp(broken), { board: '-', alarms: '', settings: '', taskfile: '' })
   const sync = createSync(() => broken, { every: 20 })
   const stop = sync.listen(() => {})
   await wait(80)

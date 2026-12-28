@@ -159,6 +159,10 @@ test("the panel's board_changes answers when the board changes, and catches up f
   const prior = process.env.BOARD_WAIT_MS
   process.env.BOARD_WAIT_MS = '1500'
   t.after(() => (prior === undefined ? delete process.env.BOARD_WAIT_MS : (process.env.BOARD_WAIT_MS = prior)))
+  // Its own settings, so its own alarms too: an open session writes the real ones.
+  const settings = process.env.BOARD_SETTINGS_FILE
+  process.env.BOARD_SETTINGS_FILE = env.BOARD_SETTINGS_FILE
+  t.after(() => (settings === undefined ? delete process.env.BOARD_SETTINGS_FILE : (process.env.BOARD_SETTINGS_FILE = settings)))
   const bridge = boardBridge({ bin: BOARD })
   t.after(() => bridge.close())
   const call = since => bridge.call({ workspace: uri, name: 'board_changes', arguments: since ? { since } : {} })

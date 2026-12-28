@@ -59,33 +59,30 @@ says the settings file can't be read, tell them; don't replace the file.
 
 ## Show the board beside the chat
 
-modBOARD shows in three ways; each name means one of them:
+It's one board: say "the board" to people. It has three parts:
 
-- **modBar**: the line above the prompt in Claude Code (and its Code tab),
-  always on while the mod is loaded. There is nothing to open: asked to
-  open it, open modPanel. If it is missing, the mod isn't loaded: suggest
+- **The line** above the prompt in Claude Code (and its Code tab), always on
+  while the mod is loaded. There is nothing to open: asked to open it, open
+  the panel. If it is missing, the mod isn't loaded: suggest
   `/reload-plugins`, or `board setup` if it was never installed.
-- **modPanel**: the mod's pane beside the chat, what `/board` and modBOARD
-  on modBar open. Asked to open modPanel, modBar, the pane or `/board`, call
-  the `board_panel` tool (`blocks: true` for the list of blocks). It exists
-  only where the modBOARD mod runs.
-- **The Board**: the live web page, in the browser pane, a widget or a
-  browser. The rest of this section is how to open it.
+- **The panel** beside the chat, what `/board` and modBOARD on the line open.
+  Asked for the panel or `/board` (older names: modPanel, modBar, the pane),
+  call the `board_panel` tool (`blocks: true` for the list of blocks). It
+  exists only where the modBOARD mod runs.
+- **The page**: live, with buttons, beside the chat in an app or in a browser.
+  Open it when they ask for the browser, or where there is no panel.
 
-When the person asks to open, show or see the board:
+When the person asks to open, show or see the board, open one thing, the one
+for where they are:
 
-- **In the Claude desktop app** (the Code tab has a browser pane), open the
-  board's live page there:
-  1. Run `board launch` in the project. It adds a `modboard` entry to
-     `.claude/launch.json` (or brings it up to date) and keeps every other
-     entry. Run it each time: it changes nothing when the entry is current.
-  2. Start the `modboard` configuration in the browser pane. If port 4477 is
-     taken (another project's board), the pane picks another; that's fine.
-  The page updates as agents work, and its buttons act for the person.
-  Don't commit that entry: it names this machine's paths.
-- **In a terminal**, there is no browser pane: with the modBOARD mod, call
-  `board_panel` to open modPanel; anywhere, `board serve --open` opens the
-  Board in the browser.
+- **In Claude Code** (a terminal, or the desktop app's Code tab), call
+  `board_panel`: the same panel as `/board`. Don't open the page as well.
+- **In Codex, Claude Desktop or another app**, call `board_view`: the page
+  opens beside the chat.
+- **When they say browser or web page**, keep them where they are. In the
+  Claude desktop app, run `board open --print` for the page's address and open
+  it in the app's own browser. Anywhere else, run `board open`: it opens in
+  their browser, as `/board browser` always does.
 - **If an app can't show the board** (no modBOARD mod, plugin or panel),
   or the person says "set up the board": run `board setup --dry-run`, show
   them what it would change, and ask. Only once they say yes, run

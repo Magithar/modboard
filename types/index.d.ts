@@ -46,7 +46,7 @@ export type Usage = {
 }
 
 // A weather reading from Open-Meteo: `at` is when it came in, in ms.
-export type Weather = { temp: number; high: number; code: number; place: string; at: number }
+export type Weather = { temp: number; high: number; code: number; day?: boolean; place: string; at: number }
 
 // A one-off alarm an agent set with board_alarm: it rings once at `at`, then goes.
 // `due`: when it rings, in ms, so one missed while the machine slept is
@@ -54,8 +54,16 @@ export type Weather = { temp: number; high: number; code: number; place: string;
 // A ready-made block as the registry reports it (board blocks --all), and
 // its last line. state: ok · empty · missing · auth · offline · unsafe ·
 // timeout · error.
-export type ReadyBlock = { id: string; title: string; about: string; needs: string[]; every: number; timeout: number; source: string; enabled: boolean; view?: string; hosts?: string[] }
-export type ReadyValue = { id: string; state: string; text: string; at: number }
+export type ReadyBlock = { id: string; title: string; about: string; needs: string[]; every: number; timeout: number; source: string; enabled: boolean; view?: string; hosts?: string[]; quiet?: boolean; watched?: boolean }
+// What agents may do without asking, from allowctl (lib/block-data.mjs, accessCard).
+// A command an agent can be made to ask about first (allowctl's card).
+export type AskAbout = { name: string; why: string; ids: string[] }
+export type Access = {
+  problems: { agent: string; id: string; level: 'high' | 'review' | 'tidy'; text: string; detail: string; fix: string; ask?: AskAbout[]; tidy?: boolean }[]
+  agents: { name: string; facts: { label: string; text: string }[] }[]
+  unchecked: string[]
+}
+export type ReadyValue = { id: string; state: string; text: string; at: number; access?: Access }
 
 export type Reminder = { at: string; note: string; due?: number }
 // The countdown every board and the mod share (lib/alarms.mjs).
@@ -84,6 +92,6 @@ export type TasksBlockData = {
 
 declare module 'claude-code' {
   interface PluginState {
-    modboard: { tasks: Task[]; agents: Agent[]; me: string; usage: Usage; model: string; effort: string; custom: Record<string, string>; commandState: Record<string, { ok: number | null; failing: number | null }>; taskfile: TaskFile; taskfileOpen: boolean; taskfileTier: string; taskfileKind: string; paneOpen: boolean; groupsOpen: Record<string, boolean>; listOpen: Record<string, boolean>; boardError: string; copied: string; home: string; paneView: string; paneBlocks: string[]; weather: Weather | null; alarms: string[]; ringing: string; minute: string; reminders: Reminder[]; timer: SharedTimer | null; timerLength: number; second: number; located: boolean; seenDoneByBoard: Record<string, string[]>; moved: string; listStart: string[]; readyList: ReadyBlock[]; readyValues: Record<string, ReadyValue> }
+    modboard: { tasks: Task[]; agents: Agent[]; me: string; usage: Usage; model: string; effort: string; custom: Record<string, string>; commandState: Record<string, { ok: number | null; failing: number | null }>; taskfile: TaskFile; taskfileOpen: boolean; taskfileTier: string; taskfileKind: string; paneOpen: boolean; groupsOpen: Record<string, boolean>; listOpen: Record<string, boolean>; boardError: string; looks: { colours: Record<string, string>; look: string; looks: { name: string; about: string; colours: Record<string, string> }[] }; asked: { agent: string; about: string; snapshot: string; at: number } | null; tidied: { count: number; snapshot: string; at: number } | null; copied: string; home: string; paneView: string; paneBlocks: string[]; weather: Weather | null; alarms: string[]; ringing: string; minute: string; reminders: Reminder[]; timer: SharedTimer | null; second: number; located: boolean; seenDoneByBoard: Record<string, string[]>; moved: string; listStart: string[]; readyStart: Record<string, boolean>; readyList: ReadyBlock[]; readyValues: Record<string, ReadyValue> }
   }
 }

@@ -21,14 +21,17 @@ import { blockPlan, blocksDir, installBlock, listBlocks, loadStore, removeBlock,
 import { readTaskFile } from '../lib/taskfile.mjs'
 import { createSync, waitForChange, watchPaths } from '../lib/sync.mjs'
 import { addOnce, alarmsView, claimRing, clearAlarms, daysLabel, leaveActive, parseDays, setActive, setAlarm, setOnce, stopRing, takeDue } from '../lib/alarms.mjs'
+import { LOOKS, ROLES } from '../lib/colours.mjs'
 import { readTimer, startTimer, stopTimer, takeRing } from '../lib/timer.mjs'
-import { addCommandBlock, blockById, findPlace, findTool, networkOff, projectRoot, registry, rememberSecret, removeCommandBlock, runBlock, placeFromIp, saveLimits, limitsFor, secretNames, setBlocks, setEnabled, setSize, settingsToChange, blockSizes, setNetwork, setWeather, enabledIds, viewOf, weatherSettings } from '../lib/ready-blocks.mjs'
+import { accessWatched, addCommandBlock, agentsLine, agentsSeen, blockById, blockRunner, findPlaces, findTool, inOrder, networkOff, projectRoot, quietIds, registry, rememberSecret, removeCommandBlock, runBlock, placeFromIp, saveLimits, limitsFor, secretNames, setBlocks, setEnabled, setSize, readLook, setColours, setLook, settingsToChange, blockSizes, setNetwork, setWeather, enabledIds, viewOf, weatherSettings, worthShowing } from '../lib/ready-blocks.mjs'
 import { removeSecret, setSecret } from '../lib/secrets.mjs'
-import { lineBlock, tasksBlock } from '../lib/block-data.mjs'
+import { accessLines, lineBlock, tasksBlock } from '../lib/block-data.mjs'
 import { createBench, listen } from '../lib/serve.mjs'
 import { createMcp, runStdio } from '../lib/mcp.mjs'
-import { setupSteps } from '../lib/setup.mjs'
+import { gitignoreStep, setupSteps } from '../lib/setup.mjs'
+import { help } from '../lib/help.mjs'
 import { boardActions } from '../lib/board-actions.mjs'
+import { IDLE_MINUTES, boardId, endWhenIdle, findOrStart, whoIsOn } from '../lib/open.mjs'
 import { RELOAD, frontMcp, frontServe, startWorker, watcher } from '../lib/reload.mjs'
 
 // board mcp and board serve pick up new code by themselves (lib/reload.mjs):
@@ -37,8 +40,8 @@ import { RELOAD, frontMcp, frontServe, startWorker, watcher } from '../lib/reloa
 const SELF = fileURLToPath(import.meta.url)
 const ROOT = path.dirname(path.dirname(SELF))
 {
-  const [cmd] = process.argv.slice(2)
-  if ((cmd === 'mcp' || cmd === 'serve') && !process.env.BOARD_WORKER && !process.env.BOARD_NO_RELOAD) {
+  const [cmd, ...rest] = process.argv.slice(2)
+  if ((cmd === 'mcp' || cmd === 'serve') && !asksHelp(rest) && !process.env.BOARD_WORKER && !process.env.BOARD_NO_RELOAD) {
     if (cmd === 'mcp') frontMcp({ start: startWorker(SELF, process.argv.slice(2), ['pipe', 'pipe', 'inherit']), watch: watcher(ROOT) })
     else frontServe({ bin: SELF, args: process.argv.slice(2) })
     await new Promise(() => {})
@@ -145,6 +148,12 @@ function inside(root) {
   return !fs.existsSync(now) && fs.existsSync(old) ? old : now
 }
 
+// board claim --help, or -h. After a bare -- it is someone else's (board run T-1 -- npm --help).
+function asksHelp(rest) {
+  const end = rest.indexOf('--')
+  return rest[0] === '-h' || (end < 0 ? rest : rest.slice(0, end)).includes('--help')
+}
+
 function parseArgs(argv) {
   const pos = []
   const flags = {}
@@ -184,12 +193,19 @@ function duration(v, flag) {
 // shell it runs with CODEX_THREAD_ID), named "codex 1", "codex 2" by when it
 // joined. Codex sends no presence ping, so its leases end its claims, or
 // sooner the end of the process that holds them (lib/holder.mjs).
+// A person typing at a terminal with no name is "human", as on the Board.
+// Anything else must say: two agents under one name would share every claim.
+const PERSON = 'human'
+const AGENT_SHELLS = ['CLAUDECODE', 'CURSOR_AGENT', 'GEMINI_CLI', 'OPENCODE', 'AGENT', 'AI_AGENT']
+const atTerminal = () => !!process.stdin.isTTY && !!process.stdout.isTTY && !AGENT_SHELLS.some(v => process.env[v])
+const unnamed = flags => !text(flags.as) && !process.env.BOARD_AGENT && !process.env.CODEX_THREAD_ID
 async function actorOf(board, flags) {
   const a = text(flags.as) ?? process.env.BOARD_AGENT
   if (a) return a
   const thread = process.env.CODEX_THREAD_ID
   if (thread) return (await board.join('codex', thread, { presence: false })).name
-  throw new BoardError(2, 'who are you? pass --as <agent> or set BOARD_AGENT')
+  if (atTerminal()) return PERSON
+  throw new BoardError(2, 'who are you? pass --as <name>, or set it once: export BOARD_AGENT=<name>')
 }
 
 const SYMBOL = { todo: '○', claimed: '◐', done: '●' }
@@ -314,7 +330,7 @@ function chdirFromFlag() {
   }
   process.chdir(at)
 }
-const DIR_COMMANDS = new Set(['mcp', 'serve'])
+const DIR_COMMANDS = new Set(['mcp', 'serve', 'open'])
 chdirFromFlag()
 
 const DIR = boardDir()
@@ -323,6 +339,10 @@ const LEASE_MS = Number(process.env.BOARD_LEASE_MS ?? 15 * 60 * 1000)
 // Local clock time, for people: "19:45".
 const hhmm = iso => new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
 const ids = list => (list.length ? list.join(', ') : 'nothing')
+
+// A ready-made block for a person: its line, or Access's card, each line under
+// the first.
+const blockSaid = l => `${l.id.padEnd(8)} ${l.access ? accessLines(l.access).join(`\n${' '.repeat(9)}`) : l.text}`
 
 // What each command says to a person. --json prints the data instead, and
 // view and events (for programs) always do.
@@ -350,8 +370,13 @@ const SAY = {
   },
   launch: r =>
     `${r.added ? 'added' : r.changed ? 'updated' : 'already set:'} "${r.launch}" in ${r.file}\n` +
-    'in the Claude desktop app, ask Claude to open the board, or start "modboard" in the browser pane',
-  weather: r => (r.weather ? `weather for ${r.weather}${r.fahrenheit ? ', in °F' : ''}; the weather block is on` : 'no weather place set; board weather <place> sets one'),
+    'in the Claude desktop app, start "modboard" in its own browser',
+  weather: r => (r.weather ? `weather for ${r.weather}${r.fahrenheit ? ', in °F' : ''}; the weather block is on${r.others ? `\nnot that one? board weather "${r.others[0]}"${r.others.length > 1 ? `, or ${r.others.slice(1).map(o => `"${o}"`).join(', ')}` : ''}` : ''}` : 'no weather place set; board weather <place> sets one'),
+  colours: r =>
+    [
+      `look: ${r.look || 'your own'}  (${LOOKS.map(l => l.name).join(', ')})`,
+      ...Object.entries(ROLES).map(([role, name]) => `  ${role.padEnd(11)}${r.colours[role] ?? name}`),
+    ].join('\n'),
   antigravity: r =>
     [
       `${r.updated ? 'updated' : 'installed'} the modBOARD panel in ${r.dir}`,
@@ -387,16 +412,21 @@ const SAY = {
         ...r.all.map(b => `${b.enabled ? '[x]' : '[ ]'} ${b.id.padEnd(8)} ${b.about}${b.needs.length ? `  (needs ${b.needs.join(', ')})` : ''}${b.hosts?.length ? `  reaches ${b.hosts.join(', ')}` : ''}`),
         ...(r.networkOff ? ['network for blocks is off: board blocks network on'] : []),
       ].join('\n')
-    if (r.lines) return r.lines.length ? r.lines.map(l => `${l.id.padEnd(8)} ${l.text}`).join('\n') : 'no blocks on; board blocks --all lists them, board blocks on <id> turns one on'
+    if (r.lines) return r.lines.length ? r.lines.map(blockSaid).join('\n') : 'nothing to show here; board blocks --all lists every block, board blocks on <id> turns one on'
     if (r.added) return `added ${r.id}, and turned it on; every display shows it`
     if (r.removed) return `removed ${r.id}`
-    if (r.text !== undefined) return `${r.id.padEnd(8)} ${r.text}`
+    if (r.text !== undefined) return blockSaid(r)
     return `${r.id} is ${r.enabled ? 'on' : 'off'}`
   },
   register: r => `you are ${r.name}`,
   join: r => `you are ${r.name}`,
   whoami: r => `you are ${r.name}`,
-  agents: list => (list.length ? list.map(a => `${a.name}  last seen ${hhmm(a.lastSeen)}`).join('\n') : '(no live agents)'),
+  // In words, not dots: in `list`, ● is done and ○ is to do.
+  agents: list => {
+    const named = list.map(a => (a.you ? { ...a, name: `${a.name} (you)` } : a))
+    const wide = Math.max(...named.map(a => a.name.length))
+    return list.length ? agentsSeen(named).map(a => `${a.name.padEnd(wide)}  ${a.seen || 'here now'}`).join('\n') : '(no agent on the board yet)'
+  },
   taskfile: r =>
     r.file
       ? [r.file, ...r.items.map(i => `${'  '.repeat(i.depth)}${i.done === null ? '-' : i.done ? '[x]' : '[ ]'} ${i.priority === null ? '' : `P${i.priority} `}${i.text}`)].join('\n')
@@ -439,7 +469,7 @@ async function boardAgents() {
 // A display may ask every few seconds, and from many widgets at once: each
 // ready-made block runs at most once per its own `every` (gh calls count
 // against GitHub's hourly limit), and callers in between share that run.
-const blockRuns = new Map()
+const runAtMostEvery = blockRunner()
 
 // The files sync watches: this board's, the alarms', the project's task file.
 const syncPaths = () => watchPaths({ boardDir: DIR, root: process.env.BOARD_TASKFILE_DIR ?? projectDir() })
@@ -465,7 +495,7 @@ const ALARM_TOOLS = {
 // machine is, from its IP), or a city (or latitude,longitude) looked up once
 // at Open-Meteo; saved as board weather <place> saves it, and the block shown
 // again at once.
-async function placeWeather({ place: said, here } = {}) {
+async function placeWeather({ place: said, here, name } = {}) {
   let place
   if (here === true) {
     try {
@@ -475,29 +505,24 @@ async function placeWeather({ place: said, here } = {}) {
     }
     if (!place) throw new BoardError(4, "couldn't tell where you are; type a city instead")
     setWeather(place, { fahrenheit: weatherSettings()?.fahrenheit ?? false })
-    blockRuns.delete('weather')
     return `weather for ${place.name}`
   }
   const text = typeof said === 'string' ? said.trim() : ''
   if (!text || text.length > 100) throw new BoardError(2, 'a place is a city, or latitude,longitude')
+  if (name !== undefined && (typeof name !== 'string' || !name.trim() || name.length > 60)) throw new BoardError(2, 'a name is up to 60 characters')
+  let found
   try {
-    place = await findPlace(text)
+    found = await findPlaces(text)
   } catch (err) {
     throw new BoardError(3, `couldn't reach Open-Meteo to find "${text}"`)
   }
-  if (!place) throw new BoardError(4, `no place called "${text}"`)
+  if (!found) throw new BoardError(4, `no place called "${text}"`)
+  // More than one: the page asks which, and sends back that one's coordinates.
+  if (found.length > 1) return { choices: found }
+  place = { name: name?.trim() ?? found[0].name, latitude: found[0].latitude, longitude: found[0].longitude }
   setWeather(place, { fahrenheit: weatherSettings()?.fahrenheit ?? false })
-  blockRuns.delete('weather')
   return `weather for ${place.name}`
 }
-function runBlockAtMostEvery(id, cwd, opts) {
-  const last = blockRuns.get(id)
-  if (last && Date.now() - last.at < (blockById(id)?.every ?? 0)) return last.line
-  const line = runBlock(id, cwd, opts)
-  blockRuns.set(id, { at: Date.now(), line })
-  return line
-}
-
 // Every block there is, for a display's Blocks list: on or off, in your
 // order (on ones first, as they show), then the rest.
 const blockCatalog = () => {
@@ -515,15 +540,30 @@ const boardBlocks = (board, me) => async ({ agent } = {}) => {
   const cwd = process.cwd()
   const tasks = await board.list({ all: true })
   const agents = await board.agents().catch(() => [])
-  const lines = await Promise.all(enabledIds().map(id => runBlockAtMostEvery(id, cwd, { tasks: async () => tasks, agents: async () => agents })))
+  const run = id => runAtMostEvery(id, cwd, { tasks: async () => tasks, agents: async () => agents })
+  const quiet = new Set(quietIds())
+  const [read, watched] = await Promise.all([Promise.all(enabledIds().map(run)), accessWatched() ? run('access') : undefined])
+  // Needs you reads the checks before the quiet ones with nothing to say go.
+  const check = id => {
+    const l = read.find(l => l.id === id)
+    return l && { ...l, quiet: quiet.has(id) }
+  }
+  const lines = read.filter(worthShowing)
   // The clock carries the alarms, read fresh: one just set shows at once.
   // Live carries the agents, read fresh too, each marked when it is you.
   const withAlarms = l =>
-    l.id === 'clock' ? { ...l, alarms: alarmsView() } : l.id === 'timer' ? { ...l, timer: readTimer() } : l.id === 'live' ? { ...l, agents: agents.map(a => ({ name: a.name, lastSeen: a.lastSeen, you: a.name === me })) } : l
+    l.id === 'clock' ? { ...l, alarms: alarmsView() } : l.id === 'timer' ? { ...l, timer: readTimer() } : l.id === 'live' ? { ...l, ...(agents.length ? { text: agentsLine(agents) } : {}), agents: agents.map(a => ({ name: a.name, lastSeen: a.lastSeen, you: a.name === me })) } : l
   // Each card's size, where you set one (lib/ready-blocks.mjs blockSizes).
   const sizes = blockSizes()
   const sized = b => (sizes[b.id] ? { ...b, size: sizes[b.id] } : b)
-  return [tasksBlock(tasks, { me, agents }), ...lines.map(l => withAlarms(limitsFor(l, agent))).map(l => lineBlock(l, { title: blockById(l.id)?.title, type: viewOf(l.id) }))].map(sized)
+  // The task file's card is named after the file it found.
+  const title = l => (l.id === 'todo' && l.file ? `From ${l.file}` : blockById(l.id)?.title)
+  // On by default: its card starts folded (the page's To do and Limits).
+  const marked = b => (quiet.has(b.id) ? { ...b, quiet: true } : b)
+  return inOrder(
+    tasksBlock(tasks, { me, agents, ci: check('ci'), access: check('access') ?? (watched && { ...watched, quiet: true }) }),
+    lines.map(l => withAlarms(limitsFor(l, agent))).map(l => marked(lineBlock(l, { title: title(l), type: viewOf(l.id) }))),
+  ).map(sized)
 }
 
 // Refuse, with the board's own words, unless actor holds the task.
@@ -581,7 +621,9 @@ const commands = {
     const leaseMs = duration(flags.lease, 'lease')
     if (!flags.next) {
       if (!id || flags.label || flags.wait) throw new BoardError(2, 'usage: board claim <id> [--lease 1h], or board claim --next [--label kind=bug] [--wait 10m] [--lease 1h]')
-      return board.claim(id, actor, { leaseMs })
+      // With no name given, "human" may be someone else (an agent in a
+      // terminal of its own), so a claim it already has is refused, not renewed.
+      return board.claim(id, actor, { leaseMs, fresh: unnamed(flags) })
     }
     if (id) throw new BoardError(2, 'claim --next picks the task itself; leave out the id')
     const labels = many(flags.label)
@@ -664,12 +706,17 @@ const commands = {
     return board.join(kind, session)
   },
   whoami: async (board, _, flags) => ({ name: await actorOf(board, flags) }),
-  agents: board => board.agents(),
+  // Marked when one is you, as on the panel; at a terminal with no name, none is.
+  agents: async (board, _, flags) => {
+    const me = unnamed(flags) ? undefined : await actorOf(board, flags)
+    return (await board.agents()).map(a => (a.name === me ? { ...a, you: true } : a))
+  },
   // Everything a display needs, in one call: every task and the live agents.
   // A done task comes with its last note only (who finished it, and how): a
   // display polls this every few seconds, and done tasks pile up. `dir` says
   // which board it is, so a display that follows several can tell them apart.
   view: async board => ({
+    look: readLook(),
     dir: DIR,
     tasks: (await board.list({ all: true })).map(t => (t.status === 'done' ? { ...t, notes: t.notes.slice(-1) } : t)),
     agents: await board.agents(),
@@ -801,7 +848,8 @@ const commands = {
     if (sub) throw new BoardError(2, 'usage: board blocks [--all] | board blocks on|off|run <id> | board blocks add <name> --run "<command>" | board blocks remove <name> | board blocks network on|off')
     if (flags.all) return { all: registry(), ...(networkOff() ? { networkOff: true } : {}) }
     // Every block that's on, at once: one that is slow or fails holds up none of the others.
-    return { lines: await Promise.all(enabledIds().map(b => runBlock(b, process.cwd(), opts))) }
+    // One on by default with nothing to say is left out.
+    return { lines: (await Promise.all(enabledIds().map(b => runBlock(b, process.cwd(), opts)))).filter(worthShowing) }
   },
   // board secret set <name> [--stdin] | board secret remove <name> | board secret list
   // A secret for your blocks (an API token), kept in the OS keychain. Set
@@ -857,14 +905,17 @@ const commands = {
     }
     const name = text(flags.name)
     if (name !== undefined && (!name.trim() || name.length > 60)) throw new BoardError(2, '--name: up to 60 characters')
-    let place
+    let found
     try {
-      place = await findPlace(said)
+      found = await findPlaces(said)
     } catch (err) {
       throw new BoardError(3, `couldn't reach Open-Meteo to find "${said}" (${err.message}); try latitude,longitude`)
     }
-    if (!place) throw new BoardError(4, `no place called "${said}"; try a city, or latitude,longitude`)
-    return setWeather(name && /^\s*-?\d/.test(said) ? { ...place, name: name.trim() } : place, { fahrenheit: !!flags.fahrenheit })
+    if (!found) throw new BoardError(4, `no place called "${said}"; try a city, or latitude,longitude`)
+    // The likeliest, saying which it is, and how to have another.
+    const [first, ...others] = found
+    const place = { name: name && /^\s*-?\d/.test(said) ? name.trim() : first.name, latitude: first.latitude, longitude: first.longitude }
+    return { ...setWeather(place, { fahrenheit: !!flags.fahrenheit }), ...(others.length ? { others: others.map(o => o.name) } : {}) }
   },
   // board alarm [7:30 [--days daily|mon-fri] | off [7:30]] · board alarm --note "why" [--at 18:00 | --in 5]
   // The alarms every board rings (lib/alarms.mjs): a time rings once, at the
@@ -948,6 +999,13 @@ const commands = {
   // works whatever the app's PATH holds (nvm, a project-local install).
   // Other entries in the file are kept as they are.
   launch: () => writeLaunch(projectDir()),
+  // board colours [<look> | <role> <colour>]: the board's look, in every
+  // display, or one colour of it. With none given, says what each is now.
+  colours(_, words) {
+    if (words.length === 1) setLook(words[0] === 'reset' ? 'classic' : words[0].toLowerCase())
+    else if (words.length) setColours({ [words[0]]: words.slice(1).join(' ') })
+    return readLook()
+  },
   // board sync: the files whose change is news (lib/sync.mjs), for a display
   // that watches them itself (the Claude Code mod). Not for people.
   sync: () => syncPaths(),
@@ -973,6 +1031,8 @@ const commands = {
     if (!want || !fs.statSync(want, { throwIfNoEntry: false })?.isDirectory()) throw new BoardError(2, 'usage: board setup [--dir <project folder>] [--dry-run | --yes]')
     const dir = fs.realpathSync(want)
     const steps = setupSteps({ home: ROOT, bin: SELF, dir, antigravity: { plugins: antigravityPlugins(), install: d => installAntigravity({ dir: d }) } })
+    const ignore = process.env.BOARD_DIR ? null : gitignoreStep({ dir, git: gitSync, folder: root => path.basename(inside(root)) })
+    if (ignore) steps.push(ignore)
     const width = Math.max(...steps.map(st => st.app.length)) + 3
     const state = st => (!st.found ? 'not installed, skipped' : st.done ? 'already set up' : st.change)
     const plan = [`modBOARD setup · default board: ${dir}`, '', ...steps.map(st => `  ${st.app.padEnd(width)}${state(st)}`), '']
@@ -987,7 +1047,7 @@ const commands = {
     const results = []
     try {
       for (const st of todo) {
-        const answer = yes ? 'y' : (await rl.question(`Set up ${st.app}? [Y/n] `).catch(() => 'n')).trim().toLowerCase()
+        const answer = yes ? 'y' : (await rl.question(`${st.ask ?? `Set up ${st.app}?`} [Y/n] `).catch(() => 'n')).trim().toLowerCase()
         if (answer && answer !== 'y' && answer !== 'yes') {
           results.push({ st, mark: '–', said: 'skipped' })
           continue
@@ -1001,7 +1061,7 @@ const commands = {
     } finally {
       rl?.close()
     }
-    const restart = results.filter(r => r.ok).map(r => `  ${r.st.restart}`)
+    const restart = results.filter(r => r.ok && r.st.restart).map(r => `  ${r.st.restart}`)
     const summary = [
       '',
       ...results.map(r => `  ${r.mark} ${r.st.app.padEnd(width)}${r.said}`),
@@ -1027,11 +1087,22 @@ const commands = {
     if (!Number.isInteger(port) || port < 0 || port > 65535) throw new BoardError(2, 'usage: board serve [--port 4477] [--dir <project>] [--open] [--read-only]')
     const me = process.env.BOARD_AGENT || 'human'
     const act = flags['read-only'] ? undefined : boardActions(board, me)
+    const which = boardId(DIR, projectDir(), act ? me : '')
     let url
     try {
-      url = await listen(createBench(boardBlocks(board, act ? me : undefined), { sync: createSync(syncPaths), act, token: process.env.BOARD_WORKER ? process.env.BOARD_PAGE_TOKEN : undefined, ...(act ? { catalog: blockCatalog, arrange: setBlocks, resize: setSize, place: placeWeather, alarms: ALARM_TOOLS } : {}) }), port)
+      const server = createBench(boardBlocks(board, act ? me : undefined), { look: readLook, sync: createSync(syncPaths), act, token: process.env.BOARD_WORKER ? process.env.BOARD_PAGE_TOKEN : undefined, ...(act ? { catalog: blockCatalog, arrange: setBlocks, resize: setSize, setLook, place: placeWeather, alarms: ALARM_TOOLS } : {}), which })
+      url = await listen(server, port)
+      const idle = Number(process.env.BOARD_IDLE_MINUTES)
+      if (idle > 0) endWhenIdle(server, idle, () => process.exit(0))
     } catch (err) {
-      throw new BoardError(2, err.code === 'EADDRINUSE' ? `port ${port} is in use; try board serve --port <another>` : err.message)
+      // Already up: --open wants the page, not a second server.
+      if (err.code === 'EADDRINUSE' && (await whoIsOn(port)) === which) {
+        const at = `http://127.0.0.1:${port}/`
+        if (!flags.open) throw new BoardError(2, `the board is already running at ${at}; board open opens it`)
+        openInBrowser(at)
+        return `modBOARD is already running at ${at}`
+      }
+      throw new BoardError(2, err.code === 'EADDRINUSE' ? `port ${port} is in use by something else; board open finds a free one, or try board serve --port <another>` : err.message)
     }
     console.log(`modBOARD at ${url}  (this machine only; ${act ? `its buttons act as ${me}` : 'read-only'}; Ctrl-C stops it)`)
     if (flags.open) openInBrowser(url)
@@ -1041,6 +1112,24 @@ const commands = {
       setInterval(() => code.changed() && process.exit(RELOAD), 2000)
     }
     return new Promise(() => {})
+  },
+  // board open: the Board in your browser. The one already running for this
+  // project, else one started in the background, which stops by itself once
+  // its last page has been closed a while (lib/open.mjs).
+  async open(_board, _, flags) {
+    const start = port => {
+      const env = { ...process.env, BOARD_IDLE_MINUTES: process.env.BOARD_IDLE_MINUTES ?? String(IDLE_MINUTES) }
+      const child = spawn(process.execPath, [SELF, 'serve', '--port', String(port)], { detached: true, stdio: 'ignore', windowsHide: true, env })
+      let stopped = false
+      child.on('error', () => (stopped = true)).on('exit', () => (stopped = true))
+      child.unref()
+      return { stopped: () => stopped }
+    }
+    const { url, started } = await findOrStart(boardId(DIR, projectDir(), process.env.BOARD_AGENT || 'human'), start)
+    // Only its address, for an app that shows it in a browser of its own.
+    if (flags.print) return url
+    openInBrowser(url)
+    return `opened ${url} in your browser${started ? `; it stops ${IDLE_MINUTES} minutes after you close the page` : ''}`
   },
   // board mcp [--dir <project>]: the board as a local MCP server on stdio, drawn as an MCP App
   // where the host can (codex mcp add modboard -- board mcp). Its buttons act
@@ -1052,7 +1141,7 @@ const commands = {
     // The host gone (stdin ended): open waits answer now, so the process can exit.
     const hostGone = new AbortController()
     process.stdin.once('end', () => hostGone.abort())
-    await runStdio(createMcp({ read: boardBlocks(board, me), act: boardActions(board, me), catalog: blockCatalog, arrange: setBlocks, resize: setSize, place: placeWeather, alarms: ALARM_TOOLS, changes: since => waitForChange(syncPaths(), since, { waitMs: Number(process.env.BOARD_WAIT_MS) || undefined, signal: hostGone.signal }), version }))
+    await runStdio(createMcp({ read: boardBlocks(board, me), look: readLook, act: boardActions(board, me), catalog: blockCatalog, arrange: setBlocks, resize: setSize, setLook, place: placeWeather, alarms: ALARM_TOOLS, changes: since => waitForChange(syncPaths(), since, { waitMs: Number(process.env.BOARD_WAIT_MS) || undefined, signal: hostGone.signal }), version }))
     process.exit(0)
   },
 }
@@ -1073,6 +1162,7 @@ const FLAGS = {
   block: ['name'],
   blocks: ['all', 'run', 'title', 'every', 'secret'],
   secret: ['stdin'],
+  open: ['dir', 'print'],
   serve: ['port', 'dir', 'open', 'read-only'],
   mcp: ['dir'],
   antigravity: ['dir'],
@@ -1133,7 +1223,7 @@ function writeLaunch(root) {
 // Commands that work but aren't offered yet, or are for programs.
 const HIDDEN = new Set(['secret', 'limits', 'sync'])
 
-const BOARDLESS = new Set(['setup', 'launch', 'where', 'taskfile', 'block', 'blocks', 'antigravity', 'weather', 'alarm', 'timer', 'secret', 'limits', 'sync'])
+const BOARDLESS = new Set(['setup', 'open', 'launch', 'where', 'taskfile', 'block', 'blocks', 'antigravity', 'weather', 'alarm', 'timer', 'colours', 'secret', 'limits', 'sync'])
 // Displays act for a person, who has no process to watch: their claims end by
 // lease alone, not when the app showing the board quits (lib/holder.mjs).
 const DISPLAYS = new Set(['serve', 'mcp'])
@@ -1145,12 +1235,18 @@ async function main() {
     console.log(JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version)
     return
   }
+  // board, board help, board --help; board help claim, board claim --help.
+  // Hidden commands have none: secrets wait for a block that needs a key (plan 4.1).
+  const general = cmd === undefined || cmd === 'help' || cmd === '--help' || cmd === '-h'
+  const about = general ? rest[0] : asksHelp(rest) ? cmd : undefined
+  if (general || about !== undefined) {
+    const said = help(about)
+    if (said) return console.log(said)
+  }
   const { pos, flags } = parseArgs(rest)
-  const run = commands[cmd]
+  const run = !general && Object.hasOwn(commands, cmd) && commands[cmd]
   if (!run) {
-    // Kept out of the list: secrets wait for a block that needs a key (plan 4.1).
-    const listed = Object.keys(commands).filter(c => !HIDDEN.has(c))
-    console.error(`usage: board <${listed.join('|')}> ...   (--json for machine output)`)
+    console.error(`board: no command "${general ? about : cmd}"; board help lists them`)
     process.exit(2)
   }
   try {

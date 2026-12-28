@@ -38,10 +38,9 @@
                                  └─────────────┬─────────────┘
                  ┌─────────────────────────────┼─────────────────────────────┐
                  ▼                             ▼                             ▼
-        "file"  (built in)          "./my-block.mjs"              "my-store"  (a package)
-        board.json + ledger.jsonl   a block file beside           found in the project's
-        mkdir lock, atomic rename   the board                     node_modules
-                                                                  e.g. Supabase: not built
+        "file"  (built in)          "my-block"                    "./my-block.mjs"
+        board.json + ledger.jsonl   one you installed yourself,   a path: refused. Nothing in
+        mkdir lock, atomic rename   with board block add          the project is run
 
 
   GETTING IT INTO YOUR APPS  (once, at a terminal)
@@ -60,17 +59,17 @@
 
         board.json · alarms.json · task.md change  ──▶  every display reads them again, in under a second
 
-        Claude Code              the mod: modBar and modPanel           stats the files every second
+        Claude Code              the mod: the line and the panel        stats the files every second
         its desktop Code tab     the mod, the same as above             stats the files every second
-        your browser             board serve --open                     told at once  (GET /api/changes)
-        Codex · Claude apps      live widget  (board mcp, an MCP App)   one board_changes call held open
+        your browser             board open                             told at once  (GET /api/changes)
+        Codex · Claude apps      live page    (board mcp, an MCP App)   one board_changes call held open
         Antigravity              side panel  (board antigravity)        one board_changes call held open
 
         and every display reads everything every 30 s, for what changes no file (a lease running out)
 
         In Claude Code, the mod's blocks:
-        modBar   summary · model · effort · modBOARD · usage · compact · clock · timer · context
-        modPanel tasks · todo · timer · compact · usage · agents · model · effort · clock · context
+        line     summary · board                                    unless you choose others
+        panel    work · project · todo · compact · usage            unless you choose others
         + your own blocks, in every app  (board blocks add)
 
 
@@ -79,7 +78,7 @@
         board add
           │
           ▼
-        ○ Not started ──── claim ────▶ ◐ In progress ──── done --note ────▶ ● Done
+        ○ Ready ────────── claim ────▶ ◐ In progress ──── done --note ────▶ ● Done
           ▲                             │   │   ▲
           │                             │   │   └─ note or heartbeat renews the lease
           │ lease runs out (15 min),    │   │

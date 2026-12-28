@@ -6,7 +6,7 @@
         display block     what a Claude session shows    many, in order    the plugin's settings
 
 
-  MAKE YOUR OWN                      the README's "Make your own block" walks through each
+  MAKE YOUR OWN                      docs/REFERENCE.md, "Make your own block", has each
 
         a storage block (an adapter)    a module: createStore → five methods          test: storeContract
         a display block, no code        a shell command in the blocks setting         its first line, every 30 s
@@ -19,13 +19,13 @@
                                          │
                  ┌───────────────────────┼───────────────────────┐
                  ▼                       ▼                       ▼
-            "file"                  "./my-block.mjs"        "my-store"
-            built in                starts with . or /      anything else: a package
-            lib/store-file.mjs      a file, relative to     looked up in node_modules
-                                    .modboard/              from the board's folder up,
-                 │                       │                  then beside modboard
-                 │                       │                       │
-                 └───────────────────────┼───────────────────────┘
+            "file"                  "my-block"              "./my-block.mjs"
+            built in                one you installed:      a path: refused (exit 12)
+            lib/store-file.mjs      board block add         a project's own files and
+                                    copies it to            node_modules never run
+                                    ~/.config/modboard/blocks
+                 │                       │
+                 └───────────────────────┤
                                          ▼
                            createStore(config, { dir })
                                          │
@@ -81,11 +81,12 @@
         model · effort · clock
         pixel-clock · weather
         context · agents · project
+        timer · access
             │                               │                                 │
             └───────────────────────────────┼─────────────────────────────────┘
                                             ▼
-                           band  setting   summary,model,effort,board           the order is the importance
-                           pane  setting   work,todo,compact,usage
+                           band  setting   summary,board                        the order is the importance
+                           pane  setting   work,project,todo,compact,usage
 
 
   DISPLAY BLOCKS:  WHAT ONE IS
@@ -94,26 +95,25 @@
           band?(ctx) ──▶ its forms, widest first      tasks · agents · who you are
                          [ { tree, width }, ... ]     usage · context · model · effort · the time
                          or null: nothing to say      your command blocks' output · the task file
-          pane?(ctx) ──▶ one part of the pane         the width · which groups are open
+          pane?(ctx) ──▶ one part of the panel        the width · which groups are open
                          or null                      act: nextModel · nextEffort · compact
           brief?(ctx) ─▶ a bar's figures, for the     toggleTaskfile · nextTier · toggleGroup
-                         folded Limits heading }      showGroup · openBoard
+                         folded Limits heading }      openBoard · openBlocks
 
 
-  DISPLAY BLOCKS:  HOW THE BAND FITS ONE LINE
+  DISPLAY BLOCKS:  HOW THE LINE FITS
 
         room = the line's width, less 4 for Claude Code's own [-] control
 
         1  every block offers its widest form
         2  too long?  narrow the others, last block first
         3  still too long?  drop blocks from the end
-        4  still too long?  narrow the first block (the summary); its alert outlasts its counts
-        5  never wraps; with nothing to say, the line disappears
+        4  still too long?  narrow the first block (the summary); what needs you outlasts its counts
+        5  never wraps; a block with nothing to say is left out
 
-        66 cols   2 waiting · 1 active   [T-005]   blocks   modBOARD
-        60 cols   2 waiting · 1 active   [T-005]   blocks   modBOARD
-        48 cols   2 waiting · 1 active   [T-005]   modBOARD
-        36 cols   2 waiting · 1 active   [T-005]
-        20 cols   [T-005]
+        61 cols   ● 1 needs you · 3 ready · 1 in progress   edit   modBOARD
+        54 cols   ● 1 needs you · 3 ready · 1 in progress   modBOARD
+        43 cols   ● 1 needs you · 3 ready · 1 in progress
+        17 cols   ● 1 needs you
 
-        the pane has room to spare: each block's part, stacked in the pane setting's order
+        the panel has room to spare: each block's part, stacked in the pane setting's order

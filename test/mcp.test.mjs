@@ -159,11 +159,12 @@ test("board_view says the page's version, so a side panel kept open reloads to a
 // task buttons. A place the board can't find comes back as its reason.
 test('board_weather sets the weather place, for a widget only, and refuses with the reason', async () => {
   const asked = []
-  const place = async ({ place: text, here }) => {
+  const place = async ({ place: text, here, name }) => {
     if (here) text = 'here'
     asked.push(text)
     if (text === 'Nowhere') throw Object.assign(new Error('no place called "Nowhere"'), { code: 4 })
-    return `weather for ${text}`
+    if (text === 'Springfield') return { choices: [{ name: 'Springfield, Ohio' }, { name: 'Springfield, Illinois' }] }
+    return `weather for ${name ?? text}`
   }
   const plain = createMcp({ read: async () => BLOCKS, place, version: '0' })
   await call(plain, 'initialize', { capabilities: {} })
@@ -186,6 +187,11 @@ test('board_weather sets the weather place, for a widget only, and refuses with 
   assert.equal((await call(widget, 'tools/call', { name: 'board_weather', arguments: {} })).error.code, -32602)
   assert.equal((await call(widget, 'tools/call', { name: 'board_weather', arguments: { place: 'x', here: true } })).error.code, -32602)
   assert.deepEqual(asked, ['Berlin', 'Nowhere', 'here'])
+  // More than one place is called that: the page gets them, and sends one back.
+  const which = (await call(widget, 'tools/call', { name: 'board_weather', arguments: { place: 'Springfield' } })).result
+  assert.deepEqual([which.isError, which.content[0].text, which.structuredContent.choices.length], [undefined, 'which one?', 2])
+  assert.equal((await call(widget, 'tools/call', { name: 'board_weather', arguments: { place: '39.8,-89.6', name: 'Springfield, Illinois' } })).result.content[0].text, 'weather for Springfield, Illinois')
+  assert.equal((await call(widget, 'tools/call', { name: 'board_weather', arguments: { here: true, name: 'x' } })).error.code, -32602)
 })
 
 // Alarms: board_alarm for agents (not Claude Code, whose mod has its own), and

@@ -1,6 +1,8 @@
 import type { TaskFile } from '../../types'
 import type { Block, Ctx } from './types'
+import { pressable } from './types'
 import { label } from './tasks'
+import { PRESS } from './colours'
 
 type Item = TaskFile['items'][number]
 
@@ -12,13 +14,6 @@ const rank = (i: Item) => i.priority ?? NONE
 
 // Most urgent first; within a priority, the file's own order (sort is stable).
 const byPriority = (items: Item[]) => [...items].sort((a, b) => rank(a) - rank(b))
-
-// Within a priority, shortest tag first and the longest last (bug, docs,
-// chore, feature), the same tags together, and items with no tag after
-// them; otherwise the file's own order (sort is stable).
-const tagRank = (i: Item) => (i.kind ? i.kind.length : Infinity)
-export const byTag = (items: Item[]) =>
-  [...items].sort((a, b) => rank(a) - rank(b) || tagRank(a) - tagRank(b) || (a.kind ?? '').localeCompare(b.kind ?? ''))
 
 // The priorities the open items have, most urgent first.
 export const tiers = (items: Item[]) => [...new Set(items.map(i => i.priority).filter((p): p is number => p !== null))].sort((a, b) => a - b)
@@ -43,12 +38,11 @@ export function nextTier(items: Item[], chosen: string): string {
 export function tierItems(items: Item[], chosenTier: string): Item[] {
   if (!tiers(items).length) return items
   const tier = currentTier(items, chosenTier)
-  return byTag(tier === 'all' ? items : items.filter(i => i.priority === tier))
+  return byPriority(tier === 'all' ? items : items.filter(i => i.priority === tier))
 }
 
-// The tags among some items, in the list's order: shortest first, then a to z.
-export const kindsIn = (items: Item[]) =>
-  [...new Set(items.map(i => i.kind).filter((k): k is string => !!k))].sort((a, b) => a.length - b.length || a.localeCompare(b))
+// The tags among some items, a to z, as on the page.
+export const kindsIn = (items: Item[]) => [...new Set(items.map(i => i.kind).filter((k): k is string => !!k))].sort((a, b) => a.localeCompare(b))
 
 // The tag the list is filtered to: the one chosen, while the items still
 // have it; else none ('' is every tag).
@@ -63,7 +57,7 @@ export function nextKind(items: Item[], chosen: string): string {
 
 // The item's kind (#bug in task.md) in its own column before the text, as
 // the Tasks block has it after the ID, so the kinds line up: coloured as
-// there (bug red, feature blue, review violet, any other grey). `kindW` is
+// there (bug red, feature pink, review violet, any other grey). `kindW` is
 // the column's width, 0 when no shown item has a kind: then no column.
 export const kindWidth = (items: Item[]) => {
   const longest = Math.max(0, ...items.map(i => i.kind?.length ?? 0))
@@ -81,77 +75,88 @@ function Kind(c: Ctx, i: Item, kindW: number) {
   )
 }
 
-// The priority column of the "all" view: on every row, so each line reads as
-// a task of its own, never as the second line of the one above. Items with
-// none have a dash.
-function Ranked(c: Ctx, i: Item, kindW: number) {
+// What starts an item: the words for Claude go in the prompt box, and the
+// person sends them. The file is only read, so the work goes on the board; one
+// already there, under the same words, shows its ID instead.
+const plain = (text: string) => text.replace(/\s+/g, ' ').trim()
+function Start(c: Ctx, i: Item) {
   const { Box, Text } = c.ui
+  const text = plain(i.text)
+  const there = c.tasks.find(t => t.status !== 'done' && plain(t.title).toLowerCase() === text.toLowerCase())
+  const key = `todo-start-${c.taskfile.items.indexOf(i)}`
   return (
-    <Box>
-      <Box width={4} flexShrink={0}>
-        <Text dimColor>{i.priority === null ? '–' : `P${i.priority}`}</Text>
-      </Box>
-      {Kind(c, i, kindW)}
-      <Box flexGrow={1} flexShrink={1}>
-        <Text wrap="truncate">{i.text}</Text>
-      </Box>
+    <Box key={`${key}-box`} marginLeft={2} flexShrink={0}>
+      {there ? (
+        <Text dimColor>{there.id}</Text>
+      ) : (
+        pressable(c, key, () => c.act.askClaude(`Add to the board and start: ${text.slice(0, 200)} (from ${c.taskfile.file})`), <Text color={PRESS}>start</Text>)
+      )}
     </Box>
   )
 }
 
-// One item, a grey dot before it, as a handoff's points have.
-function Row(c: Ctx, i: Item, indent: number, kindW: number) {
+// One item. `mark`: its priority, under "all", so each row says its own (a
+// dash for none); under one priority nothing, since the button says it; a
+// grey dot in a file without priorities, as a handoff's points have.
+function Row(c: Ctx, i: Item, mark: 'priority' | 'dot' | null, kindW: number) {
   const { Box, Text } = c.ui
   return (
-    <Box paddingLeft={indent + i.depth * 2}>
-      <Text dimColor>· </Text>
+    <Box paddingLeft={mark === 'dot' ? 2 + i.depth * 2 : 0}>
+      {mark === 'priority' ? (
+        <Box width={4} flexShrink={0}>
+          <Text dimColor>{i.priority === null ? '–' : `P${i.priority}`}</Text>
+        </Box>
+      ) : null}
+      {mark === 'dot' ? <Text dimColor>· </Text> : null}
       {Kind(c, i, kindW)}
       <Box flexGrow={1} flexShrink={1}>
         <Text wrap="truncate">{i.text}</Text>
       </Box>
+      {Start(c, i)}
     </Box>
   )
 }
 
 // The project's own task file, beside the board, reduced to what is left to
-// do. Closed, one line: the file and how much is open, and, when the file has
-// priorities, a second button that turns through them like the effort block:
-// "P0", "P1", …, "all", and round again: the rows say how many. Pressing it shows that tier.
-// Open, a single tier is just its work; "all" is every priority in order,
-// each row with its own; a file without priorities keeps its own order
-// under its headings. Open, it shows every open item, read again from the
-// file on each press. It is for
-// reading: to work an item through the board, add it there (board add).
+// do. Closed, one line: the file, how much is open, and how much of it is the
+// most urgent. Open, it starts on the most urgent priority; beside the heading,
+// one button turns through the priorities and "all", like the effort block, and
+// another through the tags there. The rows
+// keep the file's own order; a file without priorities keeps its headings too.
+// It is read again on each press of its name. The file is never written:
+// `start` hands an item to Claude, to put on the board.
 export const taskfile: Block = {
   name: 'todo',
-  about: 'your task.md',
+  label: 'From task.md',
+  about: "what's left in your task file",
+  open: c => c.taskfileOpen && openItems(c.taskfile.items).length > 0,
   pane: c => {
     const { Box, Button, Text } = c.ui
     const { file } = c.taskfile
     if (!file) return null
     const left = openItems(c.taskfile.items)
-    const ranked = tiers(left).length > 0
+    const have = tiers(left)
     const tier = currentTier(left, c.taskfileTier)
-    // Open, a second button beside the priority's turns through the tags
-    // this priority has (see nextKind); it shows the one picked, in its colour.
     const atTier = tierItems(left, c.taskfileTier)
     const kinds = kindsIn(atTier)
     const kind = currentKind(atTier, c.taskfileKind)
     const shown = kind ? atTier.filter(i => i.kind === kind) : atTier
     const picked = kind ? label(`kind=${kind}`) : undefined
-    const count = !left.length ? 'all done' : kind ? `${shown.length} of ${left.length} open` : `${left.length} open`
+    const at = (p: number) => left.filter(i => i.priority === p).length
+    // Folded, how much of it is the most urgent, where that isn't all of it.
+    const urgent = have.length && at(have[0]!) < left.length ? ` · ${at(have[0]!)} P${have[0]}` : ''
+    const count = !left.length ? 'all done' : !c.taskfileOpen ? `${left.length} open${urgent}` : shown.length < left.length ? `${shown.length} of ${left.length} open` : `${left.length} open`
     const head = (
       <Box gap={3}>
         {/* Only the name is the button; the count beside it is grey text, so
             the hover highlight covers what you click and nothing else. */}
         <Box>
           <Button key="taskfile" plain onPress={c.act.toggleTaskfile}>
-            <Text bold>{`${c.taskfileOpen ? '▾' : '▸'} To do`}</Text>
+            <Text bold>{`${c.taskfileOpen ? '▾' : '▸'} From ${file}`}</Text>
           </Button>
-          <Text dimColor>{` · ${c.taskfileOpen ? count : left.length ? `${left.length} open` : 'all done'}`}</Text>
+          <Text dimColor>{` · ${count}`}</Text>
         </Box>
-        {ranked && (
-          // Bold, like compact: it reads as a button, not a label.
+        {c.taskfileOpen && have.length > 0 && (
           <Button key="tier" plain onPress={c.act.nextTier}>
             <Text bold>{tier === 'all' ? 'all' : `P${tier}`}</Text>
           </Button>
@@ -167,32 +172,18 @@ export const taskfile: Block = {
 
     // Open, every item shows; the pane scrolls.
     const kindW = kindWidth(shown)
-    let body
-    if (ranked && tier === 'all') body = shown.map(i => Ranked(c, i, kindW))
-    // One tier: each row still says its priority (P0) where the dot was, as
-    // the "all" view's rows do.
-    else if (ranked) body = shown.map(i => Ranked(c, i, kindW))
-    else
-      body = [...new Set(shown.map(i => i.section))].map(s => (
-        <Box flexDirection="column" marginTop={1}>
-          {s && <Text dimColor>{s}</Text>}
-          {shown.filter(i => i.section === s).map(i => Row(c, i, 2, kindW))}
-        </Box>
-      ))
     return (
       <Box flexDirection="column">
         {head}
-        {ranked ? (
-          <Box flexDirection="column" marginTop={1}>
-            {body}
-          </Box>
-        ) : (
-          body
-        )}
-        {/* The heading says what it is; open, this says where it came from,
-            under the list, as the board page has it. */}
-        <Box marginTop={1}>
-          <Text dimColor>{`from ${file}`}</Text>
+        <Box flexDirection="column" paddingLeft={2}>
+            {have.length
+              ? shown.map(i => Row(c, i, tier === 'all' ? 'priority' : null, kindW))
+              : [...new Set(shown.map(i => i.section))].map((s, n) => (
+                  <Box flexDirection="column" marginTop={n ? 1 : 0}>
+                    {s && <Text dimColor>{s}</Text>}
+                    {shown.filter(i => i.section === s).map(i => Row(c, i, 'dot', kindW))}
+                  </Box>
+                ))}
         </Box>
       </Box>
     )

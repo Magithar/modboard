@@ -3,6 +3,240 @@
 All notable changes to modboard. Versions follow [semantic versioning](https://semver.org/).
 modboard was called agent-board until 0.5.0.
 
+## Unreleased
+
+### Added
+
+- **`open in browser ›`, at the top of the panel**, opens the board as a
+  page: beside the chat in the Claude desktop app, in its own browser, and in
+  your default browser from a terminal. It's there whichever blocks you show,
+  and says `browser ›` in a narrow panel. In a terminal it's `board open`; typed in Claude Code,
+  `/board browser`. If the page isn't running they start it, and it stops by
+  itself 10 minutes after you close it.
+- **Add task and Done on the page.** Add a task with how you'll know it is
+  done, and finish one you hold: Done asks how you checked it, as
+  `board done` does. An empty board starts with **Add task**.
+- **`board help`**, `board --help` and `board <command> --help` say what each
+  command does and how to use it. They printed one long line, as an error.
+- **`board setup` offers to add `.modboard/` to `.gitignore`**, in a git repo
+  that doesn't ignore it yet.
+
+- **Three looks: Classic, Mono and Clear.** Press **Edit**, then **Look**, on
+  the page, or type `/board look` in Claude Code. One tap, and every display
+  follows. A small sample under them, on the page and in the panel, shows the look you pressed.
+  Mono is grey until something needs you, and Clear is made for colour
+  blindness. For one exact colour, use a terminal: `board colours bug orange`.
+- **Access in the panel and the terminal.** Access is a block of its
+  own in the panel, with its own tick and place in the order, and `board blocks`
+  prints the same: each problem in one sentence with its fix. In the panel you
+  can press the fix: it opens `/permissions`, or copies the path to Codex's
+  `config.toml`. Each says `Checked by allowctl`.
+  Both showed only a one-line summary.
+  All three, the page too, count only the worst: `1 to fix`, or `1 minor
+  issue` when there is nothing to fix.
+
+- **Ask me first.** Where Claude can run risky commands without asking,
+  press it in the panel, tick the commands Claude should ask you about, and it
+  asks again. **undo** puts it back. It blocks nothing. It needs an allowctl with `revoke --ask`; without it, the button
+  opens or copies `/permissions`.
+- **Clean up.** One press in Access and Codex stops trusting folders that no
+  longer exist, with **undo**. It needs an allowctl with `tidy`. Other Codex
+  fixes open `config.toml`, or copy its path where it can't be opened.
+- **Needs you, first on the panel.** Access to fix, a failed CI run and work an
+  agent stopped partway, with a fix to press where there is one. The page has
+  it too, above its cards, with a button that copies `/permissions` to paste in
+  Claude Code. With nothing, `✓ All clear` and what it checked:
+  `checked Tasks, CI, Access`. Access is read for this once you have allowctl,
+  even with its card off; `board blocks off access` stops that.
+
+### Changed
+
+- **A shorter README.** It has what a newcomer needs. Every setting, block and
+  command is in the new `docs/REFERENCE.md`.
+- **Done on the page opens to the five just finished**, one line each, with who
+  and how long ago. **Show more** has the newest 20; a task's ID is on hover.
+  **Add task** is on the Ready line, so opening Done never moves it.
+- **One Edit button on the page**, for **Look** and **Blocks**: two tabs, as
+  **edit** has in Claude Code. Each tap on a block is saved as it's made, and a
+  second tap puts the block back where it was.
+- **Tasks on the page no longer counts the open agents** in its title: each task
+  says who is on it. Turn on **Agents** to see every agent.
+- **The Clock tells the time one way**: its alarms and their picker follow the
+  clock, `16:15` or `4:15 PM` as your computer does. It no longer shows seconds.
+- **Clock, Weather and Timer line up with the other cards** in a side panel, and
+  are only as tall as what's in them.
+- **The weather asks which city** when more than one has that name: type
+  Springfield on the page and press yours. The terminal and Claude Code take the
+  likeliest and say which it is; `Springfield, Illinois` picks one.
+- **Start a task from the panel.** Press **start** on a ready task, or **pick up** on
+  unfinished work, and the words for Claude are in your prompt box, after anything you
+  typed. You press Enter.
+- **Agents, Timer, Clock and From task.md are on or off everywhere at once.** Turn one on or
+  off in the panel, on the page, in an app or with `board blocks`, and the rest follow, as
+  Access and Project's blocks did. The panel kept its own list of these. The first time,
+  what the page has on is added to your panel, and nothing is taken away.
+- **The panel's list of blocks has a way back.** **‹ back to the board** is at the top of all
+  three tabs. Folded groups name what's on in them (`▸ Project · Branch, CI`), the note
+  says when a change reached the page (`saved · Agents off, here and on the page`), and the blocks are named and
+  described by what they show: Usage is **Plan**, Compact is **Context**, Changes is
+  **Git Changes**, as on the page.
+- **Start your task.md from the panel.** Each item has **start**: the words for Claude to put
+  it on the board and begin are in your prompt box. One already on the board shows its ID.
+  The heading counts what shows (`4 of 11 open`; folded, `11 open · 4 P0`). Within a
+  priority, items keep the file's own order. They were sorted by the length of their tag.
+- **The panel's Tasks is shorter and says when.** Unfinished work starts folded to its
+  title, since Needs you names it, and opens to facts set close together. In progress says how
+  long (`claude 4 · 12 m`), and Done shows the last five with when; the rest open in the browser.
+  A worktree's path is blue, as everything to press is.
+- **The panel's Project reads plainly**: `CI  passed · 2 d ago`, with only the
+  result in colour, not the whole row. Folded, it says what's new: `1 PR to review`,
+  `tests passed`, `CI not working`. Outside a git repo it says so once, not in four rows.
+- **The panel's Limits says when a low limit is back** without opening it: `5-hour
+  92%, resets 12:00`. The names are the page's, `Context`, `5-hour` and `Weekly`, a
+  reset after midnight says `tomorrow`, and **compact** is blue, as everything to press is.
+- **One press starts the panel's timer**: **5 min**, **15 min**, **25 min**, or
+  **other** for any length. The length was a button that changed with each press, then
+  **start**. Once it's up there is only **clear**, and the line says which it was:
+  `⏱ 25 min up`.
+- **An alarm can be cleared where you set it.** In the Claude Code panel the next
+  alarm has **clear** beside it; it took a typed command.
+- **The city is set from the panel's clock**: press **set city**, or the city's
+  name to change it. It showed a command to type.
+- **The panel's weather reads like the page's**: `Partly cloudy · High 27°`. Once
+  it is 20 minutes old it is grey and says so, `read 40 min ago`; it stayed bright, and
+  said nothing for 45. It's read every 15 minutes, as on the page.
+- **The Weather card keeps its last reading** when it can't be read, in grey with
+  its age, and tries again every minute. It went blank, for up to 15 minutes.
+  **Change** is by its title.
+- **The Timer card shows only what you can do now**: the lengths to start, then
+  the countdown and **Stop**, then `25 min up` and **Clear**. A length can't
+  replace a running timer by accident. **Other** asks how many minutes, with a
+  **Start** button; it was an unnamed box that only Enter started. On a phone its
+  buttons sit two by two, not in a tall column.
+- **The Live block is now Agents**, one line each, in name order so none moves.
+  A grey one says when it was last seen: Codex doesn't check in every minute,
+  so quiet isn't gone. Its id is still `live`.
+- **Needs you on the page is an outline**, with a red edge when anything in it is
+  urgent. It looked like a card you could move, and it is always first.
+- **Sizing a card on the page follows your hand.** An outline shows the width it
+  will have, and Escape leaves it as it was. The handle shows only at the edge,
+  and the line under the board says it is there.
+- **From task.md on the page puts the tasks first.** In a narrow card a title
+  has the full width, with its kind under it. A kind with nothing open under the
+  picked priority isn't offered, and a row says its priority only under
+  **All**. What the card and `P0` are is on hover.
+- **Uncommitted changes are a grey dot on the page**, not a yellow one: yellow
+  there is for what needs you.
+- **A new board shows what matters, in the order you'd ask.** Needs you, Tasks,
+  Project (CI and changes), your task.md, then Limits, in the panel and on the
+  page. Each of the last three shows only when it has something to say, and
+  starts as one line in the panel. CI is read through your own `gh`, only in a
+  repo whose origin is on GitHub; `board blocks off ci` stops it. If you had
+  already chosen your blocks, you keep them.
+- **Space parts the panel's sections, not lines.** Folded
+  sections sit together as a list, and one blank line parts an open one, so the
+  panel is shorter. The lines sat off centre in the desktop app.
+- **The panel says less, once.** Tasks leaves out a total of none. A folded
+  task file shows its count, and its priority once open. Commands allowctl has no
+  name for read `find, nohup and 1 other`.
+- **Project's folded line leaves out a block with no answer yet**, such as
+  `tests` before any check is recorded.
+- **The panel says why a command is risky.** Needs you lists each one with its reason
+  (`find  can also delete files`), three at most, above **Ask me first**. It said only
+  `find, nohup and 1 other`.
+- **Access starts as one line while Needs you shows what to fix**, so nothing is
+  said twice: `Access · 1 to fix above · 1 minor`. Opened, it has the minor ones
+  with their buttons, the agents with nothing to fix, and the ones allowctl can't check.
+- **An empty board has one thing to do**: give your agents their first task,
+  with the words to say. It showed three zeros.
+- **To do is now From task.md**, named after the file, so it isn't mistaken for
+  Tasks. On the page it and Limits fold to one line.
+- **The Blocks list starts with what helps the work**: Work, Project, Agents,
+  then Time.
+- **It's one board, by one name.** modBar, modPanel, the widget and the Board
+  were four names for it. Now it's **the board**, and its parts are the line
+  above the prompt, the panel `/board` opens, and the page in a browser or
+  beside the chat. Commands and settings work as before, `band` and `pane`
+  included; in `/config` they're called *Line blocks* and *Panel blocks*.
+- **Asking Claude Code to "show the board" opens the panel, as `/board`
+  does.** In the desktop app it opened the web page instead. Say "in the
+  browser" for the page.
+- **At your own terminal you are `human`**, as on the page, so `board claim`
+  works without a name. An agent or a script is still asked for one, and a task
+  `human` already holds is not claimed twice.
+- **The clock counts down your timer.** With both ticked, Timer sits inside
+  Clock on the panel, and while it runs the big digits are the countdown. With
+  no alarm set, press **set alarm**. The city is grey beside the temperature,
+  and an idle Timer no longer says `not running`.
+- **A `feature` is soft pink, not blue.** Blue in the panel is now only for what
+  you press: a fix, **undo**, **set alarm**, **set city**, a timer's length, **stop**,
+  **clear**, **start** and **pick up**, the same in every look.
+- **`blocks` on the line is now `edit`**, so it isn't mistaken for the board.
+- **In a chat, the board starts short**: Needs you and Tasks, a fraction of
+  its height before. **Show the whole board** opens the rest in place, and
+  **Edit** does too. It is light or dark as the app is, and a narrow chat gets
+  one column. The page in a browser is as it was.
+- **The line above the prompt says first whether anything needs you**:
+  `● 1 needs you · 3 ready · 1 in progress`, counted as Needs you in the panel
+  is, risky permissions and failed CI included, and red when one is urgent. A
+  click opens the panel. It showed a task's ID in a yellow box, and nothing for
+  the rest. The model and effort are off it, since Claude Code shows both:
+  `summary,model,effort,board` in *Line blocks* brings them back.
+- **The panel says each thing once.** Tasks uses the page's words: **Ready** can be
+  claimed now, **Waiting** waits on another task (both were under Not started).
+  Open, its heading has no totals, since each group counts its own. Folded,
+  Access counts what Needs you, above it, shows.
+- **Agents says who is connected, everywhere**: on the panel, in `board agents`
+  and on the `live` line, each by name in name order, and when a quiet one was
+  last seen (`codex 1 seen 4 m ago`), in the page's words and order. The panel gives
+  each a line, and `board agents` marks the one that is you. Who is on what is on each task.
+- **Blocks you show, hide, move or resize in one app show in the others at
+  once**, not within 30 seconds.
+
+### Fixed
+
+- **Clear weather is a moon after dark**, `☾`, on every display. It was a sun.
+- **A name no longer colours a Project row.** A branch called `fix-failing-login`, or
+  a passing run of a workflow called Broken links, was red. A CI run that timed out and
+  a pull request with changes requested are now red; they were grey.
+- **A limit that has reset no longer shows as full** in the panel or on the line. It
+  kept the old figure, in red, until your next message.
+- **A new city that can't be read yet no longer shows the old one's weather** in
+  the panel.
+- **A new place for the weather shows everywhere at once.** Set in a terminal or
+  another app, it could take 15 minutes to reach the page, and 20 to reach Claude Code.
+- **The board's frame in a chat shrinks when you fold a card.** It kept its
+  tallest height, with a blank space under the board.
+- **A card in the last column can be made wider.** Its handle was on the right,
+  with no room to pull; it is on the left there.
+- **The page stays where you scrolled** when you switch priority or the board
+  refreshes. It could jump to the top.
+- **The priorities in From task.md no longer run past the end of their bar** in a
+  narrow card.
+- **The page's task buttons no longer stay grey after you size or move a card.**
+  They could be off for up to 30 seconds.
+- **Copying on the page works in the Claude desktop app's browser pane.** It
+  refused, so `/permissions` and a task's folder had to be typed by hand.
+- **`board serve --open` opens a board that is already running.** It stopped at
+  `port 4477 is in use` and opened nothing.
+- **You can type in the page's weather city and custom timer boxes.** The page
+  cancelled every key but one in each.
+- **Names and buttons on the page line up at the right edge** in a narrow
+  panel.
+- **Esc closes Look and Blocks on the page**, and the keyboard stays in them
+  while they are open.
+- **The title stays at the top of the panel.** It moved with Tasks, so putting
+  Tasks last put the title in the middle.
+- **A block you tick goes where it belongs**, in the order a new panel has:
+  Tasks, Project, the task file, Limits. It went last, so Tasks off and on again
+  was at the bottom. Any other block still goes last.
+- **The arrows on the Order tab line up.** In a terminal the grey ones sat a
+  column left of the rest.
+- **The line under the panel's tabs is as wide as the tab's name** in the desktop
+  app. It started too far left and ended too soon.
+- **The clock's digits are solid in the desktop app.** Gaps between lines cut
+  each one into three.
+
 ## 0.16.0 — 2026-12-26
 
 The Board can show what your agents may do without asking, and what to fix.

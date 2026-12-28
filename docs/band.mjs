@@ -13,13 +13,10 @@ const COLS = 100
 
 // Each part: [text, class]. Dim is the terminal's dim, ok green, warn yellow.
 const parts = [
-  [['2 waiting', 'dim'], [' · ', 'dim'], ['1 active', 'ok']],
-  [[' T-005 ', 'box']],
-  [['Sonnet 5.5', 'bold']],
-  [['low', 'bold']],
+  [['● 1 needs you', 'warnbold'], [' · ', 'dim'], ['3 ready', 'dim'], [' · ', 'dim'], ['1 in progress', 'ok']],
 ]
-// blocks, in the logo's orange, then modBOARD: the two buttons of the board block.
-const end = [['blocks', 'capbold'], ['   ', ''], ['modBOARD', 'okbold']]
+// edit, in the logo's orange, then modBOARD: the two buttons of the board block.
+const end = [['edit', 'capbold'], ['   ', ''], ['modBOARD', 'okbold']]
 const len = p => p.reduce((n, [t]) => n + [...t].length, 0)
 const span = p => p.map(([t, c]) => `<span class="${c}">${t}</span>`).join('')
 const left = parts.map(span).join('   ')
@@ -34,7 +31,7 @@ body{margin:0;background:#141414}
 .wrap{padding:24px 26px;display:inline-block}
 pre{margin:0;background:#0c0c0c;border:1px solid #2a2a2a;border-radius:10px;padding:18px 22px;
 font:13px/1.35 Menlo,"SF Mono",monospace;color:#dcdcdc}
-.dim{color:#8a8a8a} .ok{color:#4ec27a} .okbold{color:#4ec27a;font-weight:700} .box{background:#f2c200;color:#0c0c0c;font-weight:700} .warn{color:#f2c200} .capbold{color:#F27238;font-weight:700} .bold{color:#f2f2f2;font-weight:700}
+.dim{color:#8a8a8a} .ok{color:#4ec27a} .okbold{color:#4ec27a;font-weight:700} .warnbold{color:#f2c200;font-weight:700} .capbold{color:#F27238;font-weight:700} .bold{color:#f2f2f2;font-weight:700}
 .rule{color:#3a3a3a} .prompt{color:#f2f2f2}
 </style></head><body><div class="wrap"><pre>${line}
 

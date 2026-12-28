@@ -72,6 +72,16 @@ test('an expired lease frees the task for every reader and is recorded', async (
   assert.equal(b.run(['claim', 'T-001', '--as', 'bob']).code, 0)
 })
 
+test('agents says who is here now, in name order', () => {
+  const b = fresh()
+  assert.equal(b.run(['agents']).out.trim(), '(no agent on the board yet)')
+  for (const [name, session] of [['codex 1', 's1'], ['claude 10', 's2'], ['claude 2', 's3']]) b.run(['register', name, '--session', session])
+  assert.equal(b.run(['agents']).out.trim(), 'claude 2   here now\nclaude 10  here now\ncodex 1    here now')
+  // One that is you is marked, as on the panel.
+  assert.equal(b.run(['agents', '--as', 'claude 2']).out.trim().split('\n')[0], 'claude 2 (you)  here now')
+  assert.deepEqual(JSON.parse(b.run(['agents', '--as', 'claude 2', '--json']).out).filter(a => a.you).map(a => a.name), ['claude 2'])
+})
+
 test('a registered session that goes silent loses its claims before the lease runs out', async () => {
   const b = fresh()
   // Wide margins: each CLI call is a new Node process, slower when suites run in parallel.

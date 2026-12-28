@@ -1,7 +1,7 @@
 import type { EngineInterface } from 'claude-code'
 
 // Sync, the mod's side (the board's is lib/sync.mjs): the moment the board,
-// the alarms and timer, or the task file change, read them again. Not what
+// the alarms and timer, your settings, or the task file change, read them again. Not what
 // they are or how they draw: only when to read.
 //
 // `board sync --json` names the files; this stamps them every second (a stat
@@ -10,9 +10,10 @@ import type { EngineInterface } from 'claude-code'
 // for what changes no file (a lease running out), and the board every 3 s
 // when it has no file to watch (a storage block).
 
-export type Part = 'board' | 'alarms' | 'taskfile'
+export type Part = 'board' | 'alarms' | 'settings' | 'taskfile'
 export type Paths = Record<Part, string | null>
-export type Readers = Record<Part, () => Promise<unknown>>
+// changed: whether its file did, or it is only the fallback's turn.
+export type Readers = Record<Part, (changed: boolean) => Promise<unknown>>
 
 export const STAMP_MS = 1_000
 export const FALLBACK_MS = 30_000
@@ -23,7 +24,7 @@ const PATHS_MS = 30_000
 
 type Run = (args: string[]) => Promise<{ ok: boolean; text: string }>
 
-const PARTS: Part[] = ['board', 'alarms', 'taskfile']
+const PARTS: Part[] = ['board', 'alarms', 'settings', 'taskfile']
 
 export async function paths(run: Run): Promise<Paths | null> {
   const out = await run(['sync', '--json']).catch(() => null)
@@ -31,7 +32,7 @@ export async function paths(run: Run): Promise<Paths | null> {
   try {
     const v = JSON.parse(out.text)
     const one = (x: unknown) => (typeof x === 'string' && x ? x : null)
-    return { board: one(v?.board), alarms: one(v?.alarms), taskfile: one(v?.taskfile) }
+    return { board: one(v?.board), alarms: one(v?.alarms), settings: one(v?.settings), taskfile: one(v?.taskfile) }
   } catch {
     return null
   }
@@ -64,7 +65,8 @@ export async function startSync($: EngineInterface, run: Run, read: Readers) {
   $.clock.every(STAMP_MS, async () => {
     const now = await $.clock.now()
     const marks = await stamp()
-    const due = new Set<Part>(PARTS.filter(p => last && last[p] !== marks[p]))
+    const moved = PARTS.filter(p => last && last[p] !== marks[p])
+    const due = new Set<Part>(moved)
     last = marks
     if (now - lastFull >= FALLBACK_MS) {
       lastFull = now
@@ -72,6 +74,6 @@ export async function startSync($: EngineInterface, run: Run, read: Readers) {
     }
     if (!files?.board && now - lastBoard >= UNWATCHED_MS) due.add('board')
     if (due.has('board')) lastBoard = now
-    await Promise.all([...due].map(p => read[p]().catch(() => {})))
+    await Promise.all([...due].map(p => read[p](moved.includes(p)).catch(() => {})))
   })
 }

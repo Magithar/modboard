@@ -1,6 +1,6 @@
 {
   "name": "modboard",
-  "version": "0.16.0",
+  "version": "0.17.0",
   "description": "One board for every agent and every person. You decide what's on it: tasks, handoffs, CI, any command's output. Open it with /board",
   "author": {
     "name": "Magithar",
@@ -19,20 +19,20 @@
   "userConfig": {
     "band": {
       "type": "string",
-      "title": "Band blocks",
-      "description": "Blocks on the one line above the prompt, in order, comma-separated: summary, board (a button that opens the pane), usage, compact, model, effort, clock, pixel-clock, weather, context, or your own from Your own blocks.",
-      "default": "summary,model,effort,board"
+      "title": "Line blocks",
+      "description": "Blocks on the one line above the prompt, in order, comma-separated: summary, board (a button that opens the panel), usage, compact, model, effort, clock, pixel-clock, weather, context, or your own from Your own blocks.",
+      "default": "summary,board"
     },
     "pane": {
       "type": "string",
-      "title": "Pane blocks",
-      "description": "Blocks in the /board pane, in order, comma-separated: work (who's doing what), todo (the project's task.md, behind a button), compact (context bar and a compact button), usage, model, effort, clock, pixel-clock, context, agents, or your own from Your own blocks.",
-      "default": "work,todo,compact,usage"
+      "title": "Panel blocks",
+      "description": "Blocks in the /board panel, in order, comma-separated: work (who's doing what), project (CI, changes and the other ready-made blocks), todo (the project's task.md, behind a button), compact (context bar and a compact button), usage, model, effort, clock, pixel-clock, context, agents, access (what your agents may do, once added with board blocks add access), or your own from Your own blocks.",
+      "default": "work,project,todo,compact,usage"
     },
     "blocks": {
       "type": "string",
       "title": "Your own blocks",
-      "description": "Blocks that show a shell command's first line of output, refreshed every 30 seconds, as JSON: {\"ci\": \"gh run list -L1 --json conclusion -q '.[0].conclusion'\"}. Then name them in Band blocks or Pane blocks.",
+      "description": "Blocks that show a shell command's first line of output, refreshed every 30 seconds, as JSON: {\"ci\": \"gh run list -L1 --json conclusion -q '.[0].conclusion'\"}. Then name them in Line blocks or Panel blocks.",
       "default": ""
     },
     "stale": {

@@ -3,7 +3,6 @@ import type { EngineInterface } from 'claude-code'
 
 import type { Reminder, SharedTimer, Task } from '../types'
 import { hhmm } from './blocks/clock'
-import { DEFAULT_LENGTH, nextLength } from './blocks/timer'
 import { cli, same } from './cli'
 
 // The alarms and the timer, the mod's side: what they are and how they ring
@@ -25,10 +24,8 @@ export const reminders = atom({ plugin: 'modboard', key: 'reminders' } as const,
 // fresh empty one) must not make this board's old done tasks look new.
 const seenDone = atom({ plugin: 'modboard', key: 'seenDoneByBoard' } as const, {} as Record<string, string[]>)
 // The timer every board shares (board timer, lib/timer.mjs), as last read;
-// the length the Timer's button is on (kept between sessions); and the
-// second, ticked only while a timer runs, so the countdown redraws.
+// and the second, ticked only while a timer runs, so the countdown redraws.
 export const timer = atom({ plugin: 'modboard', key: 'timer' } as const, null as SharedTimer | null)
-export const timerLength = atom({ plugin: 'modboard', key: 'timerLength' } as const, DEFAULT_LENGTH)
 export const second = atom({ plugin: 'modboard', key: 'second' } as const, 0)
 
 export const TICK_MS = 5_000
@@ -529,6 +526,14 @@ export async function alarmCommand($: EngineInterface, args: string) {
   return listed(now, ones)
 }
 
+// The clock's `clear`: every alarm at that time goes. Read back from the
+// board, so a clear that didn't save doesn't look as if it did.
+export async function clearAlarmAt($: EngineInterface, at: string) {
+  await alarmCommand($, `off ${at}`)
+  if (shared) await pullAlarms($)
+  return !(await read($, alarms)).includes(at) && !(await read($, reminders)).some(r => r.at === at)
+}
+
 // Days words, as the board reads them (lib/alarms.mjs parseDays).
 const DAY = '(?:mon|tue|wed|thu|fri|sat|sun)[a-z]*'
 const DAYS = new RegExp(`^(?:daily|everyday|weekdays|weekends|${DAY}(?:[-,]${DAY})*)$`, 'i')
@@ -537,34 +542,15 @@ const DAYS = new RegExp(`^(?:daily|everyday|weekdays|weekends|${DAY}(?:[-,]${DAY
 // This file alone holds the alarm and timer state; the pane asks for it here.
 // Reading the minute and the second makes a drawing redraw as they turn.
 export async function alarmState($: EngineInterface) {
-  const [alarmsNow, ringingNow, remindersNow, timerNow, timerLengthNow] = await Promise.all([
+  const [alarmsNow, ringingNow, remindersNow, timerNow] = await Promise.all([
     read($, alarms),
     read($, ringing),
     read($, reminders),
     read($, timer),
-    read($, timerLength),
     read($, minute),
     read($, second),
   ])
-  return { alarms: alarmsNow, ringing: ringingNow, reminders: remindersNow, timer: timerNow, timerLength: timerLengthNow }
-}
-
-// The length turns like To do's P0, one step a press, and is kept between
-// sessions.
-export async function nextTimerLength($: EngineInterface) {
-  const to = nextLength(await read($, timerLength))
-  await update($, timerLength, () => to)
-  await $.store.set('timerLength', to).catch(() => {})
-}
-
-export async function loadTimerLength($: EngineInterface) {
-  const kept = Number(await $.store.get('timerLength').catch(() => undefined))
-  if (Number.isInteger(kept) && kept > 0) await update($, timerLength, () => kept)
-}
-
-// Start the timer at the length the button is on; '' or why it failed.
-export async function startTimerNow($: EngineInterface) {
-  return startTimer($, await read($, timerLength))
+  return { alarms: alarmsNow, ringing: ringingNow, reminders: remindersNow, timer: timerNow }
 }
 
 // /board timer 25 [what for] · /board timer off · /board timer: the same

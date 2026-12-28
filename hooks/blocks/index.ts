@@ -3,6 +3,7 @@
 // It can then be named in the `band` or `pane` setting. Blocks that only show a
 // command's output need no code: see command.tsx and the `blocks` setting.
 
+import { access } from './access'
 import { agents } from './agents'
 import { board } from './board'
 import { checks } from './checks'
@@ -20,6 +21,6 @@ import { usage } from './usage'
 import { weather } from './weather'
 import type { Block } from './types'
 
-export const BLOCKS: Block[] = [summary, board, tasks, checks, taskfile, usage, compact, model, effort, clock, pixelClock, timer, weather, context, agents]
+export const BLOCKS: Block[] = [summary, board, tasks, checks, taskfile, access, agents, usage, compact, model, effort, clock, pixelClock, timer, weather, context]
 
 export type { BandForm, Block, Ctx } from './types'

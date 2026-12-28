@@ -1,5 +1,8 @@
 import type { Note, Task, Where } from '../../types'
 
+// A CI line that says the run failed, as lib/needs.mjs has it.
+export const CI_FAILED = /^(failure|timed_out|startup_failure|action_required)( |$)/
+
 const QUIET_MS = 5 * 60 * 1000
 
 // A task someone released with a handoff, that nobody has picked up yet.
@@ -12,6 +15,13 @@ export const handedOffBy = (t: Task) => {
   const last = t.notes.at(-1)
   if (last?.by !== 'board') return last?.by ?? ''
   return [...t.notes].reverse().find(n => n.by !== 'board')?.by ?? 'board'
+}
+
+// How long since: "12 m", "3 h", "2 d", as the page says it. '' when it can't be told.
+export function heldFor(since: string | undefined, now: number) {
+  const min = Math.floor((now - Date.parse(since ?? '')) / 60_000)
+  if (!(min >= 0)) return ''
+  return min < 60 ? `${Math.max(1, min)} m` : min < 1440 ? `${Math.floor(min / 60)} h` : `${Math.floor(min / 1440)} d`
 }
 
 // A claim whose lease is nearly out: its agent has stopped working, or stopped

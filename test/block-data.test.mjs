@@ -26,9 +26,9 @@ test('an action keeps only its name, label, target and a text input', () => {
   assert.deepEqual(b.actions, [{ id: 'claim', label: 'Claim', target: 'T-1' }, { id: 'note', label: 'Note', input: 'text' }])
 })
 
-test('tasks: release and note are offered only on what `me` holds', () => {
+test('tasks: release, note and done are offered only on what `me` holds', () => {
   const held = (owner) => task('T-1', { status: 'claimed', claim: { owner, since: 'x' } })
-  assert.deepEqual(tasksBlock([held('human')], { me: 'human' }).actions.map(a => a.id), ['note', 'release'])
+  assert.deepEqual(tasksBlock([held('human')], { me: 'human' }).actions.map(a => a.id), ['note', 'release', 'done'])
   assert.deepEqual(tasksBlock([held('codex 1')], { me: 'human' }).actions, [])
   assert.deepEqual(tasksBlock([held('human')]).actions, [])
 })
@@ -65,7 +65,7 @@ test('tasks: who is live, a handoff the board wrote, and done tasks that ring', 
   assert.equal(b.data.tasks[0].handedOffBy, 'codex 1')
   assert.deepEqual(b.data.rung, [{ id: 'T-002', title: 'T-002', by: 'claude 1' }])
   // Done, newest first, with who finished each, as the mod's Done group.
-  assert.deepEqual(b.data.done.map(t => [t.id, t.by]), [['T-002', 'claude 1'], ['T-003', null]])
+  assert.deepEqual(b.data.done.map(t => [t.id, t.by, t.at]), [['T-002', 'claude 1', 'c'], ['T-003', null, null]])
   assert.deepEqual(b.data.tasks[0].handoff, { points: ['codex 1 stopped responding', 'read the notes above'] })
   assert.deepEqual(b.data.agents, [
     { name: 'claude 1', lastSeen: '2026-11-25T12:00:00Z', you: true },

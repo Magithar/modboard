@@ -55,7 +55,8 @@ the first time you add to it.
 
 Go to any git repository. The board lives in `.modboard/` at the repo's
 root, shared by every worktree of the repo. Keep it out of git, because it's
-runtime state:
+runtime state (`board setup`, in [part 3](#3-open-the-board-in-claude-code), offers to do this
+for you):
 
 ```bash
 cd ~/code/my-app
@@ -82,15 +83,16 @@ added ○ T-003  Add dark mode
 ### Say who you are
 
 Every change to the board is made by someone. Claude and Codex sessions are
-named for you (`claude 1`, `codex 1`); from your own terminal, set your name
-once:
+named for you (`claude 1`, `codex 1`), and at your own terminal you are
+`human`. Here you'll play two agents, so give this one a name:
 
 ```bash
 export BOARD_AGENT=frontend
 ```
 
-Forget it, and the board asks: `board: who are you? pass --as <agent> or
-set BOARD_AGENT`. You can also pass `--as <name>` on any command.
+You can also pass `--as <name>` on any command. A script or an agent that
+gives no name is asked for one: `board: who are you? pass --as <name>, or set
+it once: export BOARD_AGENT=<name>`.
 
 ### Claim, note, release
 
@@ -225,11 +227,13 @@ VERIFIED: ran the app, signed in at /login, landed on /home
 ## 3. Open the board in Claude Code
 
 The Claude Code mod gives a session the board's tools, a line above the
-prompt (**modBar**), and **modPanel**, which `/board` opens. Both are made of blocks you
+prompt, and the board in a panel, which `/board` opens. Both are made of blocks you
 can change later ([part 8](#8-making-the-board-yours)). Connect it once, in
-your project, then start a session as usual:
+your project, then start a session as usual. Drop the name from part 2 first,
+or the session takes it as its own:
 
 ```bash
+unset BOARD_AGENT
 cd ~/code/my-app
 board setup        # say yes to Claude Code (and any other app it finds)
 claude
@@ -238,7 +242,7 @@ claude
 `board setup` installs the mod for every Claude Code session on this machine,
 and connects Codex, Claude Desktop and Antigravity too if you have them. The
 board names the session
-`claude 1`, and modPanel's top line says so. To pick a name
+`claude 1`, and the panel's top line says so. To pick a name
 instead, start it with `BOARD_AGENT=frontend`.
 
 Now ask Claude to work the board, in plain words:
@@ -249,18 +253,19 @@ Claude lists the tasks, claims one before writing any files, notes its
 progress, and marks it done with a note on how it checked. You don't need
 to teach it the protocol: the tools describe it.
 
-Type `/board` to open modPanel beside the conversation. It updates the
+Type `/board` to open the panel beside the conversation. It updates the
 moment the board changes, whoever changed it.
 
-In the **Claude desktop app**, modPanel is the side pane's **Plugin** tab,
-and you can also ask Claude to *open the board*: the **Board**, the live
-web page with its buttons, opens in the browser pane beside the chat.
-Behind it, `board launch` adds a `modboard` entry to the project's
-`.claude/launch.json` for the browser pane to start. That entry names this
+In the **Claude desktop app**, the panel is in the side panel's **Plugin** tab,
+and asking Claude to *show the board* opens it too. For the live page with its
+buttons, press **open in browser ›** at the top of the panel: it opens beside
+the chat, in the app's own browser. To have that browser start the page itself,
+`board launch` adds a `modboard` entry to the project's
+`.claude/launch.json`. That entry names this
 machine's paths, so keep it out of git. The same board shows in Codex,
 Claude Desktop and Antigravity too: [docs/HOSTS.md](HOSTS.md) says how.
 
-<img src="page-wide.png" alt="The Board: Tasks with three in progress and two unfinished handoffs, each with where, path, files and the check that passed; Clock, Weather, a To do list across two columns, and the Timer"/>
+<img src="page-wide.png" alt="The page: Needs you with two tasks stopped partway; Tasks with four in progress, yours with Note, Release and Done, two unfinished handoffs, each with where, path and files, and Ready with Add task; Clock, Weather and Timer beside it; From task.md under it, with its priorities and kinds to pick from"/>
 
 ---
 
@@ -273,7 +278,7 @@ Worktrees share the board:
 claude
 ```
 
-This one is `claude 2`. Each session's modPanel names it at the top
+This one is `claude 2`. Each session's panel names it at the top
 (`modBOARD · claude 2`), so you can tell the terminals apart. Tell both
 sessions to work the board. What you'll see:
 
@@ -281,7 +286,7 @@ sessions to work the board. What you'll see:
   the other session is refused, says who holds it, and takes another.
 - **Work survives a stop.** If you stop `claude 1` partway, or tell it to
   hand off, it releases with a handoff. The line above `claude 2`'s prompt
-  shows *T-002* in a yellow box, and `claude 2` reads the
+  says `● 1 needs you` in yellow, and `claude 2` reads the
   handoff before resuming. In `/board` the handoff shows `where` (branch and
   commit), `path` (the worktree; click it to copy a `cd` to it) and `check`
   (the last check that passed).
@@ -307,105 +312,100 @@ This part shows the default blocks. With them, the display shows what needs
 you and is quiet otherwise. Colour means one thing: **yellow or red, look
 here.**
 
-### modBar: the line above the prompt
+### The line above the prompt
 
 ```
-2 waiting · 1 active   [T-005]   Sonnet 5.5   low   blocks   modBOARD
+● 1 needs you · 3 ready · 1 in progress          edit   modBOARD
 ```
 
 | Part | Says |
 |---|---|
-| `2 waiting · 1 active` | the board at a glance; `active` is green |
-| `[T-005]` | a yellow box: click it to open modPanel at the Unfinished group, again to fold it; the one thing that needs you: work someone handed off and nobody has picked up |
-| `blocks` | in orange, opens modPanel at the list of blocks, to choose what the board shows ([part 8](#8-making-the-board-yours)); click it again to close it |
-| `modBOARD` | in green, opens modPanel, like typing `/board`; click it again to close it |
-| `Sonnet 5.5   low` | the session's model and effort. Click either to switch to the next one |
+| `● 1 needs you` | how many things need you, in yellow, or red when one is urgent: risky permissions, a failed CI run, work someone handed off and nobody has picked up. Click it to open the panel, which lists them first; click it again to close it |
+| `3 ready · 1 in progress` | what anyone can claim now, and what is being worked on, in green |
+| `edit` | in orange, opens the panel at the list of blocks, to choose what the board shows ([part 8](#8-making-the-board-yours)); click it again to close it |
+| `modBOARD` | in green, opens the panel, like typing `/board`; click it again to close it |
 
-The 5-hour and weekly limits and the context are in modPanel, where the bars
-turn yellow at 70% and red at 90%. In a narrow window the line shortens and
-drops parts from the right; the yellow boxes are the last to go. With nothing
-waiting or in progress, it disappears.
+The 5-hour and weekly limits and the context are in the panel, where the bars
+turn yellow at 70% and red at 90%. In a narrow window the line shortens; `● 1 needs you` is the last to go. With nothing to say, only the counts go.
 
-### modPanel: `/board`
+### The panel: `/board`
 
 ```
- modBOARD · claude 1
+ modBOARD · claude 1               open in browser ›
 
- ▾ Tasks · 3 in progress · 13 waiting · 3 done
+   Needs you
+   ● T-005 Ghost task
+     stopped partway by claude 3   pick up
 
+ ▾ Tasks
    ▾ In progress · 3
-
-     T-004  Add a test script                          you
-     T-007  Write the README                      claude 2
+     T-004  Add a test script                    you · 5 m
+     T-007  Write the README               claude 2 · 12 m
      T-006  Add a LICENSE file                codex 1 · idle
 
    ▾ Unfinished · 1
-
-     T-005  ▾ Ghost task                          claude 3
+     T-005  ▾ Ghost task                 claude 3  pick up
               · layout done
               · saving isn't wired yet
 
               where  settings @ 4f2a9c1, uncommitted changes
-
               path   ~/code/app-settings
-
               files  src/settings.tsx, src/settings.css
-
               check  npm test passed at 4f2a9c1, before uncommitted changes
 
-   ▸ Not started · 12
-
+   ▸ Ready · 12
    ▸ Done · 3
 
- ───────────────────────────────────────────────────────
-
- ▸ To do · 6 open   P0
-
- ───────────────────────────────────────────────────────
+ ▸ From TASKS.md · 5 open · 2 P0
 
  ▾ Limits
+   Context   ▓▓▓▓▓▓▓░░░  72%   compact
 
-   context       ▓▓▓▓▓▓▓░░░  72%   compact
-
-   5-hour limit  ▓▓▓▓▓▓░░░░  64%   resets 12:00
+   5-hour    ▓▓▓▓▓▓░░░░  64%   resets 12:00
 ```
 
 <table>
   <tr>
-    <td><img src="pane-board.png" alt="modPanel as it opens: modBOARD · claude 1, then the ▾ Tasks heading with 3 in progress in green · 10 waiting · 6 done, its groups indented under it; In progress with each task's kind (feature in soft blue, review in soft violet) and an idle codex 1 row in yellow; Unfinished with ▾ Ghost task: settings screen in bold, open to its handoff points and where, path, files and check, and ▸ Fix login redirect, a bug, folded; Not started and Done folded, To do, and the Limits bars"/></td>
-    <td><img src="pane-done.png" alt="Done opened, listing each task's kind and who finished it, and To do opened at P0, showing the task file's most urgent items"/></td>
-    <td><img src="pane-all.png" alt="Not started opened, each task with its kind, To do turned to all with each item's priority, and Limits folded to its figures"/></td>
+    <td><img src="pane-board.png" alt="The panel as it opens: modBOARD · claude 1, with open in browser › in blue at the right end, then Needs you with the two tasks stopped partway, each with who stopped, in yellow; then the ▾ Tasks heading, its groups indented under it; In progress with each task's kind (feature in soft pink, review in soft violet) and an idle codex 1 row in yellow; Unfinished with ▾ Ghost task: settings screen in bold, open to its handoff points and where, path, files and check, and ▸ Fix login redirect, a bug, folded; Ready and Done folded; then the task file and Limits, a line each"/></td>
+    <td><img src="pane-done.png" alt="Done opened, listing each task's kind and who finished it, and the task file opened at P0, showing its most urgent items"/></td>
+    <td><img src="pane-all.png" alt="Ready opened, each task with its kind, the task file turned to all with each item's priority, and Limits folded to its figures"/></td>
   </tr>
   <tr>
     <td align="center">As it opens</td>
-    <td align="center">Done and To do opened</td>
-    <td align="center">Not started, every priority, Limits folded</td>
+    <td align="center">Done and From task.md opened</td>
+    <td align="center">Ready, every priority, Limits folded</td>
   </tr>
 </table>
 
-- **`▾ Tasks` sits over every group**, with the board's totals beside it.
-  Click it to fold all the groups away; the totals stay, so a folded board
+- **Needs you comes first**: risky permissions, a failed CI run, and work stopped
+  partway, with a fix to press where there is one. With nothing, it says `✓ All clear`.
+- **`▾ Tasks` sits over every group.** Click it to fold them all away; it then
+  shows the board's totals, so a folded board
   still says where it stands.
 - **The headings say what's happening; each row says who.** Bold means it
   opens: the headings, and the title of a task with a handoff
-  (`▾ Ghost task`), which shows or hides it. Other titles are plain; your
+  (`▸ Ghost task`), which shows or hides it. Other titles are plain; your
   own tasks say `you` at the right.
-- **A task's kind** sits after its ID: `feature` in soft blue, `bug` in
+- **start** and **pick up**, in blue, hand a task to Claude: press one and
+  `Start T-009: Add export to CSV` is in your prompt box. Press Enter to send it.
+- **A task's kind** sits after its ID: `feature` in soft pink, `bug` in
   soft red, `review` in soft violet, any other kind in grey.
 - **Yellow rows need you**: an agent gone idle (`codex 1 · idle`: no note or
   heartbeat for most of its lease), or work stopped partway that nobody has
   picked up.
 - **Each heading is a button.** Click it to open or close the group. In
-  progress and Unfinished start open, because they need you; Not
-  started starts closed, so the board fits on screen. Opened, it shows every
+  progress and Unfinished start open, because they need you; Ready
+  starts closed, so the board fits on screen. Opened, it shows every
   task.
-- **The bars sit under Limits**, a heading that folds like the others.
-  Folded, it keeps the figures, `▸ Limits · context 72% · 5-hour 64%`, in
-  the bars' colours, so a limit running out still shows.
+- **The bars sit under Limits**, one line until a figure passes 70%; then it
+  opens. Folded, it keeps the figures, `▸ Limits · context 72% · 5-hour 64%`, in
+  the bars' colours, so a limit running out still shows, and says when it's
+  back: `5-hour 92%, resets 12:00`. Once a limit resets, its old figure goes;
+  the new one comes with your next message.
 - **The compact button is always there** while Limits is open, beside the context bar. Before
   Claude's first reply the bar shows Claude Code's own estimate; after it,
   the measured fill.
-- **If modPanel is shorter than the board**, scroll its body with the mouse
+- **If the panel is shorter than the board**, scroll its body with the mouse
   wheel.
 
 ---
@@ -413,7 +413,7 @@ waiting or in progress, it disappears.
 ## 6. Your task.md on the board
 
 If your repository keeps a task list in a markdown file, the `todo`
-block shows it in modPanel, beside the board's own tasks. It's found when it's called `task.md`, `tasks.md` or
+block shows it in the panel, beside the board's own tasks. It's found when it's called `task.md`, `tasks.md` or
 `todo.md` (any capitals), at the repo's root or in `docs/`.
 
 Say `TASKS.md` reads:
@@ -434,42 +434,41 @@ Say `TASKS.md` reads:
 - [ ] Dark mode
 ```
 
-modPanel shows one line:
+The panel shows one line:
 
 ```
- ▸ To do · 5 open   P0
+ ▸ From TASKS.md · 5 open · 2 P0
 ```
 
-Click `To do` to see what's left. Opened, a dim line under the list names
-the file it read (`from TASKS.md`). Checked-off items stay in the file and out
-of modPanel.
+Click `From TASKS.md` to see what's left. The heading names the file it read.
+Checked-off items stay in the file and out of the panel.
 
 ### Priorities
 
-When the file has priorities, the second button turns through them, the way
+When the file has priorities, a button beside the open list turns through them, the way
 the effort button turns through levels. It starts on the most urgent. Each
 press shows the next tier, then `all`, then round again:
 
 ```
- ▾ To do · 5 open   P0               ▾ To do · 5 open   P1
+ ▾ From TASKS.md · 2 of 5 open   P0
 
- P0  Fix the signup crash            P1  Empty states for the inbox
- P0  Rate-limit the login API
-                                     from TASKS.md
- from TASKS.md
+   Fix the signup crash                     start
+   Rate-limit the login API                 start
 ```
 
 ```
- ▾ To do · 5 open   all
+ ▾ From TASKS.md · 5 open   all
 
- P0  Fix the signup crash
- P0  Rate-limit the login API
- P1  Empty states for the inbox
- P2  Animate the sidebar
- –   Dark mode
-
- from TASKS.md
+   P0  Fix the signup crash                 start
+   P0  Rate-limit the login API             start
+   P1  Empty states for the inbox           start
+   P2  Animate the sidebar                  start
+   –   Dark mode                            start
 ```
+
+**start** puts the words for Claude in your prompt box: `Add to the board and
+start: Fix the signup crash (from TASKS.md)`. Press Enter to send them. The
+file itself is never changed.
 
 In `all`, every row shows its own priority, so each line is one task. Items
 with no priority come last, marked with a dash.
@@ -480,8 +479,8 @@ button beside the priority turns through them to show one kind:
 
 <table>
   <tr>
-    <td valign="top"><img src="taskfile-p0.png" alt="To do open at P0, with the all tags button beside it: the three P0 items, each with its priority and its kind (bug in red, feature in blue, chore in grey), and from TASKS.md under the list" width="380"/></td>
-    <td valign="top"><img src="taskfile-all.png" alt="To do turned to all: each open item with its priority and kind, P0 first, then P1, P2, and items without a priority marked with a dash" width="380"/></td>
+    <td valign="top"><img src="taskfile-p0.png" alt="The task file open at P0, 3 of 9 open, with the P0 and all tags buttons beside it: the three P0 items, each with its kind (bug in red, feature in pink, chore in grey) and start in blue" width="380"/></td>
+    <td valign="top"><img src="taskfile-all.png" alt="The task file turned to all: each open item with its priority and kind, P0 first, then P1, P2, and items without a priority marked with a dash, each with start in blue" width="380"/></td>
   </tr>
   <tr>
     <td align="center"><code>P0</code>: the most urgent tier</td>
@@ -520,7 +519,7 @@ TASKS.md
 ### It's read-only
 
 The board shows your task file but never writes it, and its items can't be
-claimed. To have agents work an item, put it on the board:
+claimed until they are on the board. Press **start** beside one, or add it yourself:
 
 ```bash
 board add "Fix the signup crash" --accept "signing up with a new email lands on /welcome"
@@ -566,28 +565,31 @@ Two settings list the display's blocks, in order:
 
 | Setting | Default | Also available |
 |---|---|---|
-| Band blocks (modBar) | `summary,model,effort,board` | `usage`, `compact`, `clock`, `pixel-clock`, `timer`, `weather`, `context` |
-| Pane blocks (modPanel) | `work,todo,compact,usage` | `agents`, `pixel-clock`, `timer`, `model`, `effort`, `clock`, `context` |
+| Line blocks | `summary,board` | `model`, `effort`, `usage`, `compact`, `clock`, `pixel-clock`, `timer`, `weather`, `context` |
+| Panel blocks | `work,project,todo,compact,usage` | `agents`, `pixel-clock`, `timer`, `model`, `effort`, `clock`, `context`, and `access` once you've added it |
 
-modBar's order is its order of importance: when the line is short, the
-last blocks go first, so model and effort are the first to drop, while
-`blocks` and `modBOARD` stay to the end. Clicking
-them steps through the **Models to switch between** and **Effort levels to
-switch between** settings. Leave them out of modBar if you'd rather not
-see them; Claude Code shows both in its own header too.
+The line's order is its order of importance: when the line is short, the
+last blocks go first, while `edit` and `modBOARD` stay to the end. `model` and
+`effort` are off, since Claude Code shows both already; with them on, clicking
+one steps through the **Models to switch between** or **Effort levels to
+switch between** setting.
 
-For modPanel there's a quicker way: click **blocks** on modBar. modPanel
-turns to a list with two tabs. On **Blocks**, a click ticks a block on or off;
-the groups below, `▶ Project` and `▶ Limits`, open or fold with a click.
+For the panel there's a quicker way: click **edit** on the line. The panel
+turns to a list with three tabs. On **Blocks**, a click ticks a block on or off;
+the groups below, `▸ Project` and `▸ Limits`, name what's on in them, and open or fold with a click. A block
+you tick goes to its usual place, Tasks on top; one that isn't in a new panel
+goes last. All but Tasks and Limits are on the page too: on or off in
+one is on or off in both.
 On **Order**, the ticked blocks are numbered in the board's order, and **▲**
 and **▼** move one a place. Each click is saved as it's made, and the right
-of the tabs says what changed (`saved · added agents · order changed`). Click
-`modBOARD` to see the board.
+of the tabs says what changed there for a few seconds (`saved · Agents on, here and on the page`, `saved · order changed`). On **Look**, or with
+`/board look`, click one of three sets of colours; the page follows too.
+Click **‹ back to the board**, at the top, to see the board.
 
 <table>
   <tr>
-    <td><img src="blocks-list.png" alt="The Blocks tab: Tasks, Todo and Pixel-clock ticked in orange, Agents unticked in grey; below them the Project group open, Branch, Changes and Ci ticked, Prs and Tests not, and the Limits group folded; saved · added pixel-clock in yellow at the right of the tabs"/></td>
-    <td><img src="blocks-order.png" alt="The Order tab: the ticked blocks numbered 1 to 5, Pixel-clock, Tasks, Todo, Project and Limits, Pixel-clock just moved to the top and lit in orange, each row with ▲ and ▼, the first row's ▲ and the last row's ▼ in grey, and saved · order changed in yellow"/></td>
+    <td><img src="blocks-list.png" alt="The Blocks tab, beside Order and Look, under ‹ back to the board in blue: Tasks, From task.md and Clock with an orange tick, Timer and Agents unticked in grey; below them Project, open, with Branch, Git Changes and CI ticked, and Limits · Plan, Context, folded; saved · Clock on, here and on the page in grey at the right of the tabs"/></td>
+    <td><img src="blocks-order.png" alt="The Order tab, between Blocks and Look, under ‹ back to the board in blue: the ticked blocks numbered 1 to 5, Clock, Tasks, From task.md, Project and Limits, Clock just moved to the top and lit in orange, each row with ▲ and ▼, the first row's ▲ and the last row's ▼ in grey, and saved · order changed in grey"/></td>
   </tr>
   <tr>
     <td align="center">Blocks</td>
@@ -597,15 +599,20 @@ of the tabs says what changed (`saved · added agents · order changed`). Click
 
 ### Clock, weather and an alarm
 
-Tick `pixel-clock` and modPanel gets a big clock under a `▾ Clock` heading,
+Tick **Clock** and the panel gets a big clock under a `▾ Clock` heading,
 the weather and the next alarm beside it:
 
-<img src="pane-clock.png" width="604" alt="modPanel with the pixel clock on top under a Clock heading: 09:41 in large orange digits, and beside it ☁ 24° Bengaluru, partly cloudy · H 27°, and the next alarm, ⏰ 18:00 · check the deploy; below a rule, modBOARD · claude 1, Tasks with 1 in progress · 2 waiting · 6 done, and the groups"/>
+<img src="pane-clock.png" width="604" alt="The panel: modBOARD · claude 1, then ✓ All clear and what it checked, then the clock under a Clock heading: 09:41 in large orange digits, and beside it ☁ 24° Bengaluru, Partly cloudy · High 27°, and the next alarm, ⏰ 18:00 · check the deploy, with clear in blue beside it; then Tasks, with one in progress, held by claude 2 for 12 m"/>
 
 - **Weather.** Ticking the clock asks once where you are: your city from
   your IP, a city you type, or not now. Nothing is sent before you answer.
-  `/board location` asks again, or set **Weather location** in `/config`.
-- **An alarm of your own**: `/board alarm 7:30` rings once, at the next
+  If there's more than one place by that name, type the region too:
+  `Springfield, Illinois`.
+  Press **set city**, or the city's name, to be asked again; `/board location`
+  does the same. Or set **Weather location** in `/config`.
+- **An alarm of your own**: press **set alarm** beside the clock (and **clear**
+  once it's set), or type it:
+  `/board alarm 7:30` rings once, at the next
   7:30; `/board alarm 7:30 daily` (or `weekdays`, `mon-fri`) repeats.
   `/board alarm` lists them, `/board alarm off` clears them. Or ask Claude: "remind me at 6pm to
   check the deploy" rings once, with that note, and "turn off the alarm"
@@ -615,18 +622,21 @@ the weather and the next alarm beside it:
   whoever finishes it, the clock chimes and shows `⏰ T-004 done · Ship release`.
 
 The alarms are yours, not one project's: every Claude Code session with the
-mod and every open Board knows them. One sounds where you are, in the
-chat you have selected or last typed in (or the Board you last clicked);
+mod and every open board knows them. One sounds where you are, in the
+chat you have selected or last typed in (or the page you last clicked);
 the others show it quietly on the clock, and **stop** in any one stops it in
 all.
 
 ### A timer
 
-Tick `timer` for the one timer every board shares. Its length is a button
-that turns like To do's `P0` (5, 10, 15, 25, 45, 60 min); then **start**.
-While it runs, modBar shows `⏱ 14:52` and **stop** is red; once it's up,
-**clear** puts it away. For any other length, `/board timer 40 the build`,
-or ask Claude ("set a 40 min timer for the build"). The Board and the
+Tick **Timer** for the one timer every board shares. Press **5**, **15**
+or **25 min** and it starts; **other** asks how many minutes.
+With the clock ticked too, the timer sits inside Clock, and while it runs the
+big digits count it down.
+While it runs, the line shows `⏱ 14:52` and there is only **stop**; once it's up,
+the line says `⏱ 25 min up` and **clear** puts it away. To say what it's for,
+`/board timer 40 the build`, or ask Claude ("set a 40 min timer for the
+build"). The page and the
 apps show the same timer, and when it runs out it rings once, on the first
 display that watched it run down.
 
@@ -642,7 +652,7 @@ command runs, and the block shows the first line it prints:
 }
 ```
 
-With them set, modPanel shows them under one **Project** heading, with
+With them set, the panel shows them under one **Project** heading, with
 nothing to tick, a success in green and a failure in red:
 
 ```
@@ -652,13 +662,13 @@ nothing to tick, a success in green and a failure in red:
    branch   main
 ```
 
-For modBar, add the names to the Band blocks setting, like a built-in block:
+For the line, add the names to the Line blocks setting, like a built-in block:
 
 ```
-summary,ci,branch,model,effort,board
+summary,ci,branch,board
 ```
 
-modBar now reads `ci success` and `branch main` beside the work. A name is
+The line now reads `ci success` and `branch main` beside the work. A name is
 lowercase letters, digits and dashes, up to 16 characters, and can't be a
 built-in block's name.
 
@@ -673,7 +683,7 @@ someone else's repo can't make your session run its commands.
 ### A block in every app: what your agents may do
 
 The setting above is for Claude Code. `board blocks add` puts a command's
-first line in every app, the Board included. A useful one is **Access**, which
+first line in every app, the page included. A useful one is **Access**, which
 shows what each agent on this machine may do without asking you.
 
 **It needs [allowctl](https://github.com/Magithar/allowctl)**, a separate tool
@@ -684,14 +694,14 @@ you [install yourself](https://github.com/Magithar/allowctl#install), version
 board blocks add access --run "allowctl status --line --card" --title Access
 ```
 
-It says what it will run and asks you to type `yes`. On the Board, each
+It says what it will run and asks you to type `yes`. On the page, each
 problem is one sentence with its fix, such as `Codex still trusts 380 folders
-that are gone`; press a row for the facts. `board blocks off access` hides
-it. The README covers
-[what the card says](../README.md#access-what-your-agents-may-do-without-asking).
+that are gone`; press a row for the facts. The panel and `board blocks` show
+the problems and fixes too. `board blocks off access` hides it. The reference covers
+[what the card says](REFERENCE.md#access-what-your-agents-may-do-without-asking).
 
 For blocks in code, or a storage block that keeps the board somewhere other
-than a folder, see [Make your own block](../README.md#make-your-own-block).
+than a folder, see [Make your own block](REFERENCE.md#make-your-own-block).
 
 ---
 
@@ -704,7 +714,7 @@ than a folder, see [Make your own block](../README.md#make-your-own-block).
 | `T-001 is not claimed by <your name>` | you're noting, releasing or finishing a task you don't hold | `board claim` it first |
 | `done needs --note` | done means verified | say how you checked it |
 | a session named `frontend-2` | `frontend` is live in another session | give each session its own name |
-| no task file line in modPanel | no `task.md`, `tasks.md` or `todo.md` at the root or in `docs/` | check the name and place |
+| no task file line in the panel | no `task.md`, `tasks.md` or `todo.md` at the root or in `docs/` | check the name and place |
 | no priority button | the task file has no `P0`–`P9` | add priorities to headings or items |
 | a block of your own shows nothing | its command failed or printed nothing | run the command in a shell from the repo |
 | a block of your own says `timed out` | its command ran for over 10 seconds, and was stopped with everything it started | make it quicker, or have it print a result saved earlier |
@@ -716,5 +726,5 @@ than a folder, see [Make your own block](../README.md#make-your-own-block).
 `board where` prints which folder holds the board. `board doctor` should end
 with `ok: the ledger and the state agree`.
 
-That's everything. The [README](../README.md) covers how it fits together,
+That's everything. The [reference](REFERENCE.md) covers every setting and block,
 and [CHANGELOG](../CHANGELOG.md) what changed in each version.

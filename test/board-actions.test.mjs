@@ -1,5 +1,5 @@
-// What a display's buttons may do: claim, note, release one task for the
-// person, by name. The board's own rules decide; a request can't stretch them.
+// What a display's buttons may do: claim, note, release or finish one task
+// for the person, by name, or add one. The board's own rules decide; a request can't stretch them.
 
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -52,9 +52,35 @@ test('a task waiting on another, or one already done, is not offered', async () 
   await refused(act({ action: 'claim', target: 'T-001' }), /can't claim T-001/)
 })
 
-test('only the three actions, on a task id, with text only for a note', async () => {
+test('done says how it was checked, and only for a task the person holds', async () => {
+  const { board, act } = await setup()
+  await refused(act({ action: 'done', target: 'T-001', text: 'ok' }), /can't finish T-001/)
+  await refused(act({ action: 'done', target: 'T-002', text: 'ok' }), /held by codex 1/)
+  await act({ action: 'claim', target: 'T-001' })
+  await refused(act({ action: 'done', target: 'T-001' }), /needs some text/)
+  assert.equal(await act({ action: 'done', target: 'T-001', text: 'opened it' }), 'finished T-001 as human')
+  const t = await board.show('T-001')
+  assert.deepEqual([t.status, t.notes.at(-1).text], ['done', 'VERIFIED: opened it'])
+  assert.equal(await act({ action: 'done', target: 'T-001', text: 'opened it' }), 'T-001 is already finished')
+  assert.equal((await board.show('T-001')).notes.length, 1)
+})
+
+test('add makes one task, as the person, even when it is delivered twice', async () => {
+  const { board, act } = await setup()
+  const args = { action: 'add', text: ' Fix the\nlogin ', accept: 'it signs in' }
+  assert.deepEqual(await Promise.all([act(args), act(args)]), ['added T-004', 'already added T-004'])
+  const t = await board.show('T-004')
+  assert.deepEqual([t.title, t.accept, t.createdBy, t.status], ['Fix the login', 'it signs in', 'human', 'todo'])
+  assert.equal((await board.list({ all: true })).length, 4)
+  assert.equal(await act({ ...args, accept: 'something else' }), 'added T-005')
+  await refused(act({ action: 'add', text: '  ' }), /needs some text/)
+  await refused(act({ action: 'add', target: 'T-001', text: 'x' }), /takes no task id/)
+  await refused(act({ action: 'add', text: 'x', accept: 'x'.repeat(501) }), /at most 500/)
+  await refused(act({ action: 'claim', target: 'T-001', accept: 'x' }), /takes no accept/)
+})
+
+test('only these actions, on a task id, with text only where it is taken', async () => {
   const { act } = await setup()
-  await refused(act({ action: 'done', target: 'T-001' }), /no action "done"/)
   await refused(act({ action: 'run', target: 'T-001' }), /no action/)
   await refused(act({ action: 'claim', target: '../../etc/passwd' }), /not a task id/)
   await refused(act({ action: 'claim', target: 'T-001; rm -rf ~' }), /not a task id/)
@@ -72,7 +98,7 @@ test('the board offers what the person may do, and nothing on other tasks', asyn
   const { board, act } = await setup()
   await act({ action: 'claim', target: 'T-001' })
   const b = tasksBlock(await board.list({ all: true }), { me: 'human' })
-  assert.deepEqual(b.actions.map(a => `${a.id} ${a.target}`), ['note T-001', 'release T-001'])
+  assert.deepEqual(b.actions.map(a => `${a.id} ${a.target}`), ['note T-001', 'release T-001', 'done T-001'])
 })
 
 // Over MCP: board_act is app-only, and a refusal comes back as the board's
