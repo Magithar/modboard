@@ -86,7 +86,7 @@ const KIND = { feature: 'feature', bug: 'bug', review: 'review' }
 const task = (id, kind, title, who, { warn, handoff, held, take } = {}) =>
   line(
     [['    '], [id, 'dim'], ['  '], [(kind ?? '').padEnd(9), kind ? KIND[kind] : ''], ...(handoff ? [[`${handoff === 'open' ? '▾' : '▸'} ${title}`, 'bold']] : [[title]])],
-    [[who, warn ? 'warn' : 'dim'], ...(held ? [[` · ${held}`, 'dim']] : []), ...(take ? [[who ? '  ' : ''], [take, 'press']] : [])],
+    [[who, warn ? 'warn' : who === 'you' ? 'bold' : 'dim'], ...(held ? [[` · ${held}`, 'dim']] : []), ...(take ? [[who ? '  ' : ''], [take, 'press']] : [])],
   )
 // Under a handoff, lined up with the title's words past its arrow: its
 // points, then its facts.

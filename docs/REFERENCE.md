@@ -45,7 +45,7 @@ or **Done**, which asks how you checked it. **Done** lists the last five finishe
 board, it also has the words that put one to work, with **Copy**. Until one has
 picked up a handoff, **Needs you** has the words for that. It's the same page the apps draw.
 
-![The page: Needs you with two tasks stopped partway, the first with what to tell your agent and Copy; Tasks with four in progress, yours with Note, Release and Done, two unfinished handoffs, each with where, path and files, and Ready with Add task; Clock, Weather and Timer beside it; From task.md under it, with its priorities and kinds to pick from](page-wide.png)
+![The page: Needs you with two tasks stopped partway, the first with what to tell your agent and Copy; Tasks with Add task beside its title, four in progress, yours with Done and Put back, two unfinished handoffs, each with where, path, files and Take it, and Ready with one task opened to Take it and Remove; Clock, Weather and Timer beside it; From task.md under it, with its priorities and kinds to pick from, a + beside each item, and a count of those on the board](page-wide.png)
 
 - **Nothing to stop.** `board open` opens the page already running for this
   project, or starts one, which stops by itself 10 minutes after you close the
@@ -136,7 +136,7 @@ app's own browser, and says so if its tab is behind the panel.
 
 <table>
   <tr>
-    <td width="50%"><img src="pane-done.png" alt="Done opened, listing each task's kind and who finished it, and the task file opened at P0, showing its most urgent items"/></td>
+    <td width="50%"><img src="pane-done.png" alt="Done opened, listing each task's kind and who finished it, you in bold, then … 1 more in blue, and the task file opened at P0, showing its most urgent items"/></td>
     <td width="50%"><img src="pane-all.png" alt="Ready opened, each task with its kind, the task file turned to all with each item's priority, and Limits folded to its figures"/></td>
   </tr>
   <tr>

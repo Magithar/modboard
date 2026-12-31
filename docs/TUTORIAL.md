@@ -266,7 +266,7 @@ the chat, in the app's own browser. To have that browser start the page itself,
 machine's paths, so keep it out of git. The same board shows in Codex,
 Claude Desktop and Antigravity too: [docs/HOSTS.md](HOSTS.md) says how.
 
-<img src="page-wide.png" alt="The page: Needs you with two tasks stopped partway, the first with what to tell your agent and Copy; Tasks with four in progress, yours with Note, Release and Done, two unfinished handoffs, each with where, path and files, and Ready with Add task; Clock, Weather and Timer beside it; From task.md under it, with its priorities and kinds to pick from"/>
+<img src="page-wide.png" alt="The page: Needs you with two tasks stopped partway, the first with what to tell your agent and Copy; Tasks with Add task beside its title, four in progress, yours with Done and Put back, two unfinished handoffs, each with where, path, files and Take it, and Ready with one task opened to Take it and Remove; Clock, Weather and Timer beside it; From task.md under it, with its priorities and kinds to pick from, a + beside each item, and a count of those on the board"/>
 
 ---
 
@@ -368,7 +368,7 @@ turn yellow at 70% and red at 90%. In a narrow window the line shortens; `● 1 
 <table>
   <tr>
     <td><img src="pane-board.png" alt="The panel as it opens: modBOARD · claude 1, with open in browser › in blue at the right end, then Needs you with the two tasks stopped partway, each with who stopped, in yellow; then the ▾ Tasks heading, its groups indented under it; In progress with each task's kind (feature in soft pink, review in soft violet) and an idle codex 1 row in yellow; Unfinished with ▾ Ghost task: settings screen in bold, open to its handoff points and where, path, files and check, and ▸ Fix login redirect, a bug, folded; Ready and Done folded; then the task file and Limits, a line each"/></td>
-    <td><img src="pane-done.png" alt="Done opened, listing each task's kind and who finished it, and the task file opened at P0, showing its most urgent items"/></td>
+    <td><img src="pane-done.png" alt="Done opened, listing each task's kind and who finished it, you in bold, then … 1 more in blue, and the task file opened at P0, showing its most urgent items"/></td>
     <td><img src="pane-all.png" alt="Ready opened, each task with its kind, the task file turned to all with each item's priority, and Limits folded to its figures"/></td>
   </tr>
   <tr>

@@ -45,6 +45,8 @@ const SHOTS = {
 }
 const PLACE = { name: 'Bengaluru', latitude: 12.97, longitude: 77.59 }
 
+// Its last two items are on the board below, one of them done: the card counts
+// them under its list instead of showing them.
 const TASK_MD = `# Tasks
 
 ## P0
@@ -60,6 +62,8 @@ const TASK_MD = `# Tasks
 ## P2
 - [ ] Bump the test runner #chore
 - [ ] Dark mode for the docs site
+- [ ] Mobile layout #feature
+- [ ] Add a favicon #feature
 `
 
 // The board: who holds what, what was left partway, what is done. In order,

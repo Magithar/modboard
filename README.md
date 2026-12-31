@@ -219,7 +219,7 @@ Needs you and Tasks; **Show the whole board** has the rest,
 and **+** beside an item from your task.md puts it on the board.
 
 <p align="center">
-  <img src="docs/page-chat.png" width="480" alt="The board as it opens in a chat: Needs you with one task stopped partway, with what to tell your agent and Copy; Tasks with two in progress, yours with Note, Release and Done, one unfinished with its handoff, one ready with I'll do it, Add task, and Done folded; then the button Show the whole board"/>
+  <img src="docs/page-chat.png" width="480" alt="The board as it opens in a chat: Needs you with one task stopped partway, with what to tell your agent and Copy; Tasks with Add task beside its title, two in progress, yours with Done and Put back, one unfinished with its handoff and Take it, one ready with Take it and Remove, and Done folded; then the button Show the whole board"/>
 </p>
 
 ### In your browser
@@ -229,7 +229,7 @@ desktop app the page opens beside your chat, in Claude's own browser; in a
 terminal, in your default one. Outside Claude Code, run `board open`. It's the
 same page, on this machine only.
 
-![The page: Needs you with two tasks stopped partway, the first with what to tell your agent and Copy; Tasks with four in progress, yours with Note, Release and Done, two unfinished handoffs, each with where, path and files, and Ready with Add task; Clock, Weather and Timer beside it; From task.md under it, with its priorities and kinds to pick from](docs/page-wide.png)
+![The page: Needs you with two tasks stopped partway, the first with what to tell your agent and Copy; Tasks with Add task beside its title, four in progress, yours with Done and Put back, two unfinished handoffs, each with where, path, files and Take it, and Ready with one task opened to Take it and Remove; Clock, Weather and Timer beside it; From task.md under it, with its priorities and kinds to pick from, a + beside each item, and a count of those on the board](docs/page-wide.png)
 
 **Edit** picks what shows. [More about the page](docs/REFERENCE.md#the-page).
 
@@ -239,7 +239,7 @@ Under every app is one command that any agent or person can run, wherever
 there's a shell: Cursor, Aider, OpenCode, a script, or you.
 
 <p align="center">
-  <img src="docs/cli.png" width="600" alt="A terminal. board list: T-002 Set up the database, held by claude 4, and three open tasks. board claim T-004: claimed, Add export to CSV, and until when it's yours. board blocks: branch, settings; changes, 1 modified, 1 untracked; tests, npm test passed"/>
+  <img src="docs/cli.png" width="600" alt="A terminal. board list: T-002 Set up the database, held by claude 4, and three open tasks. board claim T-004: claimed, Add export to CSV, and that it's yours until you finish it or give it back. board blocks: branch, settings; changes, 1 modified, 1 untracked; tests, npm test passed"/>
 </p>
 
 A claim made here shows everywhere else at once. At a terminal you

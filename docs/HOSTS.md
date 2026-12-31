@@ -60,11 +60,11 @@ Antigravity's side panel always show the whole board.
 
 In a chat, as it opens:
 
-<img src="page-chat.png" width="480" alt="The board as it opens in a chat: Needs you with one task stopped partway, with what to tell your agent and Copy; Tasks with two in progress, yours with Note, Release and Done, one unfinished with its handoff, one ready with I'll do it, Add task, and Done folded; then the button Show the whole board"/>
+<img src="page-chat.png" width="480" alt="The board as it opens in a chat: Needs you with one task stopped partway, with what to tell your agent and Copy; Tasks with Add task beside its title, two in progress, yours with Done and Put back, one unfinished with its handoff and Take it, one ready with Take it and Remove, and Done folded; then the button Show the whole board"/>
 
 In a side panel:
 
-<img src="page-panel.png" width="340" alt="The page at side-panel width: Needs you with two tasks stopped partway, the first with what to tell your agent and Copy; Tasks with four in progress, yours with Note, Release and Done, two unfinished handoffs, and Ready with Add task; then Timer and Weather side by side, then From task.md"/>
+<img src="page-panel.png" width="340" alt="The page at side-panel width: Needs you with two tasks stopped partway, the first with what to tell your agent and Copy; Tasks with Add task beside its title, four in progress, yours with Done and Put back, two unfinished handoffs, and Ready with one task opened to Take it and Remove; then Timer and Weather side by side, then From task.md with a + beside each item"/>
 
 ## Codex (desktop app and CLI)
 

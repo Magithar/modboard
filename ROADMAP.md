@@ -13,11 +13,11 @@ each agent's last reading: Claude's come from a Claude Code session, Codex's
 from its own logs. An old one says `as of 02:04`. Usage elsewhere (claude.ai,
 the Claude app) stays out of view: there is no published way to read it.
 
-### New pictures
+### New app screenshots
 
-The pictures in the README and docs show the page and the panel as they were
-in 0.17.0, before **+ Add task** moved beside the title and **Release** became
-**Put back**. The app screenshots in [docs/HOSTS.md](docs/HOSTS.md) are older still.
+The screenshots of each app in [docs/HOSTS.md](docs/HOSTS.md) and the live
+recording in the README are from late November and early December, and show
+older names and buttons.
 
 ## Being considered
 
