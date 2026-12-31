@@ -74,6 +74,8 @@
   @media (min-width: 680px) { .block.wide { grid-column: span 2 } }
   .block h2 { margin: 0 0 14px; font-size: 19px; font-weight: 600; letter-spacing: -.01em }
   .block.wide h2 { font-size: 26px; margin-bottom: 18px }
+  /* Beside another card, its title is as theirs, on the same line. */
+  .block.wide.beside h2 { font-size: 19px; margin-bottom: 14px }
   /* Needs you: a card like the rest, always first; it doesn't move. One quiet
      line, with no card, when it is clear. */
   /* A notice, not a block: it is always first and can't be moved, so it is an
@@ -190,6 +192,12 @@
   .rows .line.bad { color: var(--mb-bad) }
   .rows .line.warn { color: var(--mb-yellow) }
   .rows .line.empty { color: var(--mb-muted); font-weight: 400 }
+  /* Half a narrow screen: each value under its name, not wrapped beside it. */
+  .block:has(> .rows) { container-type: inline-size }
+  @container (max-width: 260px) {
+    .rows { grid-template-columns: minmax(0, 1fr); gap: 3px }
+    .rows .line + .name { margin-top: 11px }
+  }
   /* Project: a dot says how each row stands, so the text stays plain. Green
      is fine, amber waits on you, red is broken, hollow is nothing yet. */
   .rows .line.dotted { display: flex; align-items: baseline; gap: 9px; color: var(--mb-fg) }
@@ -289,6 +297,15 @@
     .grid > .block.square:not(.spanned) .card-act { gap: 4px; padding-inline: 8px; font-size: 13px; white-space: nowrap }
     /* Setting an alarm or a place takes the row. */
     .grid > .block.square:has(.alarm-pick, .wx-form) { grid-column: 1 / -1 !important }
+  }
+  /* Just over a phone, half a row: the side margins give way to the words. */
+  @media (min-width: 480px) and (max-width: 560px) { .grid > .block:not(.spanned) { padding-inline: 18px } }
+  /* Half a phone is too narrow for the other cards: they have one width. */
+  @media (max-width: 479px) { .grid > .block:not(.square) > .resize-grip { display: none } }
+  /* Narrower still, half a row doesn't fit the small ones' buttons: one column. */
+  @media (max-width: 389px) {
+    .grid { grid-template-columns: minmax(0, 1fr) }
+    .grid > .block > .resize-grip { display: none }
   }
   /* In a chat: Tasks alone takes the row, and a narrow chat has one column, so
      no card is squeezed to half of it. */
@@ -680,7 +697,7 @@
 <section id="needs" aria-label="Needs you" hidden></section>
 <main class="grid" id="blocks"></main>
 <button id="more-btn" hidden></button>
-<footer id="drag-hint" hidden>Drag a block to move it, or its edge to resize</footer>
+<footer id="drag-hint" hidden>Drag a block to move it<span class="edge">, or its edge to resize</span></footer>
 </div>
 <script type="module">
 const el = (tag, cls, text) => {
@@ -701,24 +718,33 @@ let contextCard = false
 // Small cards: two to a row on a narrow screen.
 const SQUARE = new Set(['clock', 'weather', 'timer'])
 
-// Each card as wide as its span, never wider than the columns there are. On
-// a narrow screen every card is full width, whatever its size.
+// Each card as wide as its span, never wider than the columns there are.
 const narrow = matchMedia('(max-width: 665px)')
+const phone = matchMedia('(max-width: 479px)')
 const columnCount = grid => getComputedStyle(grid).gridTemplateColumns.split(' ').filter(Boolean).length
 // A narrow screen (a side panel) has two columns, half and full: a card you
 // sized keeps its size there (up to full), and one you didn't is full width,
-// except the small ones, which pair up.
+// except the small ones, which pair up. On a phone's width half is too narrow
+// for words: the rest are full there, their size kept for where there is room.
 function fitSpans() {
   const grid = document.getElementById('blocks')
+  // A card still across two would itself make a second column, and be counted.
+  for (const card of grid.children) card.style.gridColumn = ''
   const cols = columnCount(grid)
   for (const card of grid.children) {
     const saved = Number(card.dataset.saved) || 0
-    const want = narrow.matches && !saved ? (card.classList.contains('square') ? 1 : 2) : Number(card.dataset.span) || 1
+    const small = card.classList.contains('square')
+    const usual = narrow.matches && (!saved || (phone.matches && !small))
+    const want = usual ? (small ? 1 : 2) : Number(card.dataset.span) || 1
     const span = Math.max(1, Math.min(want, cols))
     card.style.gridColumn = `span ${span}`
     card.dataset.shown = String(span)
     card.classList.toggle('spanned', span > 1)
+    card.classList.toggle('beside', span === 1 && cols > 1)
   }
+  // Only where a card has an edge to drag.
+  const edge = document.querySelector('#drag-hint .edge')
+  if (edge) edge.hidden = phone.matches && (cols < 2 || !grid.querySelector('.block.square'))
   packCards()
 }
 // Each card across as many of the grid's pixel rows as it is tall, and its gap.
@@ -3162,6 +3188,7 @@ function newOrder(on, was, now) {
   }
   new ResizeObserver(fitSpans).observe(grid)
   narrow.addEventListener('change', fitSpans)
+  phone.addEventListener('change', fitSpans)
   // Sizing: an outline shows the width the card will have. Letting go gives it
   // that, the other cards slide out of the way, and it is saved for every app.
   // Escape leaves it as it was.

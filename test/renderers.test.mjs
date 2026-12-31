@@ -593,6 +593,26 @@ test('the task file card: no kind with nothing, and no priority repeated on ever
   assert.deepEqual([none.all('todo-row').length, none.all('todo-seg').length, none.all('todo-taken').length], [0, 0, 1])
 })
 
+test('a card is as wide as you made it, down to a phone, where only the small ones are half', () => {
+  const src = PAGE.slice(PAGE.indexOf('function fitSpans() {'), PAGE.indexOf('// Each card across as many'))
+  const spans = (narrow, phone, cols = 2) => {
+    const children = [[false, 1, 1], [false, 1], [false, 2, 2], [true, 1], [true, 2, 2]].map(([square, span, saved]) => ({
+      style: {},
+      dataset: { span: String(span), saved: saved ? String(saved) : '' },
+      classList: { contains: c => c === 'square' && square, toggle(c, on) { this[c] = on } },
+    }))
+    new Function('document', 'columnCount', 'narrow', 'phone', 'packCards', `${src}\nfitSpans()`)({ getElementById: () => ({ children, querySelector: () => null }), querySelector: () => null }, () => cols, { matches: narrow }, { matches: phone }, () => {})
+    // Its title is smaller beside another card, not when it has the row.
+    for (const c of children) assert.equal(c.classList.beside, cols > 1 && c.dataset.shown === '1')
+    return children.map(c => c.dataset.shown + c.dataset.saved)
+  }
+  // Half by you, never sized, full by you, then two small ones. Shown, then saved.
+  assert.deepEqual(spans(false, false), ['11', '1', '22', '1', '22'], 'wide')
+  assert.deepEqual(spans(true, false), ['11', '2', '22', '1', '22'], 'a side panel')
+  assert.deepEqual(spans(true, true), ['21', '2', '22', '1', '22'], 'a phone')
+  assert.deepEqual(spans(true, true, 1), ['11', '1', '12', '1', '12'], 'one column')
+})
+
 test('a redraw keeps the page where it is scrolled, with room when it got shorter', () => {
   const src = PAGE.slice(PAGE.indexOf('let naturalPage = null'), PAGE.indexOf('function draw(blocks) {'))
   const cards = 900
