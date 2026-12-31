@@ -214,8 +214,9 @@ and [the panel](docs/REFERENCE.md#the-panel).
 ### In Codex, Claude Desktop and Antigravity
 
 Ask "show the board", and it opens beside the chat as a page with cards and
-buttons: **Add task**, **I'll do it** to take one yourself, then Note, Release and Done. In a chat it starts short, with
-Needs you and Tasks; **Show the whole board** has the rest.
+buttons: **Add task**, **Take it** to do one yourself, then **Done**, or **Put back**. In a chat it starts short, with
+Needs you and Tasks; **Show the whole board** has the rest,
+and **+** beside an item from your task.md puts it on the board.
 
 <p align="center">
   <img src="docs/page-chat.png" width="480" alt="The board as it opens in a chat: Needs you with one task stopped partway, with what to tell your agent and Copy; Tasks with two in progress, yours with Note, Release and Done, one unfinished with its handoff, one ready with I'll do it, Add task, and Done folded; then the button Show the whole board"/>
@@ -310,6 +311,8 @@ board release T-001 --handoff "done X; left Y; see Z"
 board done T-001 --note "ran X, saw Y"    # required: how you checked it
 board add "title" --desc "..." --accept "how to tell it is done"
 board add "Ship release" --ring           # ring the alarm when it's done
+board add --todo "signup crash"           # put that item of your task.md on the board
+board remove T-001                        # take back a task nobody has started
 ```
 
 **Running several agents at once.** Give each the same loop: `board claim

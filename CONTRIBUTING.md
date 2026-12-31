@@ -178,7 +178,8 @@ walks through each kind.
   and for work that is moving (`1 in progress`), never for "fine". A task's kind
   is the one exception, in soft colours that stay quieter than the yellow.
 - **Blue is what you press** in the panel: `start`, `clear`, a fix. Draw it with
-  `pressable` and `PRESS`, and use blue for nothing else.
+  `link` and `PRESS`, so every link looks the same under the pointer, in a box with
+  a `key` of its own. Use blue for nothing else.
 - **Bold means it opens**: the group headings, and a task title with a
   handoff, which carries the headings' arrow (`▾`/`▸`). Other titles are
   plain white.

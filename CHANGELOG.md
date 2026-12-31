@@ -3,6 +3,54 @@
 All notable changes to modboard. Versions follow [semantic versioning](https://semver.org/).
 modboard was called agent-board until 0.5.0.
 
+## Unreleased
+
+### Added
+
+- **+, on each task.md item on the page**, puts it on the board as a task any
+  agent can claim, with its priority and kind as labels. It leaves the list,
+  and a line under it counts them: **7 on the board · 1 done**. Your file is
+  never changed.
+- **Undo, in the row or message after adding a task on the page**, and `board remove <id>`: take back
+  a task nobody has started. Later, open the task for
+  **Remove**. An agent can take back only what it added. The
+  history keeps the removal, and the ID isn't used again.
+- **A task on the page opens.** Press its row, marked with an arrow, for **Take it**
+  (it was **I'll do it**) and **Remove**. The first Ready task starts open until
+  you open or close one yourself. Yours has **Done** and **Put back** (it was
+  **Release**); taken by mistake and put back, it can still be removed. To write
+  a note on it, use `board note`. **you**
+  stands out on it, beside the agents' names.
+- **Agents can work from your task.md when you ask.** `board taskfile` says
+  which items are on the board, and `board add --todo "signup crash"` adds one
+  with its priority and kind, never twice. In Claude Code, `board_add` takes
+  `todo`, and `board_remove` is new.
+
+### Fixed
+
+- **Add task is beside the Tasks title on the page**, not on the Ready line, so no group
+  ever moves it. Its form opens under the title.
+- **Finished tasks open in the panel.** "30 more in the browser" opened a page with Done
+  folded, sometimes behind the panel. Now **… 30 more** opens them where you are, 50 at
+  a time, and **show less** goes back to five. The page's **Show more** has the newest 55, not 20.
+- **In the Claude app a link shows one mark under the pointer**, the app's,
+  not a line as well, and its pill no longer cuts into the words.
+- **open in browser says where the page is** when its tab stays behind the panel.
+- **In your terminal, `board` calls you "you"**, not `human`: in `list`, `show`, `tail`,
+  `who` and what it refuses. An agent, a script and `--json` still get `human`.
+- **`board release` says the task is ready for anyone**, not "back to todo", and
+  `board taskfile` says which items are done, with a count of those on the board.
+- **In the panel, "you" is you.** It meant this chat's Claude, and your own tasks
+  said `human`. Now yours say **you**, in bold, and every agent goes by its name.
+- **The panel's task.md list is what's left, as on the page.** Items on the board
+  leave it for a count, **7 on the board · 1 done**, so one that is done there no longer
+  offers **start**. Six items or fewer show whole, with no filters.
+- **A card you made half width reads well in a side panel.** Project puts each
+  value under its name, and Tasks puts who has a task under its title,
+  with its own title the size of the others. On a
+  phone's width, where half is too narrow for words, cards are full width; Clock,
+  Weather and Timer still pair up, down to 390 pixels. The size you gave is kept.
+
 ## 0.17.0 — 2026-12-29
 
 ### Added

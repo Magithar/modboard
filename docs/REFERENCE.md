@@ -39,8 +39,9 @@ board open
 
 The board in your own browser, updated the moment it changes: who's on what,
 the blocks you turned on, and buttons that act for you (`BOARD_AGENT`, else
-`human`): **Add task**, **I'll do it** to take a task yourself, then Note, Release
-and **Done**, which asks how you checked it. Until an agent has worked on the
+`human`): **Add task**, beside the Tasks title, **Take it** in an opened task to do it yourself, then **Put back**,
+or **Done**, which asks how you checked it. **Done** lists the last five finished, and
+**Show more** the newest 55. Until an agent has worked on the
 board, it also has the words that put one to work, with **Copy**. Until one has
 picked up a handoff, **Needs you** has the words for that. It's the same page the apps draw.
 
@@ -125,7 +126,8 @@ clear of Claude Code's own `[-]` at its right end.
 ### The panel
 
 `/board` opens it, or **modBOARD** on the line. In the Claude desktop app's
-Code tab it's in the side panel's **Plugin** tab.
+Code tab it's in the side panel's **Plugin** tab. There, **open in browser ›** opens the page in the
+app's own browser, and says so if its tab is behind the panel.
 
 <p align="center">
   <img width="640" src="pane-board.png" alt="The panel as it opens: modBOARD · claude 1, with open in browser › in blue at the right end, then Needs you with the two tasks stopped partway, each with who stopped, in yellow, and pick up, in blue; then the ▾ Tasks heading, its groups indented under it; In progress with each task's kind (feature in soft pink, review in soft violet) and an idle codex 1 row in yellow; Unfinished with ▾ Ghost task: settings screen in bold, opened to its handoff points and where, path, files and check, and ▸ Fix login redirect, a bug, folded; Ready and Done folded; then the task file and Limits, a line each"/>
@@ -146,11 +148,11 @@ Code tab it's in the side panel's **Plugin** tab.
 | Section | What it shows |
 |---|---|
 | **Tasks** | the heading over every task group. Click it to fold them all away; it then shows the totals (`3 in progress · 5 ready · 21 done`) |
-| **In progress** | who is on what, and for how long (`claude 4 · 12 m`). `codex 1 · idle` in yellow: no note or heartbeat for most of its claim's time |
+| **In progress** | who is on what, and for how long (`claude 4 · 12 m`), or **you** for a task you took yourself. The panel's title says which name is this chat's. `codex 1 · idle` in yellow: no note or heartbeat for most of its claim's time |
 | **Unfinished** | work stopped partway, each folded to its title. Press the title for the handoff as points, then `where` (branch and commit), `path` (the worktree; press it to put a `cd` to it on the clipboard), `files` (what the work changed) and `check` (the last check that passed). Press it again to fold these away |
 | **Ready** | what anyone can claim now. **start** beside one, or **pick up** beside unfinished work, writes `Start T-009: Add export to CSV` in the prompt box, after anything you've typed: press Enter and Claude takes it. Until an agent has worked on the board, the words that put one to work are under the groups: press them the same way |
 | **Waiting** | what can't start yet, each with the task it waits on |
-| **Done** | the last five finished, who finished each and how long ago; the rest open in the browser |
+| **Done** | the last five finished, who finished each and how long ago; **… 30 more** opens the rest, 50 at a time, and **show less** goes back to five |
 | **From task.md** | what's left in [your task.md](#your-taskmd), if the project has one |
 | **Limits** | the context window (with a `compact` button) and the 5-hour and weekly limits. One line with the figures, which opens once one passes 70%; folded after that, it says when that limit resets. A limit that has reset shows no figure until your next message |
 | **Project** | is the code OK: CI and uncommitted changes, when there's something to say, plus the blocks you turn on and your own. One line (`CI passed · 3 changes · 1 PR to review`) until you choose a block for it. Green and red are the result's alone, and yellow is what needs you |
@@ -189,7 +191,20 @@ root or in `docs/`, the panel shows what's left in it under **From task.md**, na
   `all`, then round again.
 - **start** writes `Add to the board and start: Fix the signup crash (from TASKS.md)` in the
   prompt box: press Enter and Claude takes it. An item already on the board under the same
-  words shows its ID instead.
+  words leaves the list: a line under it counts them, **7 on the board · 1 done**.
+- **+**, beside an item on the page, puts an item on the board as a task any agent can claim, with its
+  priority and kind as labels (`P0`, `kind=bug`). The row turns grey for a few seconds, with
+  **Undo**, then leaves the list for the count under it, **7 on the board · 1 done**. The task
+  itself is in Tasks; `board taskfile` lists each item with its task's ID. Your file is never changed, so tick the item off there yourself. The labels don't set the order:
+  `board claim --next` still takes the lowest ID first.
+- **Undo**, in the row, or in the message after **+ Add task**, takes the task back. After that, open the
+  task in **Tasks** (press its row), then **Remove**; an item from task.md returns to its
+  list. A task that can't be removed has no Remove. In a terminal, `board remove T-042` does the
+  same, or says why it can't. All of these work only while nobody has started the task: never
+  claimed, no notes, and nothing waiting on it. One you took by mistake and put back still counts. An agent can remove only what it added.
+- **Agents** can do the same when you ask them to work through your task.md: `board taskfile` lists the
+  items, with the ID of each one on the board, and `board add --todo "signup crash"` adds the one
+  item that says so. One already on the board isn't added twice.
 - **Priorities** are read from a heading (`## P0 — launch`, `## Sync (P1)`),
   an item (`- [ ] P2 Benchmarks`, which wins over its heading), or a table with
   a Priority column.
@@ -197,11 +212,12 @@ root or in `docs/`, the panel shows what's left in it under **From task.md**, na
   or a Kind column in a table, and show in a column before the item. In
   the panel, the button beside the priority (`all tags`) turns through the kinds
   to show one. On the page, a pill for each kind the picked priority has filters the list, and
-  priority is a control you click, drag or swipe across.
+  priority is a control you click, drag or swipe across. With six items or fewer there is nothing to
+  filter, so the page and the panel show only the items.
 - **Only what's left shows.** Checked-off items, struck-through items
   (`~~old~~`) and done table rows stay out of the list.
 - **It's read-only.** The board never writes the file: check an item off there
-  yourself. Its items can't be claimed until they are on the board, by **start** or `board add`.
+  yourself. Its items can't be claimed until they are on the board, by **start**, **+** or `board add --todo`.
 
 <details>
 <summary><b>More on how the list is built</b></summary>
@@ -216,7 +232,8 @@ root or in `docs/`, the panel shows what's left in it under **From task.md**, na
 - A table row counts as done when its Status says done, complete or ✅.
 - Once a file checks anything off, its plain bullets count as notes, not
   tasks.
-- `board taskfile` prints the whole list; `--json` gives it as data.
+- `board taskfile` prints the whole list, with the ID of each item on the board, which of those are
+  **done**, and how many there are; `--json` gives it as data.
 
 </details>
 
@@ -262,7 +279,7 @@ pane: work,project,todo,compact,usage   (the default)
 | `timer` | ✓ | ✓ | the timer every board shares: `⏱ 14:52` on the line; on the panel, the lengths to start, then stop or clear |
 | `weather` | ✓ | | the temperature and conditions: `☀ 18°` |
 | `context` | ✓ | ✓ | context fill and the session's cost, as text |
-| `agents` | | ✓ | which agents are connected, and when a quiet one was last seen, one a line as on the page: `● claude 1 (you)`, `○ codex 1 seen 4 m ago` |
+| `agents` | | ✓ | which agents are connected, and when a quiet one was last seen, one a line as on the page: `● claude 1 (this chat)`, `○ codex 1 seen 4 m ago` |
 
 `work` and `todo` were called `tasks` and `taskfile` before 0.6.3; the old
 names still work.
@@ -935,6 +952,9 @@ leaves the two out of step, `verify()` says so and `board doctor` reports it.
 
 ## Commands
 
+In your own terminal the board calls you `you`. An agent, a script and `--json` get
+your name on the board, `human`, so no agent takes your task for its own.
+
 `board help` lists them all, and `board help claim` explains one. The everyday
 ones are in the [README](../README.md#everyday-use). These are the rest:
 
@@ -951,7 +971,9 @@ board block add ./my-block.mjs            # install your own storage block (asks
 board run T-001 -- npm test               # run any command, keeping your claim alive however long it takes
 board doctor                              # check the ledger against the state
 board --version                           # which modboard this is
-board taskfile                            # the project's task.md, read only
+board taskfile                            # the project's task.md, and which items are on the board
+board add --todo "signup crash"           # add that item, with its priority and kind
+board remove T-001                        # take back a task nobody has started
 board ring T-001                          # ring the alarm when it's done; --off takes it back
 board who src/login.tsx                   # which agents changed a file, on which task
 ```
@@ -973,7 +995,7 @@ board who src/login.tsx                   # which agents changed a file, on whic
 Text that starts with dashes goes after `--` (`board note T-001 -- "--force was needed"`)
 or as `--note=--dry-run was clean`.
 
-**Claude Code** gets these tools: `board_list`, `board_show`, `board_add`,
+**Claude Code** gets these tools: `board_list`, `board_show`, `board_add`, `board_remove`,
 `board_claim`, `board_note`, `board_check`, `board_who`, `board_release`, `board_done`,
 `board_alarm`, `board_alarm_off`, `board_timer`, `board_location` and `board_panel`
 (opens the panel). Any tool call renews the session's claims.
@@ -993,7 +1015,7 @@ read it without learning those terms.
 | **Where the board lives** | `.modboard/`, beside the repo's git folder, so every worktree shares one board. `board setup` offers to add it to `.gitignore`. |
 | **Old finished tasks** | Done more than 14 days ago, a task moves whole to `.modboard/archive.jsonl`; the board keeps a stub with its last note, so every write stays small. `board show` and `board who` still read all of it. `BOARD_ARCHIVE_DAYS` (or `archiveDays` in `config.json`) changes the 14; `off` keeps everything in `board.json`. |
 | **One claim wins** | Each change takes a lock and replaces the board in one step, so exactly one claimant wins. Only the holder can note, release or finish a task. |
-| **An agent's claim expires** | It lasts 15 minutes; a note or heartbeat renews it. A person's doesn't: one made with **I'll do it**, or at a terminal with no name set, is held until they finish or release it (`--lease 1h` gives it a time). An expired claim goes back to waiting. If its agent had recorded work (a note or a check), the board writes a handoff for it, so the task shows under Unfinished with the last place the work was seen, marked *last known, may be stale*. |
+| **An agent's claim expires** | It lasts 15 minutes; a note or heartbeat renews it. A person's doesn't: one made with **Take it**, or at a terminal with no name set, is held until they finish or release it (`--lease 1h` gives it a time). An expired claim goes back to waiting. If its agent had recorded work (a note or a check), the board writes a handoff for it, so the task shows under Unfinished with the last place the work was seen, marked *last known, may be stale*. |
 | **Crashes recover fast** | An open Claude session pings the board every minute. If it's killed, its claims go back after 3 minutes of silence. Codex and other CLI agents send no ping, so each claim records the agent's own process instead; once that process has exited, the next board read frees its claims. |
 | **Names** | The board numbers sessions as they join: `claude 1`, `codex 1`. A session keeps its name while it's open; a new one takes the lowest free number. |
 | **Handoffs** | `release --handoff` leaves a note the next agent reads first, with the worktree, branch and commit the work is in, and the files it changed (`board who` finds them). A Claude session that ends releases what it holds, with a handoff of its own. |
@@ -1105,6 +1127,8 @@ and a board of two tasks, one already held by `alice`. Codex was told only
   all kept, and a block that times out leaves nothing running
 - that the page draws allowctl's card, and takes nothing else for one
 - that `board taskfile` reads each way a task file keeps items and priorities
+- that a task is removed only while nobody has started it, and that only a person
+  at a terminal is called `you`
 
 **`claude plugin test .`** runs the mod's tests: the line and how it fits a
 line, the panel's groups and what folds, handoff points and the where, path,

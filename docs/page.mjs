@@ -74,7 +74,7 @@ const SEED = [
   ['Review T-003: Cache API results', 'review', { claim: 'claude 2' }],
   ['Fix login redirect', 'bug', { claim: 'codex 1', in: 'app-login', handoff: 'redirect found in src/auth.ts; reads ?next= but never checks it' }],
   ['Add export to CSV', 'feature', {}],
-  // Yours: the one with Note, Release and Done.
+  // Yours: the one with Done and Put back.
   ['Mobile layout', 'feature', { claim: 'you' }],
   ['Benchmark the parser', null, {}],
   ['Add a favicon', 'feature', { done: 'codex 1', note: 'VERIFIED: shows in Safari and Chrome' }],

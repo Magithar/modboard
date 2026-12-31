@@ -217,7 +217,7 @@ const PAGES = {
     heading('Ready', 8),
     heading('Done', 6, true),
     ...DONE.map(([id, kind, title, who, held]) => task(id, kind, title, who, { held })),
-    line([['    '], ['… 1 more in the browser ›', 'press']]),
+    line([['    '], ['… 1 more', 'press']]),
     blank(),
     ...todo('P0'),
     blank(),

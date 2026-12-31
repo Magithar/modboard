@@ -84,7 +84,7 @@ added ○ T-003  Add dark mode
 
 Every change to the board is made by someone. Claude and Codex sessions are
 named for you (`claude 1`, `codex 1`), and at your own terminal you are
-`human`. Here you'll play two agents, so give this one a name:
+`human` in the board's records, which your terminal shows as `you`. Here you'll play two agents, so give this one a name:
 
 ```bash
 export BOARD_AGENT=frontend
@@ -145,7 +145,7 @@ board release T-001 --handoff "form done in src/login.tsx; sign-in call not wire
 ```
 
 ```
-released T-001 with a handoff; it's back to todo
+released T-001 with a handoff; it's ready for anyone
 the work is in /code/app-login · login @ 4f2a9c1, uncommitted changes
 ```
 
@@ -357,7 +357,7 @@ turn yellow at 70% and red at 90%. In a narrow window the line shortens; `● 1 
    ▸ Ready · 12
    ▸ Done · 3
 
- ▸ From TASKS.md · 5 open · 2 P0
+ ▸ From TASKS.md · 7 open · 2 P0
 
  ▾ Limits
    Context   ▓▓▓▓▓▓▓░░░  72%   compact
@@ -385,8 +385,11 @@ turn yellow at 70% and red at 90%. In a narrow window the line shortens; `● 1 
   still says where it stands.
 - **The headings say what's happening; each row says who.** Bold means it
   opens: the headings, and the title of a task with a handoff
-  (`▸ Ghost task`), which shows or hides it. Other titles are plain; your
-  own tasks say `you` at the right.
+  (`▸ Ghost task`), which shows or hides it. Other titles are plain. A task
+  you took yourself says **you** at the right; an agent's says its name, and the
+  panel's title says which one is this chat's.
+- **Done lists the last five.** Press **… 30 more** for the rest, and **show less**
+  to go back.
 - **start** and **pick up**, in blue, hand a task to Claude: press one and
   `Start T-009: Add export to CSV` is in your prompt box. Press Enter to send it.
 - **A task's kind** sits after its ID: `feature` in soft pink, `bug` in
@@ -428,17 +431,19 @@ Say `TASKS.md` reads:
 
 ## P1 — polish
 - [ ] Empty states for the inbox
+- [ ] Tidy the settings page
 - [x] Favicon
 - [ ] P2 Animate the sidebar
 
 ## Later
 - [ ] Dark mode
+- [ ] A weekly summary email
 ```
 
 The panel shows one line:
 
 ```
- ▸ From TASKS.md · 5 open · 2 P0
+ ▸ From TASKS.md · 7 open · 2 P0
 ```
 
 Click `From TASKS.md` to see what's left. The heading names the file it read.
@@ -448,28 +453,32 @@ Checked-off items stay in the file and out of the panel.
 
 When the file has priorities, a button beside the open list turns through them, the way
 the effort button turns through levels. It starts on the most urgent. Each
-press shows the next tier, then `all`, then round again:
+press shows the next tier, then `all`, then round again. With six items or
+fewer there is nothing to filter, so they all show and there is no button:
 
 ```
- ▾ From TASKS.md · 2 of 5 open   P0
+ ▾ From TASKS.md · 2 of 7 open   P0
 
    Fix the signup crash                     start
    Rate-limit the login API                 start
 ```
 
 ```
- ▾ From TASKS.md · 5 open   all
+ ▾ From TASKS.md · 7 open   all
 
    P0  Fix the signup crash                 start
    P0  Rate-limit the login API             start
    P1  Empty states for the inbox           start
+   P1  Tidy the settings page               start
    P2  Animate the sidebar                  start
    –   Dark mode                            start
+   –   A weekly summary email               start
 ```
 
 **start** puts the words for Claude in your prompt box: `Add to the board and
-start: Fix the signup crash (from TASKS.md)`. Press Enter to send them. The
-file itself is never changed.
+start: Fix the signup crash (from TASKS.md)`. Press Enter to send them. Once
+it's on the board it leaves this list, and a line under the list counts what
+went: `2 on the board · 1 done`. The file itself is never changed.
 
 In `all`, every row shows its own priority, so each line is one task. Items
 with no priority come last, marked with a dash.
@@ -512,19 +521,28 @@ TASKS.md
 [ ] P0 Fix the signup crash
 [ ] P0 Rate-limit the login API
 [ ] P1 Empty states for the inbox
+[ ] P1 Tidy the settings page
 [x] P1 Favicon
 [ ] P2 Animate the sidebar
 [ ] Dark mode
+[ ] A weekly summary email
 ```
+
+Once items are on the board, each says its task, `(T-004)` or `(T-004, done)`,
+and the last line counts them.
 
 ### It's read-only
 
 The board shows your task file but never writes it, and its items can't be
-claimed until they are on the board. Press **start** beside one, or add it yourself:
+claimed until they are on the board. Press **start** beside one in the panel, **+** on the page, or add it yourself:
 
 ```bash
-board add "Fix the signup crash" --accept "signing up with a new email lands on /welcome"
+board add --todo "signup crash" --accept "signing up with a new email lands on /welcome"
 ```
+
+`--todo` finds the one item that says those words and brings its priority and
+kind along. Added by mistake? `board remove T-004` takes it back, until
+someone starts it.
 
 ---
 

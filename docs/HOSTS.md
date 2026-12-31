@@ -6,7 +6,7 @@ Every app reaches the board one of two ways:
   note, hand off and finish tasks. This is how agents work from the board,
   everywhere. `docs/AGENT-SETUP.md` sets a project up for it.
 - **`board mcp`.** A local MCP server that shows the board. An app that
-  draws MCP Apps shows it as a page, live, with Add task, I'll do it, Note, Release and Done
+  draws MCP Apps shows it as a page, live, with Add task, Take it, Put back and Done
   buttons for the person; an app that doesn't gets the same board as text.
 
 Both need the CLI installed: `npm install -g modboard`.
@@ -25,7 +25,7 @@ loaded. Each new version of the page has a new address
 starts, but not while it is still running.
 
 The app screenshots below are from late November and early December, so some
-names in them are old: **Blocks** is now **Edit**, **Claim** is **I'll do it**, and To do is **From
+names in them are old: **Blocks** is now **Edit**, **Claim** is **Take it**, **Release** is **Put back**, and To do is **From
 task.md**.
 
 Nothing is listed as working until it has been tried in that app. "Not yet
@@ -219,8 +219,8 @@ them isn't documented.
 
 ## Who can press the buttons
 
-The buttons go through tools that act for the person: `board_act` (Add task, I'll do it,
-Note, Release, Done), `board_blocks` (the Blocks list), `board_size` (a card's
+The buttons go through tools that act for the person: `board_act` (Add task, + on a task.md item, Undo, Take it,
+Put back, Remove, Done), `board_blocks` (the Blocks list), `board_size` (a card's
 width), `board_look`, `board_weather`,
 `board_alarms` (the Clock and Timer blocks) and `board_changes` (staying in
 step, below). MCP Apps marks them for the page only, but not every app
