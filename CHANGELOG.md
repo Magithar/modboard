@@ -3,7 +3,7 @@
 All notable changes to modboard. Versions follow [semantic versioning](https://semver.org/).
 modboard was called agent-board until 0.5.0.
 
-## Unreleased
+## 0.18.0 — 2026-12-31
 
 ### Added
 
