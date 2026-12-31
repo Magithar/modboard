@@ -44,9 +44,11 @@ function fake(dir, name, marker, then = 'exit 0') {
   return file
 }
 
+// This machine's own Codex and Antigravity usage must not turn up in a test.
+const NO_USAGE = tmp()
 function board(cwd, args, env = {}) {
   const settings = env.BOARD_SETTINGS_FILE ?? path.join(tmp(), 'settings.json')
-  const base = { ...process.env, BOARD_SETTINGS_FILE: settings, BOARD_DIR: path.join(cwd, '.modboard'), PATH: SYS }
+  const base = { ...process.env, BOARD_SETTINGS_FILE: settings, BOARD_DIR: path.join(cwd, '.modboard'), PATH: SYS, CODEX_HOME: NO_USAGE, ANTIGRAVITY_DAEMON_DIR: NO_USAGE }
   delete base.BOARD_AGENT
   try {
     return { code: 0, out: execFileSync(process.execPath, [BOARD, ...args], { cwd, env: { ...base, ...env }, encoding: 'utf8', stdio: 'pipe' }) }
