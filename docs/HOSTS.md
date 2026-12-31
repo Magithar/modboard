@@ -24,9 +24,10 @@ loaded. Each new version of the page has a new address
 (`ui://modboard/board-<hash>.html`), so an app fetches it again when it next
 starts, but not while it is still running.
 
-The app screenshots below are from late November and early December, so some
-names in them are old: **Blocks** is now **Edit**, **Claim** is **Take it**, **Release** is **Put back**, and To do is **From
-task.md**.
+The screenshots of Codex and Antigravity below are from 31 December. Those of
+Claude Desktop and the Claude app's Code tab are from late November and early
+December, so some names in them are old: **Blocks** is now **Edit**, **Claim**
+is **Take it**, **Release** is **Put back**, and To do is **From task.md**.
 
 Nothing is listed as working until it has been tried in that app. "Not yet
 tried" means the setup below follows the app's own documentation, and no
@@ -79,7 +80,7 @@ things: the board server (`board mcp`) and the skill that teaches Codex to
 work from the board. Codex asks before it calls a plugin's tool; allow
 modboard's.
 
-![Codex with the chat on the left, where "show board" opened modBOARD, and the board in the side panel on the right: Tasks with two not started and Claim buttons, Clock, and Project with the branch, git changes, CI, pull requests and tests](host-codex.png)
+![Codex with the chat on the left, where "show the board" opened modBOARD, and the board in the side panel on the right: Clock, Limits with Codex's own usage, Agents, Tasks with two ready, one of them open with its Take it button, Context, and Project with the branch, git changes, CI, pull requests and tests](host-codex.png)
 
 **Edit** (top right of the board) picks what shows, for every app at once.
 A block of your own, such as
@@ -87,7 +88,7 @@ A block of your own, such as
 listed there too, once you've added it at a terminal (Access also needs
 [allowctl](https://github.com/Magithar/allowctl) installed):
 
-<img src="host-codex-blocks.png" alt="The Blocks sheet in Codex: To do under Work; Clock, Timer and Weather under Time; Branch, Git Changes, CI, Pull Requests and Tests under Project; Limits, Context and Live under Agents; Cancel and Save"/>
+<img src="host-codex-blocks.png" alt="The Edit sheet in Codex, on Blocks: Agents and From task.md under Work; Branch, Git Changes, CI, Pull Requests and Tests under Project; Limits and Context under Agents; Clock, Timer and Weather under Time; Access under Yours; Weather and Access are off; Done at the top"/>
 
 What we learned installing it (Codex 0.172), which is why the plugin is the
 way it is:
@@ -185,11 +186,11 @@ draw, in Antigravity's theme, with the same buttons. It follows
 Antigravity's light or dark setting, so the page's own light and dark button
 is hidden there.
 
-![Antigravity with a conversation on the left and the modBOARD panel on the right: Tasks with two not started and Claim buttons, Clock, and Project with the branch, git changes, CI, pull requests and tests](host-antigravity.png)
+![Antigravity with a conversation on the left and the modBOARD panel on the right: Clock, Limits with Antigravity's own usage, Agents, Tasks with two ready, one of them open with its Take it button, Context, and Project with the branch, git changes, CI, pull requests and tests](host-antigravity.png)
 
-![The Blocks sheet in Antigravity's panel: To do under Work; Clock, Timer and Weather under Time; Branch, Git Changes, CI, Pull Requests and Tests under Project; Limits, Context and Live under Agents](host-antigravity-blocks.png)
+![The Edit sheet in Antigravity's panel, on Blocks: Agents and From task.md under Work; Branch, Git Changes, CI, Pull Requests and Tests under Project; Limits and Context under Agents; Clock, Timer and Weather under Time; Access under Yours; Weather and Access are off; Done at the top](host-antigravity-blocks.png)
 
-![Further down the panel: Limits with Antigravity's own usage, Context, and the project's To do list with its priorities and kinds](host-antigravity-todo.png)
+![Further down the panel: Agents, Context, Project, and From task.md with its 11 open items, their priorities and kinds, and a + beside each to add it to the board](host-antigravity-todo.png)
 
 It shows the board of the conversation's project when that folder has one;
 otherwise (Antigravity's CLI Project, the welcome screen, a folder without
