@@ -16,8 +16,8 @@ the Claude app) stays out of view: there is no published way to read it.
 ### New app screenshots
 
 The screenshots of Claude Desktop and the Claude app's Code tab in
-[docs/HOSTS.md](docs/HOSTS.md) and the live recording in the README are from
-late November and early December, and show older names and buttons.
+[docs/HOSTS.md](docs/HOSTS.md) are from late November and early December, and
+show older names and buttons.
 
 ## Being considered
 

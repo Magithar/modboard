@@ -53,11 +53,11 @@ Then:
   board of its own).
   All need Google Chrome.
 - **The live demo** (`docs/board-live.gif`) is re-recorded with
-  `node docs/live.mjs`: three real Claude Code sessions on a demo project of
-  its own, recorded and cut to a GIF in one go. It uses a few minutes of
-  your Claude usage, and each take differs, so look at the GIF before you
-  keep it. It also needs ffmpeg. [docs/demo/SCRIPT.md](docs/demo/SCRIPT.md)
-  has its captions, and how to rebuild it with them.
+  `node docs/live.mjs`: two real Claude Code sessions on a demo project of
+  its own, recorded and cut to a GIF in one go. It uses about a minute of
+  your Claude usage in each session, and each take differs, so look at the
+  GIF before you keep it. `node docs/live.mjs --cut <take>` cuts a take again
+  without recording. It also needs ffmpeg.
 
 ## Where things go
 
@@ -136,9 +136,9 @@ modboard/
     ├── pane-clock.png       # the pixel clock, and clock-ringing.png as it rings
     ├── pane-access.png      # Access, opened, under Needs you
     ├── pane-checks.png      # Project: two blocks of your own, then the ready-made ones
-    ├── live.mjs             # separate recorder: three real Claude Code sessions
-    ├── demo/                # captioned live demo: source, timed script and build
-    ├── board-live.gif       # the captioned live recording
+    ├── live.mjs             # records two real Claude Code sessions and cuts them to a GIF
+    ├── demo/                # the earlier three-session recording, with its captions
+    ├── board-live.gif       # the live recording in the README
     ├── pane-*.png           # screenshots of the panel
     ├── taskfile-*.png       # From task.md, at P0 and at all (drawn by pane.mjs)
     └── logo.png             # the modBOARD logo

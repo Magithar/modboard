@@ -57,13 +57,13 @@ it up there. And you see the whole board live, in whichever app you work in.
 
 ## See it in action
 
-![Three real Claude Code sessions share modBOARD, with captions explaining a claim, a duplicate claim being refused, a saved handoff and all three tasks completing](docs/board-live.gif)
+![Two real Claude Code sessions share modBOARD: claude 1 claims a task, claude 2 is refused it and takes the next one, claude 1 stops partway and leaves a note, and claude 2 picks the task up from it. All three tasks end done](docs/board-live.gif)
 
-Three real Claude Code sessions sharing one board, in 32 seconds:
+Two real Claude Code sessions sharing one board, in 23 seconds (the waits are cut):
 
-1. **Claim before work.** `claude 2` claims T-001. `claude 3` is refused and takes T-002 instead.
-2. **Hand off with context.** `claude 2` releases the unfinished README with a note on what remains. `claude 3` reads it and continues.
-3. **Follow the shared board.** `claude 1` watches `/board` update as work moves between agents, ending at `Done · 3`.
+1. **Claim before work.** `claude 1` claims T-001. `claude 2` is refused it, and takes T-002 instead.
+2. **Hand off with context.** `claude 1` stops partway through the README. Its note says what's done and what's left, and the board adds the branch, the folder and the files.
+3. **Pick up where it stopped.** `claude 2` takes the README over and finishes it, ending at `Done · 3`.
 
 ---
 

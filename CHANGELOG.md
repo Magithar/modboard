@@ -26,6 +26,12 @@ modboard was called agent-board until 0.5.0.
   with its priority and kind, never twice. In Claude Code, `board_add` takes
   `todo`, and `board_remove` is new.
 
+### Changed
+
+- **The live recording in the README is new**: two Claude Code sessions, 23
+  seconds, with today's names and buttons and the whole handoff note.
+  `docs/live.mjs` records and cuts it, and can cut a take again.
+
 ### Fixed
 
 - **Add task is beside the Tasks title on the page**, not on the Ready line, so no group
