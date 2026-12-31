@@ -208,9 +208,17 @@ async function actorOf(board, flags) {
   throw new BoardError(2, 'who are you? pass --as <name>, or set it once: export BOARD_AGENT=<name>')
 }
 
+// Whether a person is reading this at a terminal: then their own name reads
+// "you", as on the page. An agent or a script still reads "human": told "you",
+// it could take the person's task for its own. --json is never changed.
+let personReads = false
+const called = name => (personReads && name === PERSON ? 'you' : name)
+// The same, in a refusal, which names who holds a task.
+const calledIn = words => (personReads ? words.replace(/\b(by|owner:) human\b/g, '$1 you').replace('; if that is you, ', '; ') : words)
+
 const SYMBOL = { todo: '○', claimed: '◐', done: '●' }
 const line = t =>
-  `${SYMBOL[t.status]} ${t.id}  ${t.title}${t.labels?.length ? `  [${t.labels.join(' ')}]` : ''}${t.claim ? `  ${t.claim.owner}` : ''}${t.waitingOn?.length ? `  waits on ${t.waitingOn.join(', ')}` : ''}`
+  `${SYMBOL[t.status]} ${t.id}  ${t.title}${t.labels?.length ? `  [${t.labels.join(' ')}]` : ''}${t.claim ? `  ${called(t.claim.owner)}` : ''}${t.waitingOn?.length ? `  waits on ${t.waitingOn.join(', ')}` : ''}`
 
 function describe(t) {
   const out = [line(t), '']
@@ -220,9 +228,9 @@ function describe(t) {
   if (t.labels?.length) out.push(`Labels: ${t.labels.join(', ')}`, '')
   if (t.reviewOf) out.push(`Reviews ${t.reviewOf}.`, '')
   if (t.after?.length) out.push(`Waits on ${t.after.join(', ')}${t.waitingOn?.length ? `; still open: ${t.waitingOn.join(', ')}` : '; all done'}`, '')
-  if (t.claim) out.push(`claimed by ${t.claim.owner}${isKept(t.claim) ? '' : ` until ${hhmm(t.claim.expiresAt)}`}`)
+  if (t.claim) out.push(`claimed by ${called(t.claim.owner)}${isKept(t.claim) ? '' : ` until ${hhmm(t.claim.expiresAt)}`}`)
   for (const n of t.notes) {
-    out.push(`- [${day(n.at)} ${hhmm(n.at)}] ${n.by}: ${n.text}${n.check ? (n.check.ran ? ' (run by the board, passed)' : ' (passed, as reported)') : ''}`)
+    out.push(`- [${day(n.at)} ${hhmm(n.at)}] ${called(n.by)}: ${n.text}${n.check ? (n.check.ran ? ' (run by the board, passed)' : ' (passed, as reported)') : ''}`)
     if (n.where) out.push(`    in ${place(n.where)}`)
     if (n.where?.files?.length) out.push(`    files: ${n.where.files.join(', ')}`)
   }
@@ -401,11 +409,11 @@ const SAY = {
   release: t => {
     const n = t.notes.at(-1)
     const handoff = n?.text.startsWith('HANDOFF:')
-    return `released ${t.id}${handoff ? ' with a handoff' : ''}; it's back to todo${handoff && n.where ? `\nthe work is in ${place(n.where)}` : ''}`
+    return `released ${t.id}${handoff ? ' with a handoff' : ''}; it's ready for anyone${handoff && n.where ? `\nthe work is in ${place(n.where)}` : ''}`
   },
   who: r =>
     r.hits.length
-      ? r.hits.map(h => `${h.task}  ${h.title}  · ${h.by} · ${h.kind} ${hhmm(h.at)} · ${place(h.where)}`).join('\n')
+      ? r.hits.map(h => `${h.task}  ${h.title}  · ${called(h.by)} · ${h.kind} ${hhmm(h.at)} · ${place(h.where)}`).join('\n')
       : `no handoff or check recorded a change to ${r.file}`,
   check: t => {
     const n = t.notes.at(-1)
@@ -463,7 +471,7 @@ const DID = {
   add: 'added', claim: 'claimed', 'claim-rejected': 'lost the claim on', note: 'noted on', check: 'checked',
   release: 'released', done: 'finished', remove: 'removed', expire: 'took back', ring: 'set to ring', unring: 'stopped the ring on', register: 'joined',
 }
-const said = e => `${hhmm(e.at)}  ${e.actor}  ${DID[e.type] ?? e.type}${e.task ? ` ${e.task}` : ''}${e.holder ? ` (held by ${e.holder})` : ''}${e.reason === 'silent' ? ' (its session went silent)' : e.reason === 'exited' ? ' (its process exited)' : ''}`
+const said = e => `${hhmm(e.at)}  ${called(e.actor)}  ${DID[e.type] ?? e.type}${e.task ? ` ${e.task}` : ''}${e.holder ? ` (held by ${called(e.holder)})` : ''}${e.reason === 'silent' ? ' (its session went silent)' : e.reason === 'exited' ? ' (its process exited)' : ''}`
 
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms))
 
@@ -1321,6 +1329,7 @@ async function main() {
     console.error(`board: no command "${general ? about : cmd}"; board help lists them`)
     process.exit(2)
   }
+  personReads = !flags.json && atTerminal() && (text(flags.as) ?? process.env.BOARD_AGENT ?? (process.env.CODEX_THREAD_ID ? '' : PERSON)) === PERSON
   try {
     checkFlags(cmd, flags)
     const { store, name } = BOARDLESS.has(cmd) ? { store: null, name: '' } : await loadStore(DIR)
@@ -1338,7 +1347,7 @@ async function main() {
     // The libraries' own refusals carry an exit code too; anything else is a bug.
     if (!(err instanceof BoardError) && !Number.isInteger(err.code)) throw err
     if (flags.json) console.log(JSON.stringify({ error: err.message, code: err.code }))
-    else console.error(`board: ${err.message}`)
+    else console.error(`board: ${calledIn(err.message)}`)
     process.exit(err.code)
   }
 }
