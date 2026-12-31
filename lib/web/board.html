@@ -333,6 +333,7 @@
   #toast[hidden] { display: none }
   #toast.error::before { content: ''; flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--mb-bad) }
   #toast .x { flex: none; border: 0; background: none; padding: 0 6px; color: inherit; opacity: .6; font-size: 16px; line-height: 1 }
+  #toast .undo { flex: none; border: 0; background: none; padding: 0 6px; color: inherit; font-weight: 600; text-decoration: underline; text-underline-offset: 3px }
   #toast .x:hover:not(:disabled) { border: 0; opacity: 1 }
   @keyframes toast-in { from { opacity: 0; transform: translate(-50%, 8px) } }
   /* Can't reach the board: a notice above the cards says what and what to
@@ -463,6 +464,27 @@
   .kchip.bug { color: var(--mb-bug) }
   .kchip.feature { color: var(--mb-feature) }
   .kchip.review { color: var(--mb-review) }
+  /* Add, at the end of each row, where the board can act. */
+  .todo-rows.acts { grid-template-columns: 28px auto minmax(0, 1fr) auto }
+  .todo-rows.flat.acts { grid-template-columns: auto minmax(0, 1fr) auto }
+  .todo-rows.acts .todo-row .t { grid-column: -3 / -2 }
+  .todo-rows.acts:not(:has(.kchip)) .todo-row .t { grid-column: 2 / -2 }
+  .todo-rows.flat.acts:not(:has(.kchip)) .todo-row .t { grid-column: 1 / -2 }
+  /* Add is a quiet +, in line with the arrows above; what can be pressed is
+     bigger than the mark. */
+  .todo-row .add-item { grid-column: -2 / -1; justify-self: end; width: 36px; height: 36px; margin: 0 -10px 0 0; padding: 0 0 4px; border: 0; background: none; color: var(--mb-muted); font-size: 21px; font-weight: 400; line-height: 1 }
+  .todo-row .add-item:hover:not(:disabled) { border: 0; background: var(--mb-accent-soft); color: var(--mb-accent) }
+  /* Just added: the words and what happened share the rest of the row, so
+     no column changes width and no other row moves. */
+  .todo-row .just { grid-column: -3 / -1; display: flex; align-items: center; gap: 12px; min-width: 0 }
+  .todo-rows.acts:not(:has(.kchip)) .todo-row .just { grid-column: 2 / -1 }
+  .todo-rows.flat.acts:not(:has(.kchip)) .todo-row .just { grid-column: 1 / -1 }
+  .todo-row .just .t { flex: 1; color: var(--mb-muted) }
+  /* The greyed words and Undo say it was added; a screen reader still hears it. */
+  .just .said { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) }
+  .just .undo { flex: none; margin-right: -8px; padding: 5px 8px; border: 0; background: none; font-size: 13px }
+  .just .undo:hover:not(:disabled) { border: 0; background: var(--mb-hover) }
+  .todo-taken { margin-top: 12px; font-size: 14px; color: var(--mb-muted) }
   .todo-empty { padding: 12px 0 4px; color: var(--mb-muted) }
   /* A card's foot, as its title line: a note, and at the other end where the
      card's facts come from (task.md, allowctl). */
@@ -498,9 +520,19 @@
     .todo-rows { grid-template-columns: 28px minmax(0, 1fr) }
     .todo-rows.flat { grid-template-columns: minmax(0, 1fr) }
     .todo-row { padding: 10px 0; gap: 2px 10px; align-items: baseline; align-content: center }
-    .todo-row .p, .todo-row .t { grid-row: 1 }
+    /* As wide as Undo, so the words don't move when it takes Add's place. */
+    .todo-rows.acts { grid-template-columns: 28px minmax(0, 1fr) 40px }
+    .todo-rows.flat.acts { grid-template-columns: minmax(0, 1fr) 40px }
+    .todo-row .p, .todo-row .t, .todo-row .add-item { grid-row: 1 }
+    /* What can be pressed is taller than a line: it doesn't make the row so. */
+    .todo-row .add-item { margin-block: -8px }
+    /* Undo takes Add's place, as wide as it was; the greyed words say the
+       rest, so the row keeps its height. A screen reader still hears it. */
+    .todo-row .just { display: contents }
+    .todo-row .just .undo { grid-column: -2 / -1; grid-row: 1; justify-self: end; padding: 3px 8px }
     .todo-row .t { white-space: normal; overflow-wrap: anywhere }
     .todo-row .kchip { grid-column: -2 / -1; grid-row: 2; margin-left: var(--in, 0); padding: 0; border: 0; font-size: 13px }
+    .todo-rows.acts .todo-row .kchip { grid-column: -3 / -1 }
   }
   /* Tasks, grouped as the mod's pane: a small heading with its count, then
      rows that all look alike, a hairline between them. */
@@ -510,11 +542,12 @@
   .group-head .chev { display: inline-block; width: 7px; height: 7px; margin: 0 5px 0 2px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; rotate: -45deg; transition: rotate .15s }
   .group-head[aria-expanded="true"] .chev { rotate: 45deg; translate: 0 -2px }
   .group .count { font-size: 17px; color: var(--mb-muted); font-variant-numeric: tabular-nums }
-  /* Add task, at the right of its line; its form takes a line under it. */
-  /* Beside Ready where it fits, else on a line of its own; its words never break. */
-  .group:has(.add-task, .note.new) { flex-wrap: wrap }
-  .group .add-task { flex: none; margin: -4px 0 -4px auto; white-space: nowrap }
-  .group .note.new { flex: 1 0 100%; margin: 4px 0 }
+  /* Add task, on the title line at its right: nothing above it grows, so it
+     stays put. No taller than the title, which stays level with a card beside
+     it. Its form is under the title. */
+  .block h2.with-add { display: flex; align-items: center; justify-content: space-between; gap: 8px }
+  .block h2 .add-task { flex: none; margin: -6px 0; font-weight: 400; letter-spacing: 0; white-space: nowrap }
+  .block > h2 + .note.new { margin: 0 0 18px }
   .group.warn .count { color: var(--mb-warn) }
   .group-rows .task { margin: 0; padding: 0; min-height: 46px; gap: 10px; border-radius: 0; background: none; border-top: 1px solid var(--mb-line) }
   .group-rows .task:first-child { border-top: 0 }
@@ -528,28 +561,61 @@
   /* A task: its title, then its ID, kind and labels in a quiet line under it. */
   .task .what { flex: 1 1 180px; min-width: 0; padding: 10px 0 }
   .task .what .title { display: block; max-width: 100%; font-size: 16px; font-weight: 500; white-space: normal; overflow: visible; overflow-wrap: anywhere }
-  .task .what button.title { border: 0; background: none; padding: 2px 6px; margin: -2px -6px; font: inherit; font-size: 16px; font-weight: 600; color: var(--mb-fg); cursor: pointer; text-align: left; border-radius: 8px }
+  /* A row that opens is pressed anywhere on it: its title's button covers it. */
+  .group-rows .task { position: relative }
+  .task .what button.title { border: 0; background: none; padding: 0; font: inherit; font-size: 16px; font-weight: 500; color: var(--mb-fg); cursor: pointer; text-align: left; outline: none }
+  .task .what button.title::after { content: ''; position: absolute; inset: 2px -10px; border-radius: 12px }
+  /* Closed, the row lights up. Open, it would light only the top half of the
+     task and cut it from its buttons: there the arrow alone does. */
+  .task .what button.title[aria-expanded="false"]:hover::after { background: var(--mb-hover) }
+  .task .what button.title:focus-visible:not(.unringed)::after { outline: 2px solid var(--mb-press); outline-offset: -2px }
+  .task > .chev { flex: none; width: 8px; height: 8px; margin: 0 4px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; color: var(--mb-muted); rotate: -45deg; transition: rotate .15s }
+  .task:has([aria-expanded="true"]) > .chev { rotate: 45deg; translate: 0 -2px }
+  .task:has(button.title:hover) > .chev { color: var(--mb-fg) }
   /* What a press opens or copies: a soft tint behind it on hover, no line. */
-  .task .what button.title:hover, .fpath:hover:not(:disabled), .link:hover:not(:disabled) { background: var(--mb-hover) }
+  .fpath:hover:not(:disabled), .link:hover:not(:disabled) { background: var(--mb-hover) }
   .task .meta { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 6px; margin-top: 2px; font-size: 13px; color: var(--mb-muted); font-variant-numeric: tabular-nums }
   .task .kind.bug, .look-preview .kind.bug { color: var(--mb-bug) }
   .task .kind.feature, .look-preview .kind.feature { color: var(--mb-feature) }
   .task .kind.review, .look-preview .kind.review { color: var(--mb-review) }
   .tlabel { flex: none; font-size: 12px; padding: 0 7px; border-radius: 6px; background: var(--mb-line); color: var(--mb-muted) }
   .task .state { font-size: 14px }
+  .task .state b { font-weight: 600 }
+  .task .state:not(.idle) b { color: var(--mb-fg) }
   .task .state.on::before { content: '●'; color: var(--mb-accent); font-size: 9px; margin-right: 6px; vertical-align: 2px }
   .task button.act { padding: 3px 12px; font-size: 13px }
   /* A narrow pane (a side panel): the buttons go under a title they'd squeeze. */
   @container (max-width: 520px) {
     .group-rows .task { flex-wrap: wrap; padding: 4px 0; gap: 0 8px }
     .group-rows .task .what { flex-basis: 110px }
+    /* The arrow stays at the end of the row, never on a line of its own. */
+    .group-rows .task:has(> .chev) { flex-wrap: nowrap }
+    .group-rows .task:has(> .chev) .what { flex-basis: 0 }
     .group-rows .task:has(button.act + button.act) { padding-bottom: 12px }
     /* Yours has three buttons: they stay together, on a line of their own. */
     .group-rows .task:has(button.act + button.act) .what { flex-basis: calc(100% - 130px) }
     .group-rows .note { flex-wrap: wrap; padding-left: 0 }
     .group-rows .note input { flex-basis: 100% }
   }
+  /* Half a narrow screen, or a phone: who has it goes under every title, not beside
+     some, so none is squeezed. The arrow keeps the end of the row. */
+  @container (max-width: 300px) {
+    .group-rows .task:has(.what) { display: grid; grid-template-columns: minmax(0, 1fr) auto; padding: 8px 0 }
+    .group-rows .task:has(.what):not(:has(+ .task-more, + .handoff, + .note)) { padding-bottom: 14px }
+    .group-rows .task .what { grid-column: 1; grid-row: 1 }
+    .group-rows .task:has(.what) .state { grid-column: 1; grid-row: 2; margin-top: 2px }
+    .group-rows .task .chev { grid-column: 2; grid-row: 1 / span 2 }
+  }
   /* Under an unfinished task, in a panel of its own, lined up with the title. */
+  /* A task opened: taking it is tinted; the rare way back is quiet. */
+  .task-more { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 2px 0 16px; font-size: 14px; color: var(--mb-muted) }
+  .task-more[hidden] { display: none }
+  .task-more .go { border-color: transparent; background: var(--mb-accent-soft); color: var(--mb-accent); font-weight: 500 }
+  .task-more .go:hover:not(:disabled) { border-color: var(--mb-accent) }
+  /* At the far end, away from the other, so it isn't pressed by mistake. */
+  .task-more .aside { margin: 0 -8px 0 auto; padding: 5px 8px; border: 0; background: none; color: inherit; font-size: 13px }
+  .task-more .aside:hover:not(:disabled) { border: 0; color: var(--mb-fg) }
+  .task-more .remove:is(:hover, :focus-visible):not(:disabled) { border: 0; color: var(--mb-bad) }
   .handoff { margin: 0 0 12px; padding: 12px 14px; border-radius: 14px; background: var(--mb-page); font-size: 14px; color: var(--mb-muted) }
   .handoff .points { display: grid; gap: 2px; color: var(--mb-fg) }
   .handoff .points + .facts { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--mb-line) }
@@ -916,7 +982,7 @@ const store = (key, value) => {
 const groupsPick = stored('modboard.groups')
 const keepGroups = () => store('modboard.groups', groupsPick)
 const groupOpen = name => groupsPick[name] ?? GROUP_OPEN[name]
-// A task's handoff shows until its title is pressed.
+// A task's handoff, or yours with its buttons, shows until its title is pressed.
 const handoffOpen = id => groupsPick[`task:${id}`] ?? true
 
 // A kind as the mod shows it: by its value, a feature pink, a bug red, a
@@ -980,19 +1046,94 @@ function drawDone(done, total, rows) {
   rows.append(end)
 }
 
-function taskRow(block, t, group, rows) {
+// The task opened by its title, one at a time. Until the person has opened or
+// closed one, the first Ready task is open: it shows what the arrow is for.
+let openTask
+let leftAt = 0
+const taskOpen = (t, first) => (openTask === undefined ? first && !groupsPick['task:seen'] : openTask === t.id)
+function pickTask(id) {
+  openTask = id
+  if (groupsPick['task:seen']) return
+  groupsPick['task:seen'] = true
+  keepGroups()
+}
+// What a task opens to. One nobody holds: take it, or take it off the board; one
+// that can't be removed (`stays`) has no Remove, and says nothing of it. Yours:
+// finish it, or put it back. Each has one button that stands out and one that
+// doesn't. A note is for the terminal and for agents.
+const removable = t => !t.handoff && !t.stays
+function taskMore(t, row, { claim, release, done }) {
+  const box = el('div', 'task-more')
+  // The row goes, to another group or for good. The keyboard follows it, or goes
+  // on to the next; a second quick press is not on what came under the pointer.
+  const leave = async (action, said) => {
+    const titles = () => [...document.querySelectorAll('.task button.title')]
+    const of = x => x.dataset.fold === `task:${t.id}`
+    const at = titles().findIndex(of)
+    if (!(await act(action, t.id, undefined, undefined, undefined, true))) return
+    leftAt = Date.now()
+    pickTask(null)
+    // Yours starts open, whatever was closed under this title before.
+    if (action === 'claim' && delete groupsPick[`task:${t.id}`]) keepGroups()
+    redrawNow()
+    say(`${said} “${shortened(t.title)}”`)
+    const left = titles()
+    keepFocus(left.find(of) ?? left[Math.min(at, left.length - 1)] ?? document.querySelector('.add-task'))
+  }
+  const press = (cls, label, hint, run) => {
+    const b = el('button', `act ${cls}`, label)
+    b.setAttribute('aria-label', `${label}: ${t.title}`)
+    b.title = hint
+    b.disabled = busy
+    b.onclick = () => Date.now() - leftAt >= 600 && run()
+    box.append(b)
+  }
+  if (claim) press('go', claim.label, 'You do it, not an agent', () => leave('claim', 'Taken:'))
+  if (done)
+    press('go', done.label, 'Say how you checked it', () => {
+      closeNote()
+      openNote(done, row, t.accept)
+      note.box = box
+      box.hidden = true
+    })
+  if (release) press('aside', release.label, 'Back to Ready, for anyone to take', () => leave('release', 'Put back:'))
+  else if (removable(t)) press('aside remove', 'Remove', 'Gone from the board, for everyone', () => leave('remove', 'Removed'))
+  return box
+}
+
+function taskRow(block, t, group, rows, first) {
   const r = el('div', 'task')
   const what = el('div', 'what')
   const h = t.handoff
-  const open = h && handoffOpen(t.id)
-  const title = el(h ? 'button' : 'span', `title${h ? ' opens' : ''}`, t.title)
+  // One nobody holds opens to its buttons, so not where nothing can be pressed;
+  // one with a handoff opens to that, anywhere.
+  // Yours opens too, and starts open: it is what you are doing.
+  const actions = block.actions.filter(a => a.target === t.id && a.id !== 'note')
+  const can = Object.fromEntries(actions.map(a => [a.id, a]))
+  const mine = !!can.release
+  const buttons = !!act && (mine || (t.status === 'todo' && (!!can.claim || removable(t))))
+  const opens = !!h || buttons
+  const noting = note?.target === t.id && !!can[note.action]
+  const kept = !!h || mine
+  const open = kept ? noting || handoffOpen(t.id) : buttons && taskOpen(t, first)
+  const title = el(opens ? 'button' : 'span', `title${opens ? ' opens' : ''}`, t.title)
   if (h) title.title = open ? 'Hide the handoff' : 'Show the handoff'
-  if (h) {
+  if (opens) {
+    title.dataset.fold = `task:${t.id}`
     title.setAttribute('aria-expanded', String(open))
     title.onclick = () => {
-      groupsPick[`task:${t.id}`] = !open
-      keepGroups()
+      if (Date.now() - leftAt < 600) return
+      if (kept) {
+        if (noting) closeNote()
+        groupsPick[`task:${t.id}`] = !open
+        keepGroups()
+      } else pickTask(open ? null : t.id)
+      // One above may close: the row pressed stays where it was on screen.
+      const top = () => document.querySelector(`button[data-fold="task:${t.id}"]`)?.getBoundingClientRect().top
+      const was = top()
       redrawNow()
+      const now = top()
+      if (was !== undefined && now !== undefined && Math.abs(now - was) >= 1) keepPlace(Math.max(0, scrollY + now - was))
     }
   }
   what.append(title)
@@ -1004,14 +1145,29 @@ function taskRow(block, t, group, rows) {
   what.append(meta)
   r.append(what)
   const { text, warn } = whoOf(t, group)
-  if (text) r.append(el('span', `state${warn ? ' idle' : group === 'in-progress' ? ' on' : ''}`, text))
-  for (const a of block.actions.filter(a => a.target === t.id)) r.append(actionButton(a, r))
+  if (text) {
+    const state = el('span', `state${warn ? ' idle' : group === 'in-progress' ? ' on' : ''}`, t.yours ? '' : text)
+    // Which is yours, at a glance: "you" stands out from the agents' names.
+    if (t.yours) state.append(el('b', '', 'you'), text.slice('you'.length))
+    r.append(state)
+  }
+  if (!act) for (const a of actions) r.append(actionButton(a, r))
+  if (opens) r.append(el('span', 'chev'))
   rows.append(r)
-  if (note?.target === t.id && block.actions.some(a => a.id === note.action && a.target === t.id)) {
+  if (noting) {
     rows.append(note.form)
     noteKept = true
   }
-  if (open) rows.append(handoffView(t))
+  if (open && h) rows.append(handoffView(t))
+  if (open && buttons) {
+    const more = taskMore(t, r, can)
+    // The question takes the buttons' place until it is answered or cancelled.
+    if (noting) {
+      note.box = more
+      more.hidden = true
+    }
+    rows.append(more)
+  }
 }
 
 // Copies, or throws. The Claude desktop app's browser pane refuses the
@@ -1102,12 +1258,19 @@ function tellAgent() {
 // arrow keys. When items carry kinds (#bug), a pill each filters to it, and
 // pressing it again shows every kind. A file without priorities keeps its
 // own order, under its headings.
+// Add puts an item on the board as a task, under the same words, with its
+// priority and kind as labels. It then leaves the list for the count at the
+// foot, and stays there once done: the file is never written, so the item
+// is still in it. The board says which are on it (item.task).
 const todoPick = stored('modboard.todo')
 // Where the lens sat when the card was last drawn, so it glides from there.
 let todoLensAt = null
 function drawTodo(block, body) {
-  const items = block.data.items
-  if (!items.length) return body.append(el('div', 'muted', String(block.data.text ?? '')))
+  const all = block.data.items
+  const items = all.filter(i => !i.task || justAdded.has(i.task))
+  const left = items.filter(i => !i.task)
+  const taken = all.filter(i => i.task && !justAdded.has(i.task))
+  if (!all.length) return body.append(el('div', 'muted', String(block.data.text ?? '')))
   const tiers = [...new Set(items.map(i => i.priority).filter(p => p !== null))].sort((a, b) => a - b)
   const ranked = tiers.length > 0
   const tier = ranked && tiers.includes(todoPick.tier) ? todoPick.tier : 'all'
@@ -1124,12 +1287,16 @@ function drawTodo(block, body) {
   const h2 = body.querySelector('h2')
   if (h2) {
     h2.classList.add('split')
-    h2.append(el('span', 'count', shown.length === items.length ? `${items.length} open` : `${shown.length} of ${items.length} open`))
+    h2.append(el('span', 'count', shown.length === items.length ? `${left.length} open` : `${shown.filter(i => !i.task).length} of ${left.length} open`))
   }
-  if (ranked) body.append(todoSegment([...tiers, 'all'].sort((a, b) => (a === 'all' ? -1 : b === 'all' ? 1 : a - b)), items, tier, p => pick('tier', p)))
+  if (!items.length) return drawTaken(taken, body)
+  // A short list is read faster than it is filtered. A filter already picked
+  // keeps its controls, to switch it off.
+  const filters = items.length > TODO_SHORT || tier !== 'all' || !!kind
+  if (ranked && filters) body.append(todoSegment([...tiers, 'all'].sort((a, b) => (a === 'all' ? -1 : b === 'all' ? 1 : a - b)), left, tier, p => pick('tier', p)))
   // Only kinds with something to show; the one picked stays, to switch it off.
-  const count = k => byTier.filter(i => i.kind === k).length
-  const useful = kinds.filter(k => count(k) || k === kind)
+  const count = k => byTier.filter(i => i.kind === k && !i.task).length
+  const useful = !filters ? [] : kinds.filter(k => count(k) || k === kind)
   if (useful.length) {
     const row = el('div', 'todo-kinds')
     for (const k of useful) {
@@ -1144,7 +1311,7 @@ function drawTodo(block, body) {
 
   // Under one priority its name on every row says nothing new.
   const flat = tier !== 'all'
-  const rows = el('div', `todo-rows${flat ? ' flat' : ''}`)
+  const rows = el('div', `todo-rows${flat ? ' flat' : ''}${act ? ' acts' : ''}`)
   if (!shown.length) rows.append(el('div', 'todo-empty', 'Nothing open here.'))
   let section = null
   for (const i of shown) {
@@ -1153,6 +1320,7 @@ function drawTodo(block, body) {
       if (section) rows.append(el('div', 'todo-section', section))
     }
     const r = el('div', 'todo-row')
+    r.dataset.item = i.text
     const p = i.priority === null ? null : `P${i.priority}`
     if (!flat) {
       const mark = el('span', `p${i.priority === 0 ? ' p0' : ''}${p ? '' : ' none'}`, p ?? (ranked ? '–' : '·'))
@@ -1163,10 +1331,89 @@ function drawTodo(block, body) {
     t.title = i.text
     if (i.depth) r.style.setProperty('--in', `${i.depth * 16}px`)
     if (i.kind) r.append(el('span', `kchip ${KIND_COLOR[i.kind] ?? ''}`, i.kind))
-    r.append(t)
+    if (i.task) r.append(justRow(i, t))
+    else r.append(t, ...(act ? [addItem(i)] : []))
     rows.append(r)
   }
   body.append(rows)
+  drawTaken(taken, body)
+}
+// Items added here a moment ago keep their place, with Undo where Add was, so
+// the list never moves under the pointer. After JUST_MS they go to the count,
+// but not while the pointer or the keyboard is on the list.
+const JUST_MS = 8000
+const TODO_SHORT = 6
+const justAdded = new Map() // task id → when it goes
+let justTimer = null
+function letGo() {
+  clearTimeout(justTimer)
+  if (!justAdded.size) return
+  const on = !!document.querySelector('.todo-rows :focus-visible') || (matchMedia('(hover: hover)').matches && !!document.querySelector('.todo-rows:hover'))
+  const due = on ? [] : [...justAdded].filter(([, at]) => at <= Date.now())
+  for (const [id] of due) justAdded.delete(id)
+  if (due.length) redrawNow()
+  if (justAdded.size) justTimer = setTimeout(letGo, 500)
+}
+function justRow(i, t) {
+  const box = el('div', 'just')
+  const undo = el('button', 'act undo', 'Undo')
+  undo.dataset.undo = i.task
+  undo.setAttribute('aria-label', `Undo: take off the board: ${i.text}`)
+  undo.disabled = busy
+  undo.onclick = async () => {
+    const id = i.task
+    // The second press of a double-click on Add is not an Undo.
+    if (Date.now() < (justAdded.get(id) ?? 0) - JUST_MS + 600) return
+    const top = rowTop(i.text)
+    await act?.('remove', id, undefined, undefined, undefined, true)
+    // Refused, someone has started it: it is on the board to stay.
+    justAdded.delete(id)
+    redrawNow()
+    holdRow(i.text, top)
+    keepFocus([...document.querySelectorAll('button.add-item')].find(b => b.dataset.item === i.text))
+  }
+  const said = el('span', 'said', '✓ Added')
+  said.setAttribute('role', 'status')
+  box.append(t, said, undo)
+  return box
+}
+// Tasks, above, grows or shrinks by a row with each press: the page scrolls by
+// as much, so the row pressed stays where it was on screen.
+const rowTop = text => [...document.querySelectorAll('.todo-row')].find(r => r.dataset.item === text)?.getBoundingClientRect().top
+function holdRow(text, was) {
+  const now = rowTop(text)
+  if (was !== undefined && now !== undefined && Math.abs(now - was) >= 1) keepPlace(Math.max(0, scrollY + now - was))
+}
+// A redraw took the button that was pressed: the keyboard goes on from here.
+function keepFocus(b) {
+  if (!document.activeElement || document.activeElement === document.body) b?.focus({ preventScroll: true })
+}
+function addItem(i) {
+  const b = el('button', 'act add-item', '+')
+  b.setAttribute('aria-label', `Add to the board: ${i.text}`)
+  b.title = 'Add to the board'
+  b.dataset.item = i.text
+  b.disabled = busy
+  b.onclick = async () => {
+    const top = rowTop(i.text)
+    const text = i.text.replace(/\s+/g, ' ').trim().slice(0, 500)
+    const labels = [i.priority === null ? '' : `P${i.priority}`, i.kind ? `kind=${i.kind.slice(0, 40)}` : ''].filter(Boolean)
+    const id = addedId(await act?.('add', undefined, text, undefined, labels, true))
+    if (!id) return
+    justAdded.set(id, Date.now() + JUST_MS)
+    redrawNow()
+    holdRow(i.text, top)
+    letGo()
+    keepFocus(document.querySelector(`button[data-undo="${id}"]`))
+  }
+  return b
+}
+// The items already on the board: one line, for where they went. They are worked
+// on in Tasks. Done ones are counted, as task.md still has them to tick off.
+function drawTaken(taken, body) {
+  if (!taken.length) return
+  const done = taken.filter(i => i.taskDone).length
+  body.append(el('div', 'todo-taken', `${taken.length} on the board${done ? ` · ${done} done` : ''}`))
 }
 
 // The cards that fold to one line. One that is on only by default starts
@@ -1193,8 +1440,9 @@ function briefOf(block) {
     return out
   }
   if (block.id === 'todo') {
-    const n = Array.isArray(block.data.items) ? block.data.items.length : 0
-    out.textContent = n ? `${n} open` : 'all done'
+    const items = Array.isArray(block.data.items) ? block.data.items : []
+    const n = items.filter(i => !i.task).length
+    out.textContent = n ? `${n} open` : items.length ? 'all on the board' : 'all done'
     return out
   }
   if (!Array.isArray(block.data.meters)) {
@@ -2090,11 +2338,15 @@ const VIEWS = {
       ['done', done],
     ].filter(([, list]) => list.length)
     // Who is here, on the title line. What needs you is above the board.
-    // Add task sits on the Ready line, at its right; with nothing ready, on a
-    // row of its own above Done. Opening Done never moves it.
-    const add = to => act && to.append(adding?.form ?? addButton())
+    // Add task is on the title line: it adds to the board, not to a group, and
+    // no group can move it. Its form opens under the title.
+    const h2 = body.querySelector('h2')
+    if (act && adding) body.append(adding.form)
+    else if (act) {
+      h2.classList.add('with-add')
+      h2.append(addButton())
+    }
     for (const [name, list] of groups) {
-      if (name === 'done' && !ready.length) add(body)
       const open = groupOpen(name)
       const head = el('button', 'group-head')
       head.append(el('span', 'chev'), GROUP_TITLES[name])
@@ -2108,16 +2360,14 @@ const VIEWS = {
       }
       const h = el('div', `group${name === 'partway' ? ' warn' : ''}`)
       h.append(head, el('span', 'count', String(name === 'done' ? counts.done : list.length)))
-      if (name === 'ready') add(h)
       body.append(h)
       if (!open) continue
       const rows = el('div', `group-rows ${name}`)
       if (name === 'done') drawDone(list, counts.done, rows)
-      else for (const t of list) taskRow(block, t, name, rows)
+      else list.forEach((t, i) => taskRow(block, t, name, rows, name === 'ready' && i === 0))
       if (name === 'ready' && block.data.noAgentYet) rows.append(tellAgent())
       body.append(rows)
     }
-    if (!done.length && !ready.length) add(body)
   },
   line(block, body) {
     if (Array.isArray(block.data.meters)) return drawMeters(block, body)
@@ -2355,25 +2605,28 @@ function addButton() {
     cancel.type = 'button'
     const close = () => {
       adding = null
-      form.replaceWith(addButton())
+      redrawNow()
     }
     cancel.onclick = close
-    form.addEventListener('keydown', e => e.key === 'Escape' && close())
+    form.addEventListener('keydown', e => {
+      if (e.key !== 'Escape') return
+      close()
+      document.querySelector('.add-task')?.focus()
+    })
     form.onsubmit = async e => {
       e.preventDefault()
       if (busy) return
       if (!title.value.trim()) return title.focus()
       const ok = await act?.('add', undefined, title.value.trim(), accept.value.trim() || undefined)
       if (!ok || adding?.form !== form) return
-      close()
       // The new task shows, not folded away.
       groupsPick.ready = true
       keepGroups()
-      redrawNow()
+      close()
     }
     form.append(title, accept, add, cancel)
     adding = { form }
-    b.replaceWith(form)
+    redrawNow()
     title.focus()
   }
   return b
@@ -2393,12 +2646,13 @@ function openNote({ id: action, target }, row, accept) {
   cancel.type = 'button'
   cancel.onclick = closeNote
   form.addEventListener('keydown', e => e.key === 'Escape' && closeNote())
-  form.onsubmit = e => {
+  form.onsubmit = async e => {
     e.preventDefault()
     const text = input.value.trim()
     if (!text || busy) return
+    const title = lastBlocks?.find(b => b.type === 'tasks')?.data.tasks.find(t => t.id === target)?.title
     closeNote()
-    act(action, target, text)
+    if ((await act(action, target, text, undefined, undefined, done && !!title)) && done && title) say(`Done: “${shortened(title)}”`)
   }
   if (done && accept) form.append(el('div', 'accept', `Done when: ${accept}`))
   form.append(input, save, cancel)
@@ -2408,6 +2662,7 @@ function openNote({ id: action, target }, row, accept) {
 }
 function closeNote() {
   note?.form.remove()
+  if (note?.box) note.box.hidden = false
   note = null
 }
 
@@ -3115,7 +3370,19 @@ function failed(err) {
 // after a few seconds, an error stays until closed. It's about a moment,
 // not the board.
 let sayTimer = null
-function say(text, cls = 'muted') {
+// The board's answer to a press. `quiet`: the row that was pressed shows it,
+// unless it is not what was asked for. A task just added is said by its name,
+// with a way back.
+const addedId = said => /^added (T-\d+)$/.exec(said)?.[1]
+function answered(said, ok, { action, text, quiet }) {
+  if (!ok) return say(said, 'error')
+  const id = action === 'add' && addedId(said)
+  // The page says it itself, by the task's name.
+  if (quiet && (id || action !== 'add')) return say('')
+  say(id ? `Added “${shortened(text)}”` : said, 'muted', id ? { id, text } : undefined)
+}
+const shortened = text => (text.length > 60 ? `${text.slice(0, 59).trimEnd()}…` : text)
+function say(text, cls = 'muted', added) {
   const toast = document.getElementById('toast')
   clearTimeout(sayTimer)
   if (!text) return void (toast.hidden = true)
@@ -3123,7 +3390,14 @@ function say(text, cls = 'muted') {
   const x = el('button', 'x', '×')
   x.setAttribute('aria-label', 'Close')
   x.onclick = () => (toast.hidden = true)
-  toast.replaceChildren(el('span', '', text), x)
+  const undo = act && added && el('button', 'act undo', 'Undo')
+  if (undo) {
+    undo.setAttribute('aria-label', `Undo: take off the board: ${added.text}`)
+    undo.onclick = async () => {
+      if (!busy && (await act('remove', added.id, undefined, undefined, undefined, true))) say(`Removed “${shortened(added.text)}”`)
+    }
+  }
+  toast.replaceChildren(el('span', '', text), ...(undo ? [undo] : []), x)
   toast.className = error ? 'error' : ''
   toast.setAttribute('role', error ? 'alert' : 'status')
   toast.hidden = false
@@ -3131,7 +3405,7 @@ function say(text, cls = 'muted') {
   toast.style.animation = 'none'
   void toast.offsetWidth
   toast.style.animation = ''
-  if (!error) sayTimer = setTimeout(() => (toast.hidden = true), 4000)
+  if (!error) sayTimer = setTimeout(() => (toast.hidden = true), undo ? 8000 : 4000)
 }
 
 // Three ways to get the blocks, same drawing:
@@ -3377,11 +3651,11 @@ if (inHost) {
   // Ask the board to act; it answers with what it did, or why not, and the
   // board. The call is never given up on, since the host may only be holding
   // it: after a while the person is told so, and the buttons free up.
-  act = async (action, target, text, accept) => {
+  act = async (action, target, text, accept, labels, quiet) => {
     const seq = ++sent
     setBusy(true)
     const doing = target ? `${action} ${target}` : 'add the task'
-    say(`${doing}…`)
+    if (!quiet) say(`${doing}…`)
     const slow = setTimeout(() => say(`no answer from the host yet; ${doing} may still go through`), 15000)
     const giveUp = setTimeout(() => {
       setBusy(false)
@@ -3389,10 +3663,11 @@ if (inHost) {
       refresh()
     }, 60000)
     try {
-      const result = await callTool('board_act', { action, ...(target ? { target } : {}), ...(text !== undefined ? { text } : {}), ...(accept !== undefined ? { accept } : {}) }, 0)
-      say(result?.content?.[0]?.text ?? '', result?.isError ? 'error' : 'muted')
+      const result = await callTool('board_act', { action, ...(target ? { target } : {}), ...(text !== undefined ? { text } : {}), ...(accept !== undefined ? { accept } : {}), ...(labels ? { labels } : {}) }, 0)
+      const said = result?.content?.[0]?.text ?? ''
+      answered(said, !result?.isError, { action, text, quiet })
       if (result?.structuredContent?.blocks) fromResult({ structuredContent: result.structuredContent, _meta: result._meta }, seq)
-      return !result?.isError
+      return !result?.isError && (said || true)
     } catch (err) {
       unlessUnsupported(e => say(e.message, 'error'))(err)
       if (snapshotOnly) say('')
@@ -3489,20 +3764,21 @@ if (inHost) {
     }
   }
   if (token)
-    act = async (action, target, text, accept) => {
+    act = async (action, target, text, accept, labels, quiet) => {
       const seq = ++sent
       setBusy(true)
-      say(target ? `${action} ${target}…` : 'adding…')
+      if (!quiet) say(target ? `${action} ${target}…` : 'adding…')
       try {
         const res = await fetch('/api/act', {
           method: 'POST',
           headers: { 'content-type': 'application/json', 'x-modboard-token': token },
-          body: JSON.stringify({ action, target, text, accept }),
+          body: JSON.stringify({ action, target, text, accept, ...(labels ? { labels } : {}) }),
         })
         const body = res.headers.get('content-type')?.startsWith('application/json') ? await res.json() : { said: await res.text() }
-        say(body.said ?? res.statusText, res.ok ? 'muted' : 'error')
+        const said = body.said ?? res.statusText
+        answered(said, res.ok, { action, text, quiet })
         if (Array.isArray(body.blocks)) paint(body, seq)
-        return res.ok
+        return res.ok && (said || true)
       } catch (err) {
         say(err.message, 'error')
       } finally {

@@ -62,7 +62,7 @@ test('tasks: until an agent has worked, the page is told so; a person taking or 
   assert.equal(first([task('T-1', { status: 'claimed', claim: { owner: 'claude 1' } })]), undefined)
   assert.equal(first([task('T-1'), task('T-2', { status: 'done', notes: by('codex 1') })]), undefined)
   assert.equal(tasksBlock([task('T-1')], { me: 'human' }).data.me, 'human')
-  assert.equal(tasksBlock([task('T-1')], { me: 'human' }).actions[0].label, "I'll do it")
+  assert.equal(tasksBlock([task('T-1')], { me: 'human' }).actions[0].label, 'Take it')
 })
 
 test('tasks: the words that have an agent pick up a handoff, on the first one, until an agent has', () => {
@@ -169,4 +169,10 @@ test("a task file's item says which task it is on the board as, done ones too", 
   const items = ['Login loops', 'Export', 'Export it', 'x'.repeat(600)].map(text => ({ text, priority: null }))
   assert.deepEqual(onBoard(items, tasks).map(i => i.task), ['T-001', 'T-003', undefined, 'T-004'])
   assert.equal(items[0].task, undefined, 'the items given are not changed')
+})
+
+test('the page is sent the newest 55 done, and how many there are', () => {
+  const done = Array.from({ length: 60 }, (_, i) => ({ id: `T-${i + 1}`, title: 'x', status: 'done', notes: [{ by: 'a', at: new Date(i * 60_000).toISOString(), text: 'VERIFIED: x' }] }))
+  const { data } = tasksBlock(done, { agents: [] })
+  assert.deepEqual([data.done.length, data.done[0].id, data.counts.done], [55, 'T-60', 60])
 })

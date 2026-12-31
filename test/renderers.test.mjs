@@ -186,7 +186,7 @@ function tasksPage() {
   const groups = PAGE.slice(PAGE.indexOf('// The Tasks groups:'), PAGE.indexOf("// The project's own task file, as"))
   const view = PAGE.slice(PAGE.indexOf('  tasks(block, body) {'), PAGE.indexOf('  line(block, body) {'))
   const el = (tag, cls = '', text = '') => ({
-    tag, cls: cls ?? '', text, kids: [], attrs: {}, dataset: {},
+    tag, cls: cls ?? '', text, kids: [], attrs: {}, dataset: {}, classList: { add() {} },
     append(...k) { this.kids.push(...k.map(x => (typeof x === 'object' ? x : el('text', '', String(x))))) },
     setAttribute(k, v) { this.attrs[k] = v },
     get words() { return [this.text, ...this.kids.map(k => k.words)].filter(Boolean).join(' ') },
@@ -194,7 +194,7 @@ function tasksPage() {
   })
   const page = new Function(
     'el', 'localStorage', 'redrawNow', 'act', 'note', 'adding', 'actionButton', 'addButton', 'sayButton',
-    `let noteKept; ${groups}; return { ${view} }`,
+    `let noteKept, busy = false; ${groups}; return { ${view} }`,
   )(el, { getItem: () => null, setItem() {} }, () => {}, () => {}, null, null, a => el('button', 'act', a.label), () => el('button', 'add', '+ Add task'), () => el('button', 'act', 'Copy'))
   return block => {
     const h2 = el('h2', '', 'Tasks')
@@ -220,16 +220,17 @@ test('the Tasks card leads with what is ready, and says waiting only of what wai
   const card = draw(block)
   // Each heading counts its own: no totals to say it twice.
   assert.equal(card.all('counts').length, 0)
-  assert.deepEqual(card.all('group').map(g => g.words), ['In progress 1', 'Ready 1 + Add task', 'Waiting 1', 'Done 1'])
+  assert.deepEqual(card.all('group').map(g => g.words), ['In progress 1', 'Ready 1', 'Waiting 1', 'Done 1'])
   // Done is folded; the rest is open, each task with its ID and kind under it.
-  assert.deepEqual(card.all('task').map(t => t.words), ['Login T-001 · bug claude 2 · 8 m', "Codex T-002 I'll do it", 'Release T-003 waits on T-001'])
-  // Adding is on the Ready line, once; with nothing ready, above Done, or last.
-  assert.equal(card.words.split('+ Add task').length, 2)
+  assert.deepEqual(card.all('task').map(t => t.words), ['Login T-001 · bug claude 2 · 8 m', 'Codex T-002', 'Release T-003 waits on T-001'])
+  // Adding is on the title line and nowhere else, whatever the groups are.
   const without = (tasks, done) => draw({ ...block, data: { ...block.data, tasks: block.data.tasks.filter(tasks), ...(done ? {} : { done: [], counts: { ...block.data.counts, done: 0 } }) } })
-  assert.deepEqual(without(t => t.id !== 'T-002', true).kids.slice(-2).map(k => k.words), ['+ Add task', 'Done 1'])
-  assert.equal(without(t => t.id !== 'T-002', false).kids.at(-1).words, '+ Add task')
+  for (const c of [card, without(t => t.id !== 'T-002', true), without(t => t.id !== 'T-002', false)]) {
+    assert.equal(c.h2.words, 'Tasks + Add task')
+    assert.doesNotMatch(c.words, /Add task/)
+  }
   // Who is working is on each task; an agent holding none is the Agents card's to show.
-  assert.equal(card.h2.words, 'Tasks')
+  assert.equal(card.h2.words, 'Tasks + Add task')
   assert.match(card.words, /claude 2/)
   assert.doesNotMatch(card.words, /claude 1|open/)
   // Agents have worked here, so nobody is told how to begin.
@@ -504,7 +505,7 @@ test('Done opens to five one-line tasks, and Show more has the rest', () => {
   assert.equal(drawn, 1)
   assert.equal(all.filter(r => r.cls === 'task').length, 20)
   assert.deepEqual(end(all), ['20 of 35', ' · ', 'Show less'])
-  // The page has the newest 20: where the rest are is on hover.
+  // The page is sent only the newest: where the rest are is on hover.
   assert.match(all.at(-1).kids[0].title, /board list --all/)
   // Five or fewer: nothing to press.
   assert.deepEqual(draw(done.slice(0, 5), 5).map(r => r.cls), Array(5).fill('task'))
@@ -542,19 +543,54 @@ test('moving a card saves the whole order, Tasks in it, and keeps what is on but
 test('the task file card: no kind with nothing, and no priority repeated on every row', () => {
   const src = PAGE.slice(PAGE.indexOf('function drawTodo(block, body)'), PAGE.indexOf('// The cards that fold to one line.'))
   const el = (tag, cls = '', text = '') => ({
-    cls: cls ?? '', text, kids: [], style: { setProperty() {} }, setAttribute(k, v) { this[k] = v }, append(...k) { this.kids.push(...k) }, querySelector: () => null,
+    cls: cls ?? '', text, kids: [], dataset: {}, style: { setProperty() {} }, setAttribute(k, v) { this[k] = v }, append(...k) { this.kids.push(...k) }, querySelector: () => null,
     all(c) { return this.kids.flatMap(k => (k.cls === undefined ? [] : [...(k.cls.split(' ').includes(c) ? [k] : []), ...k.all(c)])) },
   })
   const items = [['Login loops', 0, 'bug'], ['Export', 1, 'feature'], ['Runner', 2, 'chore'], ['Someday', null, null]].map(([text, priority, kind]) => ({ text, priority, kind, depth: 0 }))
-  const draw = pick => {
+  const render = (pick, list, act = null, groupsPick = {}, just = []) => {
     const body = el('div')
-    new Function('el', 'todoPick', 'store', 'redrawNow', 'todoSegment', 'KIND_COLOR', `${src}; return drawTodo`)(el, pick, () => {}, () => {}, () => el('div', 'todo-seg'), {})({ data: { items } }, body)
+    new Function('el', 'todoPick', 'store', 'redrawNow', 'todoSegment', 'KIND_COLOR', 'act', 'busy', 'groupsPick', 'keepGroups', 'document', 'just', 'addedId', `${src}; for (const id of just) justAdded.set(id, Infinity); return drawTodo`)(el, pick, () => {}, () => {}, () => el('div', 'todo-seg'), {}, act, false, groupsPick, () => {}, { querySelectorAll: () => [], querySelector: () => null, body: null, activeElement: null }, just, () => null)({ data: { items: list } }, body)
+    return body
+  }
+  // Long enough to be worth filtering.
+  const long = [...items, ...['a', 'b', 'c'].map(text => ({ text, priority: 3, kind: null, depth: 0 }))]
+  const draw = pick => {
+    const body = render(pick, long)
     return { kinds: (body.all('todo-kinds')[0]?.kids ?? []).map(b => b.text), marks: body.all('p').map(p => p.text), titles: body.all('t').map(t => t.text) }
   }
-  assert.deepEqual(draw({ tier: 'all' }), { kinds: ['Bug', 'Chore', 'Feature'], marks: ['P0', 'P1', 'P2', '–'], titles: ['Login loops', 'Export', 'Runner', 'Someday'] })
+  assert.deepEqual(draw({ tier: 'all' }), { kinds: ['Bug', 'Chore', 'Feature'], marks: ['P0', 'P1', 'P2', '–', 'P3', 'P3', 'P3'], titles: ['Login loops', 'Export', 'Runner', 'Someday', 'a', 'b', 'c'] })
   assert.deepEqual(draw({ tier: 0 }), { kinds: ['Bug'], marks: [], titles: ['Login loops'] })
   // The one picked stays, though this priority has none: it switches it off.
   assert.deepEqual(draw({ tier: 0, kind: 'chore' }), { kinds: ['Bug', 'Chore'], marks: [], titles: [] })
+
+  // Six or fewer: just the items, unless a filter is already picked.
+  const bare = pick => [render(pick, items).all('todo-seg').length, render(pick, items).all('todo-kinds').length]
+  assert.deepEqual([bare({}), bare({ tier: 0 }), bare({ kind: 'bug' })], [[0, 0], [1, 1], [1, 1]])
+
+  // Read-only, nothing to press; else Add sends the words, the priority and the kind.
+  assert.equal(render({}, items).all('add-item').length, 0)
+  const sent = []
+  const adds = render({}, items, async (...a) => (sent.push(a), false)).all('add-item')
+  assert.equal(adds.length, 4)
+  adds[0].onclick()
+  adds[3].onclick()
+  assert.deepEqual(sent, [['add', undefined, 'Login loops', undefined, ['P0', 'kind=bug'], true], ['add', undefined, 'Someday', undefined, [], true]])
+
+  // One on the board leaves the list for a line that counts them, and says how
+  // many are done. Nothing in it to press.
+  const some = [{ ...items[0], task: 'T-042' }, ...items.slice(1)]
+  const taken = body => body.all('todo-taken').map(l => l.text)
+  const one = render({}, some, async () => true)
+  assert.deepEqual(one.all('t').map(t => t.text), ['Export', 'Runner', 'Someday'])
+  assert.deepEqual(taken(one), ['1 on the board'])
+  assert.deepEqual(taken(render({}, [some[0], { ...items[1], task: 'T-043', taskDone: true }])), ['2 on the board · 1 done'])
+  // Added a moment ago: it keeps its place, with Undo where Add was.
+  const now = render({}, some, async () => true, {}, ['T-042'])
+  assert.deepEqual(now.all('t').map(t => t.text), ['Login loops', 'Export', 'Runner', 'Someday'])
+  assert.deepEqual([now.all('undo').length, now.all('add-item').length, now.all('todo-taken').length], [1, 3, 0])
+  // All of them there: only the line.
+  const none = render({}, items.map(i => ({ ...i, task: 'T-001' })), async () => true)
+  assert.deepEqual([none.all('todo-row').length, none.all('todo-seg').length, none.all('todo-taken').length], [0, 0, 1])
 })
 
 test('a redraw keeps the page where it is scrolled, with room when it got shorter', () => {
@@ -683,4 +719,60 @@ test('the text a model reads has Tasks first, wherever its card is', () => {
 test('on the page an urgent need is red in words too, not by its dot alone', () => {
   assert.match(PAGE, /n\.level === 'high' \? 'need urgent' : 'need'/)
   assert.match(PAGE, /\.need\.urgent \.what \{ color: [^}]*var\(--mb-bad\)/)
+})
+
+test('a task nobody holds opens to Take it and Remove, and the first starts open until one is picked', () => {
+  const src = PAGE.slice(PAGE.indexOf('// The task opened by its title, one at a time'), PAGE.indexOf('// Copies, or throws.'))
+  const el = (tag, cls = '', text = '') => ({
+    tag, cls: cls ?? '', text, kids: [], dataset: {}, setAttribute(k, v) { this[k] = v }, append(...k) { this.kids.push(...k) },
+    all(c) { return this.kids.flatMap(k => (k?.cls === undefined ? [] : [...(k.cls.split(' ').includes(c) ? [k] : []), ...k.all(c)])) },
+  })
+  const page = (act, picks = {}) => {
+    const row = new Function('el', 'act', 'busy', 'KIND_COLOR', 'whoOf', 'actionButton', 'note', 'redrawNow', 'groupsPick', 'keepGroups', 'handoffOpen', 'handoffView', 'document', `${src}; return taskRow`)(
+      el, act, false, {}, t => (t.yours ? { text: 'you · 1 m' } : t.owner ? { text: `${t.owner} · 1 m` } : {}), a => el('button', 'inrow', a.label), null, () => {}, picks, () => {}, () => true, () => el('div', 'handoff'), { querySelectorAll: () => [], querySelector: () => null })
+    return (t = {}, first = false) => {
+      const rows = el('div')
+      const task = { id: 'T-001', title: 'Login loops', status: 'todo', ...t }
+      row({ actions: task.waitingOn || (task.status === 'claimed' && !task.yours) ? [] : [{ id: 'claim', label: 'Take it', target: task.id }, ...(task.yours ? ['note', 'release', 'done'].map(id => ({ id, label: id, target: task.id })) : [])].slice(task.yours ? 1 : 0) }, task, 'ready', rows, first)
+      return rows
+    }
+  }
+  const has = rows => ['go', 'remove', 'chev', 'inrow'].map(c => rows.all(c).length)
+  const sent = []
+  const picks = {}
+  const draw = page(async (...a) => (sent.push(a.slice(0, 2)), false), picks)
+  assert.deepEqual([has(draw({}, true)), has(draw())], [[1, 1, 1, 0], [0, 0, 1, 0]], 'the first shows how; the rest have the arrow')
+  // Opened: one at a time, and from then on none opens by itself.
+  draw({ id: 'T-002' }).all('title')[0].onclick()
+  assert.deepEqual([has(draw({}, true)), has(draw({ id: 'T-002' }))], [[0, 0, 1, 0], [1, 1, 1, 0]])
+  assert.equal(draw({ id: 'T-002' }).all('title')[0]['aria-expanded'], 'true')
+  draw({ id: 'T-002' }).all('title')[0].onclick()
+  assert.equal(draw({ id: 'T-002' }).all('go').length, 0)
+  assert.equal(page(async () => false, picks)({}, true).all('go').length, 0, 'nor after a reload')
+
+  const open = t => page(async (...a) => (sent.push(a.slice(0, 2)), false))(t, true)
+  open().all('go')[0].onclick()
+  open().all('remove')[0].onclick()
+  assert.deepEqual(sent, [['claim', 'T-001'], ['remove', 'T-001']])
+  const stays = open({ stays: 'codex 1 worked on it' })
+  assert.deepEqual([has(stays), stays.all('task-more')[0].kids.length], [[1, 0, 1, 0], 1], 'no Remove, and no word of it')
+  // Nothing to take and nothing to remove: nothing to open.
+  assert.deepEqual(has(open({ waitingOn: ['T-009'], stays: 'codex 1 worked on it' })), [0, 0, 0, 0])
+  // One that waits can't be taken yet; one with a handoff has it, then only the taking.
+  assert.deepEqual(has(open({ waitingOn: ['T-009'] })), [0, 1, 1, 0])
+  const handed = open({ handoff: {}, stays: 'codex 1 worked on it' })
+  assert.deepEqual([has(handed), handed.all('handoff').length], [[1, 0, 1, 0], 1])
+  // Yours starts open: finish it or put it back, no Remove and no Note.
+  sent.length = 0
+  const yours = open({ status: 'claimed', yours: true })
+  assert.deepEqual([has(yours), yours.all('act').map(b => b.text)], [[1, 0, 1, 0], ['done', 'release']])
+  // "you" stands out in it; an agent's name doesn't.
+  const [who] = yours.all('state')
+  assert.deepEqual([who.kids[0].tag, who.kids[0].text, who.kids[1]], ['b', 'you', ' · 1 m'])
+  const [agent] = open({ status: 'claimed', owner: 'codex 1' }).all('state')
+  assert.deepEqual([agent.text, agent.kids], ['codex 1 · 1 m', []])
+  yours.all('aside')[0].onclick()
+  assert.deepEqual(sent, [['release', 'T-001']])
+  // Held by someone, or a page that can't press anything: just its title.
+  assert.deepEqual([open({ status: 'claimed' }).all('title')[0].tag, page(null)({}, true).all('title')[0].tag], ['span', 'span'])
 })
