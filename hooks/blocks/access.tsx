@@ -1,6 +1,6 @@
 import type { Access } from '../../types'
 import type { Block, Ctx } from './types'
-import { pressable } from './types'
+import { lineUnder, link, pressable } from './types'
 import { WARN } from './checks'
 import { GROUPS, groupOpen, type GroupName } from './tasks'
 import { YELLOW } from './board'
@@ -76,7 +76,7 @@ export function doneLine(c: Ctx, key: string, words: string, undo: () => Promise
         </Box>
         <Text dimColor>{words}</Text>
       </Box>
-      {pressable(c, `${key}-undo`, undo, <Text color={PRESS} hover={{ underline: true }}>undo</Text>)}
+      {link(c, `${key}-undo`, undo, <Text color={PRESS} {...lineUnder(c.surface)}>undo</Text>)}
     </Box>
   )
 }
@@ -148,11 +148,11 @@ function card(c: Ctx, { problems, agents, unchecked }: Access) {
       minor && p.fix && (!fix || fix.said) ? <Text dimColor>{`Fix: ${p.fix}`}</Text> : null,
       // Blue is what to press to fix it, in every look.
       fix
-        ? pressable(
+        ? link(
             c,
             `fix-${key}`,
             press => fix.press(press.surface),
-            <Text color={copied ? 'success' : PRESS} hover={{ underline: true }}>
+            <Text color={copied ? 'success' : PRESS} {...lineUnder(c.surface)}>
               {copied ? '✓ copied' : `${fix.label} ›`}
             </Text>,
           )

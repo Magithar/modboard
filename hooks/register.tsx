@@ -8,13 +8,13 @@ import type { Asked, Tidied, CommandState } from './blocks/types'
 import { CAP } from './blocks/board'
 import { alertInk, LookTab, painted, PRESS, type Looks } from './blocks/colours'
 import { Preview } from './blocks/preview'
-import { apart, pressable } from './blocks/types'
+import { apart, lineUnder, link, pressable } from './blocks/types'
 import { commandBlock, firstLine, parseCommandBlocks } from './blocks/command'
-import { groupOpen, taskOpen, Title, type GroupName } from './blocks/tasks'
+import { DONE_FIRST, groupOpen, taskOpen, Title, type GroupName } from './blocks/tasks'
 import { NeedsYou } from './blocks/needs'
 import { Problem } from './blocks/problem'
 import { tone } from './blocks/meter'
-import { nextKind, nextTier, openItems, tierItems } from './blocks/taskfile'
+import { nextKind, nextTier, splitItems, tierItems } from './blocks/taskfile'
 import { startSync } from './sync'
 import { cli, same } from './cli'
 import {
@@ -83,6 +83,7 @@ const taskfileTier = atom({ plugin: 'modboard', key: 'taskfileTier' } as const, 
 // The tag To do is filtered to; '' is every tag.
 const taskfileKind = atom({ plugin: 'modboard', key: 'taskfileKind' } as const, '')
 const groupsOpen = atom({ plugin: 'modboard', key: 'groupsOpen' } as const, {} as Record<string, boolean>)
+const doneShown = atom({ plugin: 'modboard', key: 'doneShown' } as const, DONE_FIRST)
 // On the Blocks tab, the groups whose ▶ was pressed to open their rows.
 const listOpen = atom({ plugin: 'modboard', key: 'listOpen' } as const, {} as Record<string, boolean>)
 // The task whose worktree path was just copied, for a moment; and the home
@@ -453,7 +454,7 @@ async function openPage($: EngineInterface, surface = '') {
     // The tab coming forward says it: a notice would land under the pointer that
     // pressed, and the app keeps a notice for as long as the pointer is on it.
     const inApp = surface === 'desktop' ? await openInApp($).catch(() => '') : ''
-    if (inApp) return inApp === 'in front' ? '' : 'board: opened in the Browser tab'
+    if (inApp) return inApp === 'in front' ? '' : 'board: opened; it is in the modBOARD tab beside this one'
     return `board: ${(await cli($, ['open'])).text.replace(/^board: /, '')}`
   } finally {
     opening = false
@@ -479,8 +480,14 @@ async function openInApp($: EngineInterface) {
   const there = [...tabs.matchAll(/"tabId":\s*"([^"]+)",\s*"origin":\s*"([^"]+)"/g)].find(m => m[2] === url.slice(0, -1))?.[1]
   const shown = there ? await ask('mcp__Claude_Browser__tabs_select', { tabId: there }).then(() => true, () => false) : false
   if (!shown) await ask('mcp__Claude_Browser__preview_start', { url })
-  // The page is open by now, so this only brings its tab to the front.
-  return ask('mcp__ccd_view__show_pane', { pane: 'preview' }).then(() => 'in front', () => 'behind')
+  // The page is open by now, so this only brings its tab to the front. The app
+  // may leave it behind the tab in use, this panel, and still call that shown:
+  // what is in front is asked, or a press would seem to do nothing.
+  const said = await ask('mcp__ccd_view__show_pane', { pane: 'preview' }).catch(() => null)
+  if (said === null || /\bbehind\b/i.test(said)) return 'behind'
+  const layout = await ask('mcp__ccd_view__get_layout').catch(() => '')
+  const pages = [...layout.matchAll(/\{[^{}]*"pane":\s*"preview"[^{}]*\}/g)].map(m => m[0])
+  return pages.length && !pages.some(p => /"shown":\s*true/.test(p)) ? 'behind' : 'in front'
 }
 
 async function undoTidy($: EngineInterface) {
@@ -1364,6 +1371,12 @@ function actions($: EngineInterface, cycles: { models: string[]; efforts: string
     // `open`: how it is drawn now, where that isn't its fixed default.
     toggleGroup: async (name: string, open?: boolean) => {
       await update($, groupsOpen, chosen => ({ ...chosen, [name]: !(chosen[name] ?? open ?? groupOpen(chosen, name as GroupName)) }))
+      // Folded, Done is short again the next time it opens, as on the page.
+      if (name === 'done') await update($, doneShown, () => DONE_FIRST)
+    },
+    // More of the finished tasks, or the first few again.
+    showDone: async (count: number) => {
+      await update($, doneShown, () => count)
     },
     // A task's title under a handoff: shows or hides the handoff and its facts.
     toggleTask: async (id: string) => {
@@ -1379,15 +1392,15 @@ function actions($: EngineInterface, cycles: { models: string[]; efforts: string
     // effort, one press, one step. Turned at once on what sync last read; a
     // fresh read follows.
     nextTier: async () => {
-      const [file, tier] = await Promise.all([read($, taskfile), read($, taskfileTier)])
-      const to = nextTier(openItems(file.items), tier)
+      const [file, tier, on] = await Promise.all([read($, taskfile), read($, taskfileTier), read($, tasks)])
+      const to = nextTier(splitItems(file.items, on).left, tier)
       await update($, taskfileTier, () => to)
       void refresh($).catch(() => {})
     },
     // Turn to the next tag this priority has, then every tag, and round again.
     nextKind: async () => {
-      const [file, tier, kind] = await Promise.all([read($, taskfile), read($, taskfileTier), read($, taskfileKind)])
-      const to = nextKind(tierItems(openItems(file.items), tier), kind)
+      const [file, tier, kind, on] = await Promise.all([read($, taskfile), read($, taskfileTier), read($, taskfileKind), read($, tasks)])
+      const to = nextKind(tierItems(splitItems(file.items, on).left, tier), kind)
       await update($, taskfileKind, () => to)
     },
   }
@@ -1418,7 +1431,7 @@ async function copyText($: EngineInterface, key: string, text: string, surface: 
 // Everything a drawing reads, asked for at once: a pane is drawn again on
 // every wheel tick, so reads one after another would slow scrolling.
 async function context($: EngineInterface, width: number, surface: string, ui: Ctx['ui'], act: Ctx['act']): Promise<Ctx> {
-  const [now, who, tasksNow, agentsNow, usageNow, modelNow, effortNow, customNow, commandStateNow, taskfileNow, taskfileOpenNow, taskfileTierNow, taskfileKindNow, groupsOpenNow, homeNow, copiedNow, weatherNow, locatedNow, movedNow, problemNow, readyNow, readyValuesNow, looksNow, askedNow, tidiedNow, shownNow, alarmsNow] =
+  const [now, who, tasksNow, agentsNow, usageNow, modelNow, effortNow, customNow, commandStateNow, taskfileNow, taskfileOpenNow, taskfileTierNow, taskfileKindNow, groupsOpenNow, doneShownNow, homeNow, copiedNow, weatherNow, locatedNow, movedNow, problemNow, readyNow, readyValuesNow, looksNow, askedNow, tidiedNow, shownNow, alarmsNow] =
     await Promise.all([
       $.clock.now(),
       read($, me),
@@ -1434,6 +1447,7 @@ async function context($: EngineInterface, width: number, surface: string, ui: C
       read($, taskfileTier),
       read($, taskfileKind),
       read($, groupsOpen),
+      read($, doneShown),
       read($, home),
       read($, copied),
       read($, weather),
@@ -1470,6 +1484,7 @@ async function context($: EngineInterface, width: number, surface: string, ui: C
     taskfileTier: taskfileTierNow,
     taskfileKind: taskfileKindNow,
     groupsOpen: groupsOpenNow,
+    doneShown: doneShownNow,
     home: homeNow,
     copied: copiedNow,
     weather: weatherNow,
@@ -1869,7 +1884,7 @@ export const register: Register = (on, options) => {
         <Box flexDirection="column">
           {/* The list takes the board's place, so the way back is on it. */}
           <Box key="list-back-box">
-            {pressable({ ui: { Box, Button }, surface } as any, 'list-back', () => leaveList($), <Text color={PRESS} hover={{ underline: true }}>‹ back to the board</Text>)}
+            {link({ ui: { Box, Button }, surface } as any, 'list-back', () => leaveList($), <Text color={PRESS} {...lineUnder(surface)}>‹ back to the board</Text>)}
           </Box>
           {/* A row, not a margin: the desktop draws a margin of 1 as half a line. */}
           <Box key="list-back-gap" height={1} />

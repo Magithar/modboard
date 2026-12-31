@@ -27,7 +27,7 @@ export const agents: Block = {
               <Text color={active ? 'success' : undefined} dimColor={!active}>
                 {active ? '● ' : '○ '}
               </Text>
-              <Text dimColor wrap="truncate">{`${name === who ? `${name} (you)` : name}${active ? '' : ` seen ${heldFor(lastSeen, now)} ago`}`}</Text>
+              <Text dimColor wrap="truncate">{`${name === who ? `${name} (this chat)` : name}${active ? '' : ` seen ${heldFor(lastSeen, now)} ago`}`}</Text>
             </Box>
           )
         })}

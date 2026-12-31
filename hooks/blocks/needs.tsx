@@ -1,9 +1,9 @@
 import type { Ctx } from './types'
-import { apart, pressable } from './types'
+import { apart, lineUnder, link } from './types'
 import type { AskAbout, Task } from '../../types'
 import { doneLine, fixOf } from './access'
 import { takeUp } from './tasks'
-import { CI_FAILED, handedOffBy, handoffWaiting } from './attention'
+import { called, CI_FAILED, handedOffBy, handoffWaiting } from './attention'
 import { YELLOW } from './board'
 import { PRESS } from './colours'
 
@@ -66,7 +66,7 @@ export function NeedsYou(c: Ctx, clear = false) {
     }),
     // "failure · CI · 8 h ago": the workflow, and when.
     ...(failed ? [{ key: 'ci', color: 'error', text: failed.replace(/^\S+/, 'CI failed') }] : []),
-    ...partway.slice(0, SHOWN).map(t => ({ key: t.id, color: YELLOW, id: t.id, text: t.title, by: `stopped partway${handedOffBy(t) ? ` by ${handedOffBy(t)}` : ''}`, task: t })),
+    ...partway.slice(0, SHOWN).map(t => ({ key: t.id, color: YELLOW, id: t.id, text: t.title, by: `stopped partway${handedOffBy(t) ? ` by ${called(handedOffBy(t))}` : ''}`, task: t })),
   ]
   // Red first, each kind in its order.
   needs.sort((a, b) => Number(b.color === 'error') - Number(a.color === 'error'))
@@ -134,11 +134,11 @@ export function NeedsYou(c: Ctx, clear = false) {
               {n.why ? reasons(c, n.why) : null}
               {n.how ? <Text dimColor>{`Fix: ${n.how}`}</Text> : null}
               {n.fix
-                ? pressable(
+                ? link(
                     c,
                     `needs-fix-${n.key}`,
                     press => n.fix!.press(press.surface),
-                    <Text color={n.copied ? 'success' : PRESS} hover={{ underline: true }}>
+                    <Text color={n.copied ? 'success' : PRESS} {...lineUnder(c.surface)}>
                       {n.copied ? '✓ copied' : `${n.fix.label} ›`}
                     </Text>,
                   )

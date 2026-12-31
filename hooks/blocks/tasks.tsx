@@ -1,6 +1,6 @@
 import type { Note, Task } from '../../types'
-import { apart, pressable, type Block, type Ctx } from './types'
-import { agentWorked, branchOf, commitOf, goingQuiet, handedOffBy, handoffWaiting, heldFor, lastCheck, tilde } from './attention'
+import { apart, lineUnder, link, type Block, type Ctx } from './types'
+import { agentWorked, branchOf, called, commitOf, goingQuiet, handedOffBy, handoffWaiting, heldFor, lastCheck, tilde } from './attention'
 import { YELLOW } from './board'
 import { KINDS, LOGO, PRESS } from './colours'
 
@@ -8,18 +8,18 @@ import { KINDS, LOGO, PRESS } from './colours'
 // "Unfinished"), so the row only names them. Warnings are what needs you:
 // an agent gone quiet, or work left partway.
 // `held`: how long they have had it, or how long ago it was finished.
-function status(t: Task, { now, who }: Ctx): { text: string; warn: boolean; held?: string } {
+function status(t: Task, { now }: Ctx): { text: string; warn: boolean; held?: string } {
   // A done task names who finished it: whoever wrote its verification note.
   if (t.status === 'done') {
     const by = t.notes.at(-1)?.by ?? ''
-    return { text: by === who ? 'you' : by, warn: false, held: heldFor(t.notes.at(-1)?.at, now) }
+    return { text: called(by), warn: false, held: heldFor(t.notes.at(-1)?.at, now) }
   }
   if (t.claim) {
-    const name = t.claim.owner === who ? 'you' : t.claim.owner
+    const name = called(t.claim.owner)
     if (goingQuiet(t, now)) return { text: `${name} · idle`, warn: true }
     return { text: name, warn: false, held: heldFor(t.claim.since, now) }
   }
-  if (handoffWaiting(t)) return { text: handedOffBy(t), warn: true }
+  if (handoffWaiting(t)) return { text: called(handedOffBy(t)), warn: true }
   // Not ready yet: what it waits on. Nobody can take it until that is done.
   if (t.waitingOn?.length) return { text: `waits on ${t.waitingOn.join(', ')}`, warn: false }
   return { text: '', warn: false }
@@ -47,7 +47,7 @@ export function label(l: string): { text: string; color?: string } {
 export function takeUp(c: Ctx, t: Task, key: string, label: 'start' | 'pick up') {
   const { Text } = c.ui
   const title = t.title.replace(/\s+/g, ' ').trim().slice(0, 200)
-  return pressable(c, key, () => c.act.askClaude(`${label === 'start' ? 'Start' : 'Pick up'} ${t.id}: ${title}`), <Text color={PRESS}>{label}</Text>)
+  return link(c, key, () => c.act.askClaude(`${label === 'start' ? 'Start' : 'Pick up'} ${t.id}: ${title}`), <Text color={PRESS}>{label}</Text>)
 }
 
 // What puts an agent to work, as the page, setup and the README say it.
@@ -103,7 +103,7 @@ function Row(c: Ctx, t: Task, kindW = 0) {
       ) : null}
       <Box key={`title-${t.id}`} flexGrow={1} flexShrink={1}>
         {/* Bold is for what opens and closes: the group headings, and a
-            title with a handoff. Other titles plain; yours says "you" at the right. */}
+            title with a handoff. Other titles plain; yours says "you", bold, at the right. */}
         {/* With a handoff, the title is the button that shows or hides it:
             bold, as the group headings that open and close are. No underline
             under the pointer: the bold already says it can be clicked. */}
@@ -117,7 +117,8 @@ function Row(c: Ctx, t: Task, kindW = 0) {
       </Box>
       {text && (
         <Box marginLeft={2} flexShrink={0}>
-          <Text color={warn ? YELLOW : undefined} dimColor={!warn}>
+          {/* "you" stands out from the agents' names, as on the page. */}
+          <Text color={warn ? YELLOW : undefined} bold={text === 'you'} dimColor={!warn && text !== 'you'}>
             {text}
           </Text>
           {held ? <Text dimColor>{` · ${held}`}</Text> : null}
@@ -222,11 +223,14 @@ function Facts(c: Ctx, t: Task, note: Note, under = 7) {
               {/* The path is the button: a press copies a cd to it, and it says
                   ✓ copied for a moment. Cut from the start: the worktree's own
                   folder is what tells them apart. Underlined under the pointer. */}
-              <Button key={`copy-${t.id}`} plain onPress={(press: { surface: string }) => c.act.copyPath(t.id, where.worktree, press.surface)}>
-                <Text color={copied ? 'success' : PRESS} wrap="truncate" hover={{ underline: true }}>
+              {link(
+                c,
+                `copy-${t.id}`,
+                press => c.act.copyPath(t.id, where.worktree, press.surface),
+                <Text color={copied ? 'success' : PRESS} wrap="truncate" {...lineUnder(c.surface)}>
                   {copied ? '✓ copied' : cutStart(tilde(where.worktree, c.home), c.width - INDENT - (under - 7))}
-                </Text>
-              </Button>
+                </Text>,
+              )}
             </Box>
           </Box>
         </Box>
@@ -237,8 +241,9 @@ function Facts(c: Ctx, t: Task, note: Note, under = 7) {
   )
 }
 
-// As on the page: what was just finished; the page has the rest.
-const DONE_SHOWN = 5
+// As on the page: what was just finished, then more of it a press at a time.
+export const DONE_FIRST = 5
+const DONE_STEP = 50
 
 // The groups, each a heading that opens and closes like the task file's.
 // What needs you starts open; what nobody has started, and what is done, start
@@ -277,10 +282,12 @@ function Group(c: Ctx, name: GroupName, list: Task[], last = false, kindW = 0) {
   const { Box, Button, Text } = c.ui
   if (!list.length) return null
   const open = groupOpen(c.groupsOpen, name)
-  // Done only grows: the newest few, then how many more. The rest is drawn
-  // nowhere, so a board with thousands done opens as fast as a new one.
-  const shown = name === 'done' ? list.slice(0, DONE_SHOWN) : list
+  // Done only grows: the newest few, then how many more a press opens here. What
+  // isn't shown isn't drawn, so thousands done open as fast as a new board.
+  const shown = name === 'done' ? list.slice(0, c.doneShown) : list
   const more = list.length - shown.length
+  const apartBy = c.surface === 'desktop' ? 3 : 0
+  const words = (text: string) => <Text color={PRESS} {...lineUnder(c.surface)}>{text}</Text>
   return (
     <Box flexDirection="column">
       {/* The name is the button, bold; the count is grey text beside it. */}
@@ -293,10 +300,21 @@ function Group(c: Ctx, name: GroupName, list: Task[], last = false, kindW = 0) {
       {open && (
         // Its rows sit under the heading, with a blank line after them, so each
         // open group reads as its own block; the last leaves that to what follows.
-        <Box flexDirection="column" paddingLeft={2} marginBottom={last ? 0 : 1}>
-          {/* A handoff that is open stands apart from the tasks around it. */}
-          {shown.map((t, i) => (name === 'partway' && i > 0 && (taskOpen(c.groupsOpen, t.id) || taskOpen(c.groupsOpen, shown[i - 1]!.id)) ? <Box marginTop={1}>{Row(c, t, kindW)}</Box> : Row(c, t, kindW)))}
-          {more > 0 ? <Box key="done-more-box">{pressable(c, 'done-more', press => c.act.openPage(press.surface), <Text color={PRESS} hover={{ underline: true }}>{`… ${more} more in the browser ›`}</Text>)}</Box> : null}
+        <Box flexDirection="column" marginBottom={last ? 0 : 1}>
+          <Box flexDirection="column" paddingLeft={2}>
+            {/* A handoff that is open stands apart from the tasks around it. */}
+            {shown.map((t, i) => (name === 'partway' && i > 0 && (taskOpen(c.groupsOpen, t.id) || taskOpen(c.groupsOpen, shown[i - 1]!.id)) ? <Box marginTop={1}>{Row(c, t, kindW)}</Box> : Row(c, t, kindW)))}
+          </Box>
+          {name === 'done' && list.length > DONE_FIRST ? (
+            // A hover lights all that is in the nearest box with a key, so each
+            // link has one of its own. On the desktop a gap parts the two: a pill
+            // would touch a dot.
+            <Box paddingLeft={2} columnGap={apartBy}>
+              {more > 0 ? <Box key="done-more-box">{link(c, 'done-more', () => c.act.showDone(c.doneShown + DONE_STEP), words(`… ${Math.min(more, DONE_STEP)} more`))}</Box> : null}
+              {!apartBy && more > 0 && shown.length > DONE_FIRST ? <Text dimColor>{' · '}</Text> : null}
+              {shown.length > DONE_FIRST ? <Box key="done-less-box">{link(c, 'done-less', () => c.act.showDone(DONE_FIRST), words('show less'))}</Box> : null}
+            </Box>
+          ) : null}
         </Box>
       )}
     </Box>
@@ -322,11 +340,11 @@ export const Title = (c: Ctx) => {
       <Text bold color={LOGO} size="heading">
         modBOARD
       </Text>
-      {/* Which session this is: "you" in its rows, its name everywhere else. */}
+      {/* Which session this is, by the name its rows have. */}
       {who ? <Text dimColor> · </Text> : null}
       {who ? <Text dimColor>{c.who}</Text> : null}
       <Box key="open-browser-box" flexGrow={1} justifyContent="flex-end">
-        {pressable(c, 'open-browser', press => c.act.openPage(press.surface), <Text color={PRESS} hover={{ underline: true }}>{opens}</Text>)}
+        {link(c, 'open-browser', press => c.act.openPage(press.surface), <Text color={PRESS} {...lineUnder(c.surface)}>{opens}</Text>)}
       </Box>
     </Box>
   )
@@ -394,7 +412,7 @@ export const tasks: Block = {
     // A kind column after the ID, as wide as the longest kind on the board,
     // then a gap, so titles line up from group to group. A board without
     // kinds has no column and looks as before.
-    const kinds = groups.flatMap(([name, list]) => (name === 'done' ? list.slice(0, DONE_SHOWN) : list).map(t => kindOf(t)?.text.length ?? 0))
+    const kinds = groups.flatMap(([name, list]) => (name === 'done' ? list.slice(0, c.doneShown) : list).map(t => kindOf(t)?.text.length ?? 0))
     const kindW = Math.max(0, ...kinds) ? Math.max(...kinds) + 2 : 0
     // The groups sit under the heading, two columns in, as Limits' bars do;
     // a very narrow pane keeps those columns for the rows.
@@ -413,7 +431,7 @@ export const tasks: Block = {
         {tasksOpen && ready.length && !agentWorked(c.tasks) ? (
           <Box key="tell-box" marginTop={1} paddingLeft={2} flexWrap="wrap" columnGap={2}>
             <Text dimColor>Tell Claude:</Text>
-            {pressable(c, 'tell', () => c.act.askClaude(PUT_TO_WORK), <Text color={PRESS} hover={{ underline: true }}>{`"${PUT_TO_WORK}"`}</Text>)}
+            {link(c, 'tell', () => c.act.askClaude(PUT_TO_WORK), <Text color={PRESS} {...lineUnder(c.surface)}>{`"${PUT_TO_WORK}"`}</Text>)}
           </Box>
         ) : null}
       </Box>

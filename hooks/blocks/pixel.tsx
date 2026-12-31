@@ -2,7 +2,7 @@ import { CAP, YELLOW } from './board'
 import { timeLeft, timer as timerBlock } from './timer'
 import { groupOpen } from './tasks'
 import { hhmm } from './clock'
-import { pressable, words, type Block, type Ctx } from './types'
+import { link, pressable, words, type Block, type Ctx } from './types'
 import { age, conditions, degrees, weatherLines } from './weather'
 import { PRESS } from './colours'
 
@@ -125,7 +125,7 @@ export const pixelClock: Block = {
     const beside = width >= digitsWide + GAP + wide + 4
     const column = [
       asksCity ? (
-        <Box>{pressable(c, 'city-set', () => act.setCity(), <Text color={PRESS}>{SET_CITY}</Text>)}</Box>
+        <Box>{link(c, 'city-set', () => act.setCity(), <Text color={PRESS}>{SET_CITY}</Text>)}</Box>
       ) : first ? (
         <Box>
           <Text bold={!old && (!!weather || !!counting)} dimColor={old || (!weather && !counting)} wrap="truncate">
@@ -139,7 +139,7 @@ export const pixelClock: Block = {
           ) : null}
           {counting ? (
             <Box flexShrink={0} marginLeft={2}>
-              {pressable(c, 'timer-stop', act.stopTimer, <Text color={PRESS}>stop</Text>)}
+              {link(c, 'timer-stop', act.stopTimer, <Text color={PRESS}>stop</Text>)}
             </Box>
           ) : null}
         </Box>
@@ -162,12 +162,12 @@ export const pixelClock: Block = {
             </Box>
           ) : (
             <Box flexShrink={0} marginLeft={2}>
-              {pressable(c, 'alarm-clear', () => act.clearAlarm(next), <Text color={PRESS}>{CLEAR}</Text>)}
+              {link(c, 'alarm-clear', () => act.clearAlarm(next), <Text color={PRESS}>{CLEAR}</Text>)}
             </Box>
           )}
         </Box>
       ) : counting ? null : (
-        <Box>{pressable(c, 'alarm-set', () => act.setAlarm(), <Text color={PRESS}>{SET_ALARM}</Text>)}</Box>
+        <Box>{link(c, 'alarm-set', () => act.setAlarm(), <Text color={PRESS}>{SET_ALARM}</Text>)}</Box>
       ),
     ]
     const digits = (

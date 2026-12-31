@@ -1,6 +1,6 @@
-import type { TaskFile } from '../../types'
+import type { Task, TaskFile } from '../../types'
 import type { Block, Ctx } from './types'
-import { pressable } from './types'
+import { link } from './types'
 import { label } from './tasks'
 import { PRESS } from './colours'
 
@@ -76,24 +76,33 @@ function Kind(c: Ctx, i: Item, kindW: number) {
 }
 
 // What starts an item: the words for Claude go in the prompt box, and the
-// person sends them. The file is only read, so the work goes on the board; one
-// already there, under the same words, shows its ID instead.
+// person sends them. The file is only read, so the work goes on the board.
 const plain = (text: string) => text.replace(/\s+/g, ' ').trim()
 function Start(c: Ctx, i: Item) {
   const { Box, Text } = c.ui
-  const text = plain(i.text)
-  const there = c.tasks.find(t => t.status !== 'done' && plain(t.title).toLowerCase() === text.toLowerCase())
   const key = `todo-start-${c.taskfile.items.indexOf(i)}`
   return (
     <Box key={`${key}-box`} marginLeft={2} flexShrink={0}>
-      {there ? (
-        <Text dimColor>{there.id}</Text>
-      ) : (
-        pressable(c, key, () => c.act.askClaude(`Add to the board and start: ${text.slice(0, 200)} (from ${c.taskfile.file})`), <Text color={PRESS}>start</Text>)
-      )}
+      {link(c, key, () => c.act.askClaude(`Add to the board and start: ${plain(i.text).slice(0, 200)} (from ${c.taskfile.file})`), <Text color={PRESS}>start</Text>)}
     </Box>
   )
 }
+
+// The open items not on the board yet, how many are on it, under the same
+// words, and how many of those are done. As the page has it (lib/block-data.mjs
+// onBoard), from the tasks as they are now. One the board has is in Tasks.
+const key = (text: string) => plain(text).slice(0, 500).trim().toLowerCase()
+export function splitItems(items: Item[], tasks: Task[]) {
+  const open = openItems(items)
+  const live = new Set(tasks.filter(t => t.status !== 'done').map(t => key(t.title)))
+  const done = new Set(tasks.filter(t => t.status === 'done').map(t => key(t.title)).filter(k => !live.has(k)))
+  const taken = open.filter(i => live.has(key(i.text)) || done.has(key(i.text)))
+  return { left: open.filter(i => !taken.includes(i)), taken: taken.length, done: taken.filter(i => done.has(key(i.text))).length }
+}
+
+// With this few items there is nothing to filter, as on the page: all of them
+// show, whatever was picked when there were more.
+export const SHORT = 6
 
 // One item. `mark`: its priority, under "all", so each row says its own (a
 // dash for none); under one priority nothing, since the button says it; a
@@ -119,7 +128,8 @@ function Row(c: Ctx, i: Item, mark: 'priority' | 'dot' | null, kindW: number) {
 
 // The project's own task file, beside the board, reduced to what is left to
 // do. Closed, one line: the file, how much is open, and how much of it is the
-// most urgent. Open, it starts on the most urgent priority; beside the heading,
+// most urgent. Open, a short list shows whole; a longer one starts on the most urgent
+// priority, and beside the heading,
 // one button turns through the priorities and "all", like the effort block, and
 // another through the tags there. The rows
 // keep the file's own order; a file without priorities keeps its headings too.
@@ -134,18 +144,19 @@ export const taskfile: Block = {
     const { Box, Button, Text } = c.ui
     const { file } = c.taskfile
     if (!file) return null
-    const left = openItems(c.taskfile.items)
+    const { left, taken, done } = splitItems(c.taskfile.items, c.tasks)
+    const filters = left.length > SHORT
     const have = tiers(left)
-    const tier = currentTier(left, c.taskfileTier)
-    const atTier = tierItems(left, c.taskfileTier)
+    const tier = filters ? currentTier(left, c.taskfileTier) : 'all'
+    const atTier = tierItems(left, String(tier))
     const kinds = kindsIn(atTier)
-    const kind = currentKind(atTier, c.taskfileKind)
+    const kind = filters ? currentKind(atTier, c.taskfileKind) : ''
     const shown = kind ? atTier.filter(i => i.kind === kind) : atTier
     const picked = kind ? label(`kind=${kind}`) : undefined
     const at = (p: number) => left.filter(i => i.priority === p).length
     // Folded, how much of it is the most urgent, where that isn't all of it.
     const urgent = have.length && at(have[0]!) < left.length ? ` · ${at(have[0]!)} P${have[0]}` : ''
-    const count = !left.length ? 'all done' : !c.taskfileOpen ? `${left.length} open${urgent}` : shown.length < left.length ? `${shown.length} of ${left.length} open` : `${left.length} open`
+    const count = !left.length ? (taken ? 'all on the board' : 'all done') : !c.taskfileOpen ? `${left.length} open${urgent}` : shown.length < left.length ? `${shown.length} of ${left.length} open` : `${left.length} open`
     const head = (
       <Box gap={3}>
         {/* Only the name is the button; the count beside it is grey text, so
@@ -156,19 +167,19 @@ export const taskfile: Block = {
           </Button>
           <Text dimColor>{` · ${count}`}</Text>
         </Box>
-        {c.taskfileOpen && have.length > 0 && (
+        {c.taskfileOpen && filters && have.length > 0 && (
           <Button key="tier" plain onPress={c.act.nextTier}>
             <Text bold>{tier === 'all' ? 'all' : `P${tier}`}</Text>
           </Button>
         )}
-        {c.taskfileOpen && kinds.length > 0 && (
+        {c.taskfileOpen && filters && kinds.length > 0 && (
           <Button key="kind" plain onPress={c.act.nextKind}>
             <Text bold color={picked?.color}>{picked ? picked.text : 'all tags'}</Text>
           </Button>
         )}
       </Box>
     )
-    if (!c.taskfileOpen || !left.length) return head
+    if (!c.taskfileOpen || (!left.length && !taken)) return head
 
     // Open, every item shows; the pane scrolls.
     const kindW = kindWidth(shown)
@@ -184,6 +195,8 @@ export const taskfile: Block = {
                     {shown.filter(i => i.section === s).map(i => Row(c, i, 'dot', kindW))}
                   </Box>
                 ))}
+            {/* Where the rest went, as on the page: they are worked on in Tasks. */}
+            {taken ? <Text dimColor>{`${taken} on the board${done ? ` · ${done} done` : ''}`}</Text> : null}
         </Box>
       </Box>
     )

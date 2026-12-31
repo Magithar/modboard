@@ -40,6 +40,7 @@ export type Ctx = {
   taskfileKind: string
   // Which task groups the person opened or closed, by name (see tasks.tsx).
   groupsOpen: Record<string, boolean>
+  doneShown: number // how many finished tasks Done lists
   // The person's home directory, so a path reads ~/code/app; and the task whose
   // worktree path was just copied, for a moment, so its row says so.
   home: string
@@ -75,7 +76,7 @@ export type Ctx = {
   readyValues: Record<string, ReadyValue>
   // What a pressed block can do: each switches the session the way the
   // matching slash command would.
-  act: { nextModel: () => Promise<void>; nextEffort: () => Promise<void>; toggleTaskfile: () => Promise<void>; nextTier: () => Promise<void>; nextKind: () => Promise<void>; toggleGroup: (name: string, open?: boolean) => Promise<void>; toggleTask: (id: string) => Promise<void>; compact: () => Promise<void>; openBoard: () => Promise<void>; openPage: (surface: string) => Promise<void>; openBlocks: () => Promise<void>; askClaude: (text: string) => Promise<void>; copyPath: (id: string, path: string, surface: string) => Promise<void>; copy: (key: string, text: string, surface: string, instead: string) => Promise<void>; openPermissions: (surface: string) => Promise<void>; openCodexConfig: (key: string, surface: string) => Promise<void>; askFirst: (agent: string, id: string, commands: AskAbout[]) => Promise<void>; undoAskFirst: () => Promise<void>; tidy: (agent: string, id: string) => Promise<void>; undoTidy: () => Promise<void>; stopAlarm: () => Promise<void>; setAlarm: () => Promise<void>; clearAlarm: (at: string) => Promise<void>; setCity: () => Promise<void>; startTimer: (min: number) => Promise<void>; askTimer: () => Promise<void>; stopTimer: () => Promise<void> }
+  act: { nextModel: () => Promise<void>; nextEffort: () => Promise<void>; toggleTaskfile: () => Promise<void>; nextTier: () => Promise<void>; nextKind: () => Promise<void>; toggleGroup: (name: string, open?: boolean) => Promise<void>; toggleTask: (id: string) => Promise<void>; compact: () => Promise<void>; openBoard: () => Promise<void>; openPage: (surface: string) => Promise<void>; showDone: (count: number) => Promise<void>; openBlocks: () => Promise<void>; askClaude: (text: string) => Promise<void>; copyPath: (id: string, path: string, surface: string) => Promise<void>; copy: (key: string, text: string, surface: string, instead: string) => Promise<void>; openPermissions: (surface: string) => Promise<void>; openCodexConfig: (key: string, surface: string) => Promise<void>; askFirst: (agent: string, id: string, commands: AskAbout[]) => Promise<void>; undoAskFirst: () => Promise<void>; tidy: (agent: string, id: string) => Promise<void>; undoTidy: () => Promise<void>; stopAlarm: () => Promise<void>; setAlarm: () => Promise<void>; clearAlarm: (at: string) => Promise<void>; setCity: () => Promise<void>; startTimer: (min: number) => Promise<void>; askTimer: () => Promise<void>; stopTimer: () => Promise<void> }
 }
 
 // What `Ask me first` changed: the commands it asks about (none named when it
@@ -120,6 +121,11 @@ export function words(Text: any, text: string, props: Record<string, unknown> = 
   return { tree: <Text {...props} wrap="truncate">{text}</Text>, width: [...text].length }
 }
 
+// What a link shows under the pointer. The desktop app draws a pill behind
+// whatever can be pressed, so a line under the words as well would be two marks
+// for one thing; the other surfaces have the line.
+export const lineUnder = (surface: string) => (surface === 'desktop' ? {} : { hover: { underline: true } })
+
 // A line of text to press that starts in the same column as plain text. The
 // desktop draws a plain Button as its own, set in from the left; around a Box
 // it draws no button of its own. The terminal is the other way round: there a
@@ -130,4 +136,14 @@ export function pressable({ ui: { Box, Button }, surface }: Ctx, key: string, pr
       {surface === 'desktop' ? <Box>{text}</Box> : text}
     </Button>
   )
+}
+
+// A blue link: every one is this, so they all look alike under the pointer. The
+// desktop's pill is cut to the button, its round ends into the words: there the
+// button has a space at each side, taken back outside it, so the words stay
+// where they were. Two side by side need 3 between them for the pills to part.
+export function link(c: Pick<Ctx, 'ui' | 'surface'>, key: string, press: (e: { surface: string }) => unknown, text: any) {
+  const { Box } = c.ui
+  if (c.surface !== 'desktop') return pressable(c as Ctx, key, press, text)
+  return <Box marginX={-1}>{pressable(c as Ctx, key, press, <Box paddingX={1}>{text}</Box>)}</Box>
 }

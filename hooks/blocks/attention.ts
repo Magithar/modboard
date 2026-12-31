@@ -31,7 +31,11 @@ export const goingQuiet = (t: Task, now: number) =>
 
 // Whether any agent has worked on this board yet, as lib/block-data.mjs has it
 // for the page: the person is `human`, and `board` is the board itself.
-const isAgent = (name?: string) => !!name && name !== 'human' && name !== 'board'
+const isAgent = (name?: string) => !!name && name !== PERSON && name !== 'board'
+// A name as the panel says it: "you" is the person, as on the page, and each
+// agent its own name, this session's too (the panel's title says which that is).
+export const PERSON = 'human'
+export const called = (name: string) => (name === PERSON ? 'you' : name)
 export const agentWorked = (tasks: Task[]) => tasks.some(t => isAgent(t.claim?.owner) || t.notes.some(n => isAgent(n.by)))
 
 // The last check that passed on a task, if any agent recorded one.

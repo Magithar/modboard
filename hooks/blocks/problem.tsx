@@ -1,4 +1,4 @@
-import type { Ctx } from './types'
+import { lineUnder, type Ctx } from './types'
 import { tilde } from './attention'
 
 // Why the board couldn't be read, laid out to be read: a red heading, the
@@ -55,7 +55,7 @@ export function Problem(c: Ctx) {
                   <Text dimColor>{row.label}</Text>
                 </Box>
                 <Button key={`copy-${key}`} plain onPress={(press: { surface: string }) => c.act.copy(key, row.text, press.surface, row.instead)}>
-                  <Text color={copied ? 'success' : undefined} dimColor={!copied} wrap="truncate" hover={{ underline: true }}>
+                  <Text color={copied ? 'success' : undefined} dimColor={!copied} wrap="truncate" {...lineUnder(c.surface)}>
                     {copied ? '✓ copied' : row.shown}
                   </Text>
                 </Button>

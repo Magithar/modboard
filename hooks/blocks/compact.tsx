@@ -1,4 +1,4 @@
-import { pressable, type Block } from './types'
+import { link, type Block } from './types'
 import { Bar, BarName, CELLS, NoBar, barParts, barWidth } from './meter'
 import { PRESS } from './colours'
 
@@ -33,7 +33,7 @@ export const compact: Block = {
       <Box>
         {BarName(ui, 'Context')}
         {u.context === undefined ? NoBar(ui) : Bar(ui, u.context)}
-        <Box marginLeft={3}>{pressable(c, 'compact', act.compact, <Text color={PRESS}>compact</Text>)}</Box>
+        <Box marginLeft={3}>{link(c, 'compact', act.compact, <Text color={PRESS}>compact</Text>)}</Box>
       </Box>
     )
   },

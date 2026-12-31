@@ -1,7 +1,7 @@
 import type { SharedTimer } from '../../types'
 import { YELLOW } from './board'
 import { PRESS } from './colours'
-import { pressable, words, type Block } from './types'
+import { link, words, type Block } from './types'
 
 // The one countdown every board page and this mod share (lib/timer.mjs):
 // started here, on a page, or by an agent (board_timer), it shows and rings
@@ -38,7 +38,7 @@ export const timer: Block = {
   pane: c => {
     const { timer: t, now, act } = c
     const { Box, Text } = c.ui
-    const button = (key: string, text: string, press: () => unknown) => <Box flexShrink={0}>{pressable(c, key, press, <Text color={PRESS}>{text}</Text>)}</Box>
+    const button = (key: string, text: string, press: () => unknown) => <Box flexShrink={0}>{link(c, key, press, <Text color={PRESS}>{text}</Text>)}</Box>
     if (!t)
       return (
         <Box flexWrap="wrap" columnGap={3}>

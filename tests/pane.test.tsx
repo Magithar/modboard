@@ -240,7 +240,7 @@ test('the pane groups in progress, then ready, then done', async ($, on) => {
     expect(shown.indexOf('title of T-001')).toBeLessThan(shown.indexOf('title of T-003'))
     expect(shown).not.toContain('title of T-002')
     // The heading says what is happening; the row only says who.
-    expect(shown).toContain('you')
+    expect(shown).toContain('claude 1')
     expect(shown).toContain('codex')
     expect(shown.some((t: string) => t.includes('on it'))).toBe(false)
     // A lease with time to spare says nothing; only one that needs you does.
@@ -331,14 +331,19 @@ test('a kind shows by its value in a column after the ID: feature pink, bug red,
   await ui.unmount()
 })
 
-test('only the group headings are bold: no task title is, yours or not, and yours says you at the right', async ($, on) => {
-  host(on, [task('T-001', 'claimed', 'codex'), task('T-002', 'claimed', 'claude 1'), task('T-003', 'todo')])
+test('no task title is bold; yours says you, bold, at the right, and each agent its name, this session too', async ($, on) => {
+  host(on, [task('T-001', 'claimed', 'codex'), task('T-002', 'claimed', 'claude 1'), task('T-003', 'todo'), task('T-004', 'claimed', 'human')])
   await $.session.start(START)
   const ui = await $.ui.mount({ plugin: 'modboard', surface: 'terminal', ...PANE, props: { ...PANE.props, bodyColumns: 100 } } as any)
   await ui.press({ key: 'group-not-started' })
   for (const id of ['T-001', 'T-002', 'T-003']) expect((await ui.find({ type: 'Text', text: `title of ${id}` }))?.props.bold).toBeFalsy()
   expect((await ui.find({ type: 'Text', text: '▾ In progress' }))?.props.bold).toBe(true)
-  expect(await texts(ui)).toContain('you')
+  expect(await exactly(ui, 'you')).toMatchObject({ bold: true, dimColor: false })
+  for (const agent of ['codex', 'claude 1']) {
+    expect((await exactly(ui, agent))?.dimColor).toBe(true)
+    expect((await exactly(ui, agent))?.bold).toBeFalsy()
+  }
+  expect(await texts(ui)).not.toContain('human')
   await ui.unmount()
 })
 
@@ -603,15 +608,16 @@ test("open in browser on the panel's title opens it once, on an empty board too,
 
 // The desktop app's own browser, as its tools answer: the tabs open in it, and
 // what was asked of it. `fails` names the tools that refuse.
-const app = (on: On, { tabs = [], fails = [] }: { tabs?: [string, string][]; fails?: string[] } = {}) => {
+const app = (on: On, { tabs = [], fails = [], shows = 'ok', layout = '' }: { tabs?: [string, string][]; fails?: string[]; shows?: string; layout?: string } = {}) => {
   const asked: any[] = []
   on('clock.sleep', () => new Promise(() => {}) as any)
-  for (const tool of ['mcp__Claude_Browser__tabs_context', 'mcp__Claude_Browser__tabs_select', 'mcp__Claude_Browser__preview_start', 'mcp__ccd_view__show_pane'])
+  for (const tool of ['mcp__Claude_Browser__tabs_context', 'mcp__Claude_Browser__tabs_select', 'mcp__Claude_Browser__preview_start', 'mcp__ccd_view__show_pane', 'mcp__ccd_view__get_layout'])
     on('tool.call', { tool } as any, (_$: any, e: any) => {
       const name = tool.split('__').at(-1)!
       if (fails.includes(name)) return { deny: 'no' } as any
+      if (name === 'get_layout') return { result: layout, text: layout } as any
       asked.push([name, e.url ?? e.tabId ?? e.pane].filter(Boolean))
-      const text = name === 'tabs_context' ? JSON.stringify({ browserOpen: true, tabs: tabs.map(([tabId, origin]) => ({ tabId, origin, isActive: false })) }, null, 2) + '\nThe Browser pane is currently hidden.' : 'ok'
+      const text = name === 'tabs_context' ? JSON.stringify({ browserOpen: true, tabs: tabs.map(([tabId, origin]) => ({ tabId, origin, isActive: false })) }, null, 2) + '\nThe Browser pane is currently hidden.' : name === 'show_pane' ? shows : 'ok'
       return { result: text, text } as any
     })
   return asked
@@ -631,6 +637,7 @@ const pressBrowser = async ($: any, on: On, surface: string, page?: string) => {
   return { own: calls.filter(argv => argv[2] === 'open' && argv.length === 3).length, said }
 }
 const OWN = 'board: opened http://127.0.0.1:4477/ in your browser'
+const BEHIND = 'board: opened; it is in the modBOARD tab beside this one'
 
 test("in the desktop app the page opens in the app's own browser, not the person's", { options: {} } as any, async ($, on) => {
   const asked = app(on, { tabs: [['a', 'https://example.com']] })
@@ -641,7 +648,22 @@ test("in the desktop app the page opens in the app's own browser, not the person
 
 test('where its tab cannot come forward, a notice says where the page is', { options: {} } as any, async ($, on) => {
   app(on, { fails: ['show_pane'] })
-  expect(await pressBrowser($, on, 'desktop')).toEqual({ own: 0, said: ['board: opened in the Browser tab'] })
+  expect(await pressBrowser($, on, 'desktop')).toEqual({ own: 0, said: [BEHIND] })
+})
+
+test('where the app leaves its tab behind the panel, a notice says so', { options: {} } as any, async ($, on) => {
+  app(on, { layout: '{"tabs":[{"pane":"preview","shown":false,"tab_id":"a"},{"pane":"other","shown":true}]}' })
+  expect(await pressBrowser($, on, 'desktop')).toEqual({ own: 0, said: [BEHIND] })
+})
+
+test('the app saying it opened behind is enough for the notice', { options: {} } as any, async ($, on) => {
+  app(on, { shows: 'Opened as a tab behind the one in use.' })
+  expect(await pressBrowser($, on, 'desktop')).toEqual({ own: 0, said: [BEHIND] })
+})
+
+test('its tab in front leaves no notice', { options: {} } as any, async ($, on) => {
+  app(on, { layout: '{"tabs":[{"pane":"preview","shown":false,"tab_id":"a"},{"pane":"preview","shown":true,"tab_id":"b"},{"pane":"other","shown":false}]}' })
+  expect(await pressBrowser($, on, 'desktop')).toEqual({ own: 0, said: [] })
 })
 
 test('pressed again, the tab that has the board comes forward; no second one opens', { options: {} } as any, async ($, on) => {
@@ -931,7 +953,6 @@ test('a press on the task file reads it again, so what was just added shows', BO
   const ui = await $.ui.mount({ plugin: 'modboard', surface: 'terminal', ...PANE } as any)
   file.items.push({ text: 'added later', done: false, section: '', depth: 0, priority: 0 })
   await ui.press({ key: 'taskfile' })
-  expect(await label(ui, 'tier')).toBe('P0')
   expect(await heading(ui)).toBe('▾ From TASKS.md · 2 open')
   expect(await texts(ui)).toEqual(expect.arrayContaining(['first', 'added later']))
 })
@@ -964,14 +985,14 @@ test('task.md items in a priority keep the order the file has them in', BOARD_ON
 
 test('the tag button turns through the tags this priority has, then all tags; the count says how many show', BOARD_ONLY, async ($, on) => {
   const item = (text: string, priority: number, kind: string | null) => ({ text, done: false, section: '', depth: 0, priority, kind })
-  host(on, [], { taskfile: { file: 'task.md', items: [item('ship', 0, 'feature'), item('loop', 0, 'bug'), item('blank', 0, 'bug'), item('plain', 0, null), item('readme', 1, 'docs'), item('csv', 1, 'feature')] } })
+  host(on, [], { taskfile: { file: 'task.md', items: [item('ship', 0, 'feature'), item('loop', 0, 'bug'), item('blank', 0, 'bug'), item('plain', 0, null), item('readme', 1, 'docs'), item('csv', 1, 'feature'), item('someday', 2, null)] } })
   await $.session.start(START)
   const ui = await $.ui.mount({ plugin: 'modboard', surface: 'terminal', ...PANE } as any)
   // Closed, no tag button.
   expect(await ui.find({ key: 'kind' })).toBeUndefined()
   await ui.press({ key: 'taskfile' })
   expect(await label(ui, 'kind')).toBe('all tags')
-  expect(await heading(ui)).toBe('▾ From task.md · 4 of 6 open')
+  expect(await heading(ui)).toBe('▾ From task.md · 4 of 7 open')
   const rows = async () => (await texts(ui)).filter((x: string) => /^(ship|loop|blank|plain|readme|csv)$/.test(x))
   await ui.press({ key: 'kind' })
   expect(await label(ui, 'kind')).toBe('bug')
@@ -980,7 +1001,7 @@ test('the tag button turns through the tags this priority has, then all tags; th
   expect(button?.props.color).toBe('#D64545')
   expect(button?.props.bold).toBe(true)
   expect(await rows()).toEqual(['loop', 'blank'])
-  expect(await heading(ui)).toBe('▾ From task.md · 2 of 6 open')
+  expect(await heading(ui)).toBe('▾ From task.md · 2 of 7 open')
   await ui.press({ key: 'kind' })
   expect(await label(ui, 'kind')).toBe('feature')
   expect(await rows()).toEqual(['ship'])
@@ -993,21 +1014,46 @@ test('the tag button turns through the tags this priority has, then all tags; th
   expect(await rows()).toEqual(['readme', 'csv'])
 })
 
-test('start on a task.md item writes the words for Claude; one already on the board shows its ID', BOARD_ONLY, async ($, on) => {
+test('start on a task.md item writes the words for Claude; those on the board leave the list for a count of them', BOARD_ONLY, async ($, on) => {
   const item = (text: string, priority: number | null) => ({ text, done: false, section: '', depth: 0, priority })
-  host(on, [{ ...task('T-007', 'claimed', 'codex'), title: 'fix the Signup' }, { ...task('T-008', 'done'), title: 'Ship it' }], { taskfile: { file: 'docs/TASKS.md', items: [item('Fix the signup', 0), item('Ship it', 0), item('Later', 1)] } })
+  const file = { file: 'docs/TASKS.md', items: [item('Fix the signup', 0), item('Ship it', 0), item('Later', 1)] }
+  host(on, [{ ...task('T-007', 'claimed', 'codex'), title: 'fix the  Signup' }, { ...task('T-008', 'done'), title: 'Ship it' }], { taskfile: file })
   let box = ''
   on('prompt.read' as any, () => ({ value: { text: box, cursor: 0 } }) as any)
   on('prompt.fill', (_$, e: any) => ((box = e.text), { isFilled: true, text: box, cursor: 0 }) as any)
   await $.session.start(START)
   const ui = await $.ui.mount({ plugin: 'modboard', surface: 'terminal', ...PANE } as any)
+  expect(await heading(ui)).toBe('▸ From docs/TASKS.md · 1 open')
   await ui.press({ key: 'taskfile' })
-  expect((await ui.find({ key: 'todo-start-0-box' }))?.text).toBe('T-007')
-  expect(await ui.find({ key: 'todo-start-0' })).toBeUndefined()
-  // One that is done there can be started again.
-  await ui.press({ key: 'todo-start-1' })
-  expect(box).toBe('Add to the board and start: Ship it (from docs/TASKS.md)')
+  expect(await heading(ui)).toBe('▾ From docs/TASKS.md · 1 open')
+  // One done there isn't offered again.
+  for (const gone of ['todo-start-0', 'todo-start-1']) expect(await ui.find({ key: gone })).toBeUndefined()
+  expect((await exactly(ui, '2 on the board · 1 done'))?.dimColor).toBe(true)
+  await ui.press({ key: 'todo-start-2' })
+  expect(box).toBe('Add to the board and start: Later (from docs/TASKS.md)')
   expect((await exactly(ui, 'start'))?.color).toBe('#4F86B8')
+  // All of them there: the heading says so, and only the count is under it.
+  file.items.pop()
+  await ui.press({ key: 'taskfile' })
+  await ui.press({ key: 'taskfile' })
+  expect(await texts(ui)).toEqual(expect.arrayContaining(['▾ From docs/TASKS.md', ' · all on the board', '2 on the board · 1 done']))
+  expect(await texts(ui)).not.toContain('start')
+})
+
+test('six task.md items or fewer show whole, with no filters; a seventh brings them', BOARD_ONLY, async ($, on) => {
+  const item = (n: number) => ({ text: `item ${n}`, done: false, section: '', depth: 0, priority: n % 2, kind: 'bug' })
+  const file = { file: 'task.md', items: [1, 2, 3, 4, 5, 6].map(item) }
+  host(on, [], { taskfile: file })
+  await $.session.start(START)
+  const ui = await $.ui.mount({ plugin: 'modboard', surface: 'terminal', ...PANE } as any)
+  await ui.press({ key: 'taskfile' })
+  const shown = async () => (await texts(ui)).filter((t: string) => /^(item|P)/.test(t))
+  expect(await shown()).toEqual(['P0', 'item 2', 'P0', 'item 4', 'P0', 'item 6', 'P1', 'item 1', 'P1', 'item 3', 'P1', 'item 5'])
+  for (const key of ['tier', 'kind']) expect(await ui.find({ key })).toBeUndefined()
+  file.items.push(item(7))
+  await ui.press({ key: 'taskfile' })
+  await ui.press({ key: 'taskfile' })
+  expect([await label(ui, 'tier'), await label(ui, 'kind')]).toEqual(['P0', 'all tags'])
 })
 
 test('a task.md with everything checked off says so', async ($, on) => {
@@ -1064,7 +1110,7 @@ test('a task in progress says how long; an idle one says that instead', async ($
 
 test('opened, Done lists what is finished, the latest first, with who finished it', async ($, on) => {
   const finished = (id: string, by: string, at: string): Task => ({ ...task(id, 'done'), notes: [{ at, by, text: 'VERIFIED: ran it' }] })
-  host(on, [finished('T-001', 'codex 1', '2026-11-19T10:00'), finished('T-002', 'claude 1', '2026-11-19T12:00')])
+  host(on, [finished('T-001', 'codex 1', '2026-11-19T10:00'), finished('T-002', 'human', '2026-11-19T12:00')])
   await $.session.start(START)
   const ui = await $.ui.mount({ plugin: 'modboard', surface: 'terminal', ...PANE } as any)
   await ui.press({ key: 'group-done' })
@@ -1093,7 +1139,7 @@ test('opened, a long backlog shows every task, with no count of the rest', async
 const ITEM = (text: string, priority: number | null, done = false) => ({ text, done, section: 'x', depth: 0, priority })
 const RANKED: TaskFile = {
   file: 'docs/TASKS.md',
-  items: [ITEM('later one', 2), ITEM('urgent one', 0), ITEM('no priority', null), ITEM('next one', 1), ITEM('urgent two', 0), ITEM('urgent done', 0, true)],
+  items: [ITEM('later one', 2), ITEM('urgent one', 0), ITEM('no priority', null), ITEM('next one', 1), ITEM('urgent two', 0), ITEM('next two', 1), ITEM('later two', 2), ITEM('urgent done', 0, true)],
 }
 // The list's rows: what comes after the heading, so the button's own "P0" is not one.
 const work = async (ui: any) => {
@@ -1107,7 +1153,7 @@ test('the list starts on the most urgent tier and shows only its work', BOARD_ON
   await $.session.start(START)
   const ui = await $.ui.mount({ plugin: 'modboard', surface: 'terminal', ...PANE } as any)
   // Folded, it says how much of it is the most urgent.
-  expect(await heading(ui)).toBe('▸ From docs/TASKS.md · 5 open · 2 P0')
+  expect(await heading(ui)).toBe('▸ From docs/TASKS.md · 7 open · 2 P0')
   expect(await ui.find({ key: 'tier' })).toBeUndefined()
   await ui.press({ key: 'taskfile' })
   expect(await label(ui, 'tier')).toBe('P0')
@@ -1122,18 +1168,18 @@ test('the priority button turns through each tier the file has, then all, then r
   await $.session.start(START)
   const ui = await $.ui.mount({ plugin: 'modboard', surface: 'terminal', ...PANE } as any)
   await ui.press({ key: 'taskfile' })
-  expect(await heading(ui)).toBe('▾ From docs/TASKS.md · 2 of 5 open')
+  expect(await heading(ui)).toBe('▾ From docs/TASKS.md · 2 of 7 open')
   await ui.press({ key: 'tier' })
   expect(await label(ui, 'tier')).toBe('P1')
-  expect(await work(ui)).toEqual(['next one'])
+  expect(await work(ui)).toEqual(['next one', 'next two'])
   await ui.press({ key: 'tier' })
   expect(await label(ui, 'tier')).toBe('P2')
-  expect(await work(ui)).toEqual(['later one'])
+  expect(await work(ui)).toEqual(['later one', 'later two'])
   await ui.press({ key: 'tier' })
   expect(await label(ui, 'tier')).toBe('all')
-  expect(await heading(ui)).toBe('▾ From docs/TASKS.md · 5 open')
+  expect(await heading(ui)).toBe('▾ From docs/TASKS.md · 7 open')
   // All: most urgent first, every row with its priority; none last, with a dash.
-  expect(await work(ui)).toEqual(['P0', 'urgent one', 'P0', 'urgent two', 'P1', 'next one', 'P2', 'later one', '–', 'no priority'])
+  expect(await work(ui)).toEqual(['P0', 'urgent one', 'P0', 'urgent two', 'P1', 'next one', 'P1', 'next two', 'P2', 'later one', 'P2', 'later two', '–', 'no priority'])
   await ui.press({ key: 'tier' })
   expect(await label(ui, 'tier')).toBe('P0')
 })
@@ -1899,13 +1945,13 @@ test('agents names who is connected, in name order: green while seen lately, gre
   host(on, [task('T-001', 'claimed', 'claude 1')], { live })
   await $.session.start(START)
   const pane = await $.ui.mount({ plugin: 'modboard', surface: 'terminal', ...PANE } as any)
-  expect(await under(pane)).toEqual(['Agents', '● ', 'claude 1 (you)', '● ', 'claude 10', '○ ', 'codex 1 seen 4 m ago'])
+  expect(await under(pane)).toEqual(['Agents', '● ', 'claude 1 (this chat)', '● ', 'claude 10', '○ ', 'codex 1 seen 4 m ago'])
   // One a line, as on the page.
   expect((await pane.find({ key: 'live-codex 1' }))?.props.paddingLeft).toBe(2)
   expect((await pane.find({ type: 'Text', text: '● ' }))?.props.color).toBe('success')
   // Its name is a heading, as every block's; the rest isn't pressable, so it is grey.
   expect((await pane.find({ type: 'Text', text: 'Agents' }))?.props.bold).toBe(true)
-  for (const text of ['claude 1 (you)', 'codex 1 seen 4 m ago']) expect((await pane.find({ type: 'Text', text }))?.props.dimColor).toBe(true)
+  for (const text of ['claude 1 (this chat)', 'codex 1 seen 4 m ago']) expect((await pane.find({ type: 'Text', text }))?.props.dimColor).toBe(true)
 })
 
 // ── The pixel clock, the weather and the alarm ──────────────────────────────
@@ -2850,23 +2896,106 @@ test('a one-off alarm whose minute was slept through rings when the session sees
   expect((kept.get('reminders') as any).map((r: any) => r.note)).toEqual(['standup'])
 })
 
-test('the done group shows the newest five, each with when, then opens the rest in the browser', async ($, on) => {
-  const done = Array.from({ length: 25 }, (_, i) => ({ ...task(`T-${String(i + 1).padStart(3, '0')}`, 'done'), notes: [{ at: new Date(NOW - (25 - i) * 60_000).toISOString(), by: 'codex', text: 'VERIFIED: ok' }] }))
+test('the done group shows the newest five, each with when, then as many more as it says, in the panel', async ($, on) => {
+  const done = Array.from({ length: 35 }, (_, i) => ({ ...task(`T-${String(i + 1).padStart(3, '0')}`, 'done'), notes: [{ at: new Date(NOW - (35 - i) * 60_000).toISOString(), by: 'codex', text: 'VERIFIED: ok' }] }))
   const calls = host(on, done)
   store(on, {})
   await $.session.start(START)
   const pane = await $.ui.mount({ plugin: 'modboard', surface: 'terminal', ...PANE } as any)
+  const now = async () => {
+    const all = await texts(pane)
+    return [all.filter((t: string) => t.startsWith('title of')).length, ...all.filter((t: string) => / more$|^show less$/.test(t))]
+  }
   await pane.press({ key: 'group-done' })
   const shown = await texts(pane)
-  expect(shown).toContain(' · 25')
-  expect(shown).toContain('title of T-025')
-  expect(shown).toContain('title of T-021')
-  expect(shown).not.toContain('title of T-020')
+  expect(shown).toContain(' · 35')
+  expect(shown).toContain('title of T-035')
+  expect(shown).toContain('title of T-031')
+  expect(shown).not.toContain('title of T-030')
   expect(shown).toContain(' · 5 m')
-  expect((await exactly(pane, '… 20 more in the browser ›'))?.color).toBe('#4F86B8')
+  expect(await now()).toEqual([5, '… 30 more'])
+  expect((await exactly(pane, '… 30 more'))?.color).toBe('#4F86B8')
   await pane.press({ key: 'done-more' })
-  await settle()
-  expect(calls.filter(argv => argv[2] === 'open').length).toBe(1)
+  expect(await now()).toEqual([35, 'show less'])
+  await pane.press({ key: 'done-less' })
+  expect(await now()).toEqual([5, '… 30 more'])
+  // Folded and opened again, it is short again.
+  await pane.press({ key: 'done-more' })
+  await pane.press({ key: 'group-done' })
+  await pane.press({ key: 'group-done' })
+  expect(await now()).toEqual([5, '… 30 more'])
+  // It never leaves for the browser.
+  expect(calls.filter(argv => argv[2] === 'open')).toEqual([])
+})
+
+// Every blue link in a drawn tree, by its button's key, and whether it has the
+// space the desktop's pill needs, taken back outside it so its words stay put.
+const blueLinks = (at: any, up: any[] = []): [string, boolean][] => {
+  if (!at?.type) return []
+  const button = up.findLast(u => u.type === 'Button')
+  if (at.type === 'Text' && at.props?.color === '#4F86B8' && button) return [[button.props.key, up.at(-1).props?.paddingX === 1 && up[up.indexOf(button) - 1]?.props?.marginX === -1]]
+  return (at.children ?? []).flatMap((k: any) => blueLinks(k, [...up, at]))
+}
+
+test('every blue link has room for the pill on the desktop, and none changes in a terminal', { options: { pane: 'work,todo,pixel-clock,timer,context' } } as any, async ($, on) => {
+  const where = { worktree: '/code/app-login', branch: 'login', commit: '4f2a9c1', dirty: false }
+  host(on, [task('T-001', 'todo'), { ...task('T-002', 'todo'), notes: [{ at: inMinutes(-9), by: 'codex', text: 'HANDOFF: a; b', where } as any] }], {
+    taskfile: { file: 'task.md', items: [{ text: 'Later', done: false, section: '', depth: 0, priority: 1 }] },
+  })
+  await $.session.start(START)
+  const first = await $.ui.mount({ plugin: 'modboard', surface: 'desktop', ...PANE } as any)
+  await first.press({ key: 'taskfile' })
+  await first.press({ key: 'group-not-started' })
+  await first.press({ key: 'task-T-002' }).catch(() => {})
+  const links = blueLinks(await first.drawn())
+  await first.unmount()
+  const keys = links.map(([key]) => key)
+  for (const key of ['open-browser', 'take-T-001', 'copy-T-002', 'todo-start-0', 'alarm-set', 'timer-other']) expect(keys).toContain(key)
+  expect(links.filter(([, roomy]) => !roomy)).toEqual([])
+  const terminal = await $.ui.mount({ plugin: 'modboard', surface: 'terminal', ...PANE } as any)
+  const plain = blueLinks(await terminal.drawn())
+  expect(plain.map(([key]) => key)).toEqual(keys)
+  expect(JSON.stringify(await terminal.drawn())).not.toContain('"marginX":-1')
+  await terminal.unmount()
+})
+
+test('with hundreds done, a press opens 50, and says so', async ($, on) => {
+  host(on, Array.from({ length: 120 }, (_, i) => task(`T-${String(i + 1).padStart(3, '0')}`, 'done')))
+  store(on, {})
+  await $.session.start(START)
+  const pane = await $.ui.mount({ plugin: 'modboard', surface: 'terminal', ...PANE } as any)
+  const now = async () => {
+    const all = await texts(pane)
+    return [all.filter((t: string) => t.startsWith('title of')).length, ...all.filter((t: string) => / more$|^show less$/.test(t))]
+  }
+  await pane.press({ key: 'group-done' })
+  const seen = [await now()]
+  for (let i = 0; i < 3; i++) {
+    await pane.press({ key: 'done-more' })
+    seen.push(await now())
+  }
+  await pane.press({ key: 'done-less' })
+  await pane.press({ key: 'done-more' })
+  // Under the pointer one link underlines, not its neighbour too.
+  const lit = (at: any, box = ''): string[] => {
+    if (!at?.type) return []
+    const here = at.type === 'Box' && at.props?.key ? at.props.key : box
+    return [...(at.hover ? [here] : []), ...(at.children ?? []).flatMap((k: any) => lit(k, here))]
+  }
+  const boxes = lit(await pane.drawn())
+  expect(boxes).toEqual(expect.arrayContaining(['open-browser-box', 'done-more-box', 'done-less-box']))
+  expect(new Set(boxes).size).toBe(boxes.length)
+  await pane.unmount()
+  // The desktop app marks it with a pill of its own: no line as well, and a
+  // gap parts the two, as the pill would touch a dot.
+  const app = await $.ui.mount({ plugin: 'modboard', surface: 'desktop', ...PANE } as any)
+  const drawn = await app.drawn()
+  expect(lit(drawn)).toEqual([])
+  const row = (at: any): any => at?.children?.some((k: any) => k?.props?.key === 'done-less-box') ? at : at?.children?.map(row).find(Boolean)
+  expect(row(drawn).props).toMatchObject({ paddingLeft: 2, columnGap: 3 })
+  expect(JSON.stringify(row(drawn))).not.toContain('·')
+  await app.unmount()
+  expect(seen).toEqual([[5, '… 50 more'], [55, '… 50 more', 'show less'], [105, '… 15 more', 'show less'], [120, 'show less']])
 })
 
 test('a storage block the board may not run is named in words, not JSON, in the toast and the pane', async ($, on) => {
