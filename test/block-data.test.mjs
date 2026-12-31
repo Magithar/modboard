@@ -4,7 +4,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 
-import { SCHEMA_VERSION, blockData, checkBlock, lineBlock, safeBlock, tasksBlock } from '../lib/block-data.mjs'
+import { SCHEMA_VERSION, blockData, checkBlock, lineBlock, safeBlock, tasksBlock, onBoard } from '../lib/block-data.mjs'
 
 const NOW = Date.parse('2026-11-25T12:00:00Z')
 const task = (id, over = {}) => ({ id, title: id, description: '', status: 'todo', claim: null, notes: [], ...over })
@@ -162,4 +162,11 @@ test('a malformed block is named and shown as an error card, not passed on', () 
     assert.deepEqual(shown.actions, [])
   }
   assert.equal(safeBlock(good), good)
+})
+
+test("a task file's item says which task it is on the board as, done ones too", () => {
+  const tasks = [task('T-001', { title: 'Login  LOOPS', status: 'done' }), task('T-002', { title: 'Export', status: 'done' }), task('T-003', { title: 'Export' }), task('T-004', { title: 'x'.repeat(500) })]
+  const items = ['Login loops', 'Export', 'Export it', 'x'.repeat(600)].map(text => ({ text, priority: null }))
+  assert.deepEqual(onBoard(items, tasks).map(i => i.task), ['T-001', 'T-003', undefined, 'T-004'])
+  assert.equal(items[0].task, undefined, 'the items given are not changed')
 })

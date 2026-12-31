@@ -6,7 +6,7 @@ import assert from 'node:assert/strict'
 
 import { createEngine } from '../lib/engine.mjs'
 import { boardActions } from '../lib/board-actions.mjs'
-import { tasksBlock } from '../lib/block-data.mjs'
+import { onBoard, tasksBlock } from '../lib/block-data.mjs'
 import { createMcp } from '../lib/mcp.mjs'
 import { memoryStore } from '../examples/store-memory.mjs'
 
@@ -248,4 +248,65 @@ test('board_blocks is offered only to a widget host, and passes the list it is g
   assert.equal(r.content[0].text, 'showing 2 blocks')
   assert.deepEqual(got, [['clock', 'branch']])
   assert.equal((await widget({ jsonrpc: '2.0', id: 4, method: 'tools/call', params: { name: 'board_blocks', arguments: { enabled: [], run: 'x' } } })).error.code, -32602)
+})
+
+test('an item added from the task file brings its priority and kind, and nothing else', async () => {
+  const { board, act } = await setup()
+  assert.equal(await act({ action: 'add', text: 'Login  loops', labels: ['P0', 'kind=bug'] }), 'added T-004')
+  const t = await board.show('T-004')
+  assert.deepEqual([t.title, t.labels, t.status, t.claim], ['Login loops', ['P0', 'kind=bug'], 'todo', null])
+  for (const labels of ['P0', ['urgent'], ['P0', 'kind=bug', 'P1'], ['kind=<b>'], [3]]) await refused(act({ action: 'add', text: 'x', labels }), /labels are a priority/)
+  await refused(act({ action: 'claim', target: 'T-001', labels: ['P0'] }), /takes no labels/)
+  assert.equal((await board.list({ all: true })).length, 4)
+  // Pressed on another display too: still one task.
+  assert.equal(await boardActions(board, 'human')({ action: 'add', text: 'login LOOPS', labels: [] }), 'already on the board: T-004')
+})
+
+test('undo takes back a task nobody started, and it can be added again', async () => {
+  const { board, act } = await setup()
+  await act({ action: 'add', text: 'oops', labels: [] })
+  assert.equal(await act({ action: 'remove', target: 'T-004' }), 'removed T-004')
+  await refused(board.show('T-004'), /T-004 was removed/)
+  // Its ID is not given to another.
+  assert.equal(await act({ action: 'add', text: 'oops', labels: [] }), 'added T-005')
+  await refused(act({ action: 'remove', target: 'T-002' }), /held by codex 1/)
+  await refused(act({ action: 'remove', target: 'T-001' }), /T-003 waits on T-001/)
+  await refused(act({ action: 'remove', target: 'T-005', text: 'x' }), /takes no text/)
+})
+
+test('a task nobody holds says why it stays exactly when it can not be removed', async () => {
+  const { board, act } = await setup() // T-001 free, T-003 waits on it; T-002 held by codex 1
+  for (const title of ['given back', 'taken by mistake', 'finished', 'yours after an agent', 'you wrote on it']) await board.add('human', { title }) // T-004..8
+  await board.claim('T-004', 'codex 1')
+  await board.release('T-004', 'codex 1')
+  await act({ action: 'claim', target: 'T-005' })
+  await act({ action: 'release', target: 'T-005' })
+  await board.claim('T-006', 'codex 1')
+  await board.done('T-006', 'codex 1', 'ran it')
+  await board.claim('T-007', 'codex 1')
+  await board.release('T-007', 'codex 1')
+  for (const id of ['T-007', 'T-008']) await act({ action: 'claim', target: id })
+  await act({ action: 'note', target: 'T-008', text: 'half way' })
+  for (const id of ['T-007', 'T-008']) await act({ action: 'release', target: id })
+  const tasks = await board.list({ all: true })
+  const free = tasksBlock(tasks, { me: 'human' }).data.tasks.filter(t => t.status === 'todo')
+  assert.deepEqual(free.map(t => [t.id, t.stays]), [
+    ['T-001', 'T-003 waits on it'],
+    ['T-003', undefined],
+    ['T-004', 'codex 1 worked on it'],
+    ['T-005', undefined],
+    ['T-007', 'codex 1 worked on it'],
+    ['T-008', 'you worked on it'],
+  ])
+  for (const t of free) {
+    const removed = await act({ action: 'remove', target: t.id }).then(() => true, () => false)
+    assert.equal(removed, !t.stays, t.id)
+  }
+  // An agent that claimed one has started it, even its own.
+  await board.add('codex 1', { title: 'its own' })
+  await board.claim('T-009', 'codex 1')
+  await board.release('T-009', 'codex 1')
+  await refused(board.remove('T-009', 'codex 1'), /worked on/)
+  // The task.md list says only which are done.
+  assert.deepEqual(onBoard([{ text: 'finished' }, { text: 'given back' }], tasks), [{ text: 'finished', task: 'T-006', taskDone: true }, { text: 'given back', task: 'T-004' }])
 })

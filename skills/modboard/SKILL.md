@@ -97,6 +97,14 @@ for where they are:
 - Adding work: `board add "title" --accept "how to tell it is done"`, with
   `--after T-001` if it needs T-001 finished first and `--label kind=bug` to
   sort it.
+- **Working from task.md**, only when the person asks ("work through my
+  task.md"): `board taskfile` lists it, with the ID of each item already on the
+  board, and `done` by a finished one: don't add those again. `board add --todo "words from the item"` puts one on the board with its
+  priority and kind, never twice; then claim it. Don't pull from it on your own:
+  it may hold ideas they haven't decided on. The board never writes the file;
+  leave checking items off to the person unless they ask.
+- Added a task by mistake: `board remove T-004` takes it back, if you added it
+  and nobody has started it.
 - Text that starts with dashes goes after `--`
   (`board note T-004 -- "--force was needed"`) or as `--note=--dry-run was clean`.
 - A note can't start with `VERIFIED:`, `HANDOFF:` or `CHECKED:`; the board

@@ -25,7 +25,7 @@ import { LOOKS, ROLES } from '../lib/colours.mjs'
 import { readTimer, startTimer, stopTimer, takeRing } from '../lib/timer.mjs'
 import { accessWatched, addCommandBlock, agentsLine, agentsSeen, blockById, blockRunner, findPlaces, findTool, inOrder, networkOff, projectRoot, quietIds, registry, rememberSecret, removeCommandBlock, runBlock, placeFromIp, saveLimits, limitsFor, secretNames, setBlocks, setEnabled, setSize, readLook, setColours, setLook, settingsToChange, blockSizes, setNetwork, setWeather, enabledIds, viewOf, weatherSettings, worthShowing } from '../lib/ready-blocks.mjs'
 import { removeSecret, setSecret } from '../lib/secrets.mjs'
-import { accessLines, agentWorked, lineBlock, tasksBlock } from '../lib/block-data.mjs'
+import { accessLines, agentWorked, labelsOf, lineBlock, onBoard, sameTitle, tasksBlock, titleOf } from '../lib/block-data.mjs'
 import { createBench, listen } from '../lib/serve.mjs'
 import { createMcp, runStdio } from '../lib/mcp.mjs'
 import { gitignoreStep, setupSteps } from '../lib/setup.mjs'
@@ -391,7 +391,8 @@ const SAY = {
       'In Antigravity: Customizations > Installed, turn modboard on (off and on again after an update),',
       'then in a conversation: the ⋮ menu (top right) > Plugins > modBOARD.',
     ].join('\n'),
-  add: t => `added ${line(t)}${t.ring ? '\nit rings an alarm when done' : ''}${t.tell ? `\nnext, tell your agent: "${PUT_TO_WORK}"` : ''}`,
+  add: t => t.already ? `already on the board: ${line(t)}` : `added ${line(t)}${t.ring ? '\nit rings an alarm when done' : ''}${t.tell ? `\nnext, tell your agent: "${PUT_TO_WORK}"` : ''}`,
+  remove: t => `removed ${t.id}  ${t.title}`,
   ring: t => (t.ring ? `${t.id} rings an alarm when done` : `${t.id} no longer rings when done`),
   claim: t => `claimed ${t.id}  ${t.title}\nit's ${yours(t.claim)}${isKept(t.claim) ? '' : '; a note or heartbeat renews it'}`,
   tail: () => '',
@@ -436,7 +437,7 @@ const SAY = {
   },
   taskfile: r =>
     r.file
-      ? [r.file, ...r.items.map(i => `${'  '.repeat(i.depth)}${i.done === null ? '-' : i.done ? '[x]' : '[ ]'} ${i.priority === null ? '' : `P${i.priority} `}${i.text}`)].join('\n')
+      ? [r.file, ...r.items.map(i => `${'  '.repeat(i.depth)}${i.done === null ? '-' : i.done ? '[x]' : '[ ]'} ${i.priority === null ? '' : `P${i.priority} `}${i.text}${i.task ? `  (${i.task}${i.taskDone ? ', done' : ''})` : ''}`), ...taken(r.items)].join('\n')
       : '(no task.md here)',
   block: r =>
     r.blocks
@@ -450,10 +451,17 @@ const SAY = {
     [`storage block: ${r.block}`, ...(r.tasks !== undefined ? [`${r.tasks} ${r.tasks === 1 ? 'task' : 'tasks'}, ${r.events ?? '?'} events`] : []), r.ok ? 'ok: the ledger and the state agree' : 'problems:', ...r.problems.map(p => `- ${p}`)].join('\n'),
 }
 
+// The task file's open items that are on the board, counted as the page does.
+const taken = items => {
+  const on = items.filter(i => i.task && i.done !== true)
+  const done = on.filter(i => i.taskDone).length
+  return on.length ? ['', `${on.length} on the board${done ? ` · ${done} done` : ''}`] : []
+}
+
 // What each ledger event says, for tail: "claimed T-004".
 const DID = {
   add: 'added', claim: 'claimed', 'claim-rejected': 'lost the claim on', note: 'noted on', check: 'checked',
-  release: 'released', done: 'finished', expire: 'took back', ring: 'set to ring', unring: 'stopped the ring on', register: 'joined',
+  release: 'released', done: 'finished', remove: 'removed', expire: 'took back', ring: 'set to ring', unring: 'stopped the ring on', register: 'joined',
 }
 const said = e => `${hhmm(e.at)}  ${e.actor}  ${DID[e.type] ?? e.type}${e.task ? ` ${e.task}` : ''}${e.holder ? ` (held by ${e.holder})` : ''}${e.reason === 'silent' ? ' (its session went silent)' : e.reason === 'exited' ? ' (its process exited)' : ''}`
 
@@ -465,6 +473,31 @@ const sleep = ms => new Promise(resolve => setTimeout(resolve, ms))
 async function boardTasks() {
   const { store } = await loadStore(DIR)
   return createEngine(store, { leaseMs: LEASE_MS }).list({ all: true })
+}
+
+// board add --todo "<words>": an open item of the task file, as a task, with
+// its priority and kind as labels. Its whole text, or any part only it has.
+async function addTodo(board, title, flags) {
+  const words = titleOf(text(flags.todo))
+  const more = ['label', 'desc'].filter(f => flags[f] !== undefined)
+  if (!words || title !== undefined || more.length) throw new BoardError(2, 'usage: board add --todo "<words from the item>" [--accept "..."] [--after T-001] [--ring]; its title and labels come from the file')
+  const { file, items } = readTaskFile(process.env.BOARD_TASKFILE_DIR ?? projectDir())
+  if (!file) throw new BoardError(4, 'no task.md in this project')
+  const open = items.filter(i => i.done !== true)
+  const exact = open.filter(i => sameTitle(i.text, words))
+  const found = exact.length ? exact.slice(0, 1) : open.filter(i => titleOf(i.text).toLowerCase().includes(words.toLowerCase()))
+  if (!found.length) throw new BoardError(4, `nothing open in ${file} says "${words}"; board taskfile lists it`)
+  if (found.length > 1) throw new BoardError(2, `${found.length} items in ${file} say "${words}"; use more of one:\n${found.map(i => `  ${i.text}`).join('\n')}`)
+  const item = found[0]
+  const by = text(flags.as) ?? process.env.BOARD_AGENT ?? (process.env.CODEX_THREAD_ID ? await actorOf(board, flags) : PERSON)
+  return board.add(by, {
+    title: titleOf(item.text),
+    accept: text(flags.accept),
+    ring: !!flags.ring,
+    after: many(flags.after),
+    labels: labelsOf(item),
+    unless: t => sameTitle(t.title, item.text),
+  })
 }
 
 // Who is on the board, for the Live block; the same lazy load.
@@ -563,13 +596,15 @@ const boardBlocks = (board, me) => async ({ agent } = {}) => {
   // Each card's size, where you set one (lib/ready-blocks.mjs blockSizes).
   const sizes = blockSizes()
   const sized = b => (sizes[b.id] ? { ...b, size: sizes[b.id] } : b)
+  // The task file's items, each with the task it is on the board as.
+  const withTasks = l => (l.id === 'todo' && Array.isArray(l.items) ? { ...l, items: onBoard(l.items, tasks) } : l)
   // The task file's card is named after the file it found.
   const title = l => (l.id === 'todo' && l.file ? `From ${l.file}` : blockById(l.id)?.title)
   // On by default: its card starts folded (the page's To do and Limits).
   const marked = b => (quiet.has(b.id) ? { ...b, quiet: true } : b)
   return inOrder(
     tasksBlock(tasks, { me, agents, ci: check('ci'), access: check('access') ?? (watched && { ...watched, quiet: true }) }),
-    lines.map(l => withAlarms(limitsFor(l, agent))).map(l => marked(lineBlock(l, { title: title(l), type: viewOf(l.id) }))),
+    lines.map(l => withTasks(withAlarms(limitsFor(l, agent)))).map(l => marked(lineBlock(l, { title: title(l), type: viewOf(l.id) }))),
   ).map(sized)
 }
 
@@ -610,6 +645,7 @@ const commands = {
     return flags.json ? t : describe(t)
   },
   async add(board, [title], flags) {
+    if (flags.todo !== undefined) return addTodo(board, title, flags)
     if (!title) throw new BoardError(2, 'usage: board add "<title>" [--desc "..."] [--accept "how to tell it is done"] [--after T-001] [--label kind=bug] [--ring]')
     const by = text(flags.as) ?? process.env.BOARD_AGENT ?? (process.env.CODEX_THREAD_ID ? await actorOf(board, flags) : 'human')
     const t = await board.add(by, {
@@ -623,6 +659,12 @@ const commands = {
     // Until an agent has worked here, a person is told how to put one to work, as on the page.
     const tell = !flags.json && atTerminal() && !t.after?.length && !agentWorked(await board.list({ all: true }), by)
     return tell ? { ...t, tell } : t
+  },
+  // board remove <id>: take back a task nobody has started. An agent, only its own.
+  async remove(board, [id], flags) {
+    needsId('remove', id)
+    const actor = await actorOf(board, flags)
+    return board.remove(id, actor, { person: actor === PERSON })
   },
   // board ring <id>: ring an alarm when it is done. --off takes that back.
   async ring(board, [id], flags) {
@@ -1009,7 +1051,13 @@ const commands = {
     }
   },
   // The project's own task.md, for display; it never touches the board.
-  taskfile: () => readTaskFile(process.env.BOARD_TASKFILE_DIR ?? projectDir()),
+  // Each item says the task it is on the board as; a board that can't be
+  // read, or isn't there yet, leaves the file as it is.
+  async taskfile() {
+    const r = readTaskFile(process.env.BOARD_TASKFILE_DIR ?? projectDir())
+    const tasks = r.items.length && fs.existsSync(DIR) ? await boardTasks().catch(() => []) : []
+    return { ...r, items: onBoard(r.items, tasks) }
+  },
   // board launch: shows the board beside the chat in the Claude desktop app.
   // Adds (or brings up to date) a "modboard" entry in this project's
   // .claude/launch.json, which the app's browser pane starts and opens:
@@ -1171,7 +1219,7 @@ const commands = {
 // would otherwise be dropped without a word, and the task saved without it.
 const FLAGS = {
   list: ['all', 'ready', 'label'],
-  add: ['desc', 'accept', 'ring', 'after', 'label'],
+  add: ['desc', 'accept', 'ring', 'after', 'label', 'todo'],
   claim: ['next', 'label', 'wait', 'lease'],
   heartbeat: ['lease'],
   tail: ['since'],

@@ -13,6 +13,8 @@ export type Task = {
   labels?: string[]
   // A review task (board done --review) names the task it reviews.
   reviewOf?: string
+  // Everyone who has held it. One an agent has held can't be removed.
+  heldBy?: string[]
   status: 'todo' | 'claimed' | 'done'
   // `leaseMs`: a lease length the claim asked for (claim --lease 1h).
   claim: { owner: string; since: string; expiresAt: string; leaseMs?: number } | null
@@ -34,7 +36,7 @@ export type Note = { at: string; by: string; text: string; where?: Where; check?
 // `kind` is the item's tag ("bug" for #bug) or its table's kind, null for none.
 export type TaskFile = {
   file: string | null
-  items: { text: string; done: boolean | null; section: string; depth: number; priority: number | null; kind: string | null }[]
+  items: { text: string; done: boolean | null; section: string; depth: number; priority: number | null; kind: string | null; task?: string; taskDone?: boolean }[]
 }
 
 export type Agent = { name: string; lastSeen: string }

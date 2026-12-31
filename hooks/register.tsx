@@ -767,16 +767,18 @@ const TOOLS = [
   },
   {
     name: 'board_add',
-    description: 'Add a task to the shared board. Give it acceptance criteria: how to tell it is done.',
+    description:
+      'Add a task to the shared board, with a title, or with todo to add an item of the project\'s task.md. Give it acceptance criteria: how to tell it is done.',
     schema: {
       title: { type: 'string' },
+      todo: { type: 'string', description: 'Instead of title: words from one open item in task.md (`board taskfile` lists them and which are on the board). Its title, priority and kind come along, and one already on the board is not added twice. Only when the person asks you to work from task.md.' },
       description: { type: 'string' },
       accept: { type: 'string' },
       ring: { type: 'boolean', description: 'Ring the person\'s alarm when this task is done, whoever finishes it. Only for what they asked to hear about, or a milestone worth interrupting them for.' },
       after: { type: 'array', items: { type: 'string' }, description: 'Task ids this one waits on: nobody can claim it until they are done. For work that needs another task finished first.' },
       labels: { type: 'array', items: { type: 'string' }, description: 'Labels to sort work by, as key=value ("kind=bug", "area=api") or a plain word.' },
     },
-    required: ['title'],
+    required: [],
     args: (i: any) => [
       'add',
       // Text goes as --flag=value, or after --, so text that starts with dashes stays text.
@@ -785,9 +787,16 @@ const TOOLS = [
       ...(i.ring ? ['--ring'] : []),
       ...(i.after?.length ? ['--after', i.after.join(',')] : []),
       ...(i.labels?.length ? ['--label', i.labels.join(',')] : []),
-      '--',
-      i.title,
+      ...(i.todo ? [`--todo=${i.todo}`] : []),
+      ...(i.title || !i.todo ? ['--', i.title ?? ''] : []),
     ],
+  },
+  {
+    name: 'board_remove',
+    description: 'Take back a task you added by mistake. Only one nobody has started: never claimed, no notes, nothing waiting on it.',
+    schema: { id: { type: 'string' } },
+    required: ['id'],
+    args: (i: any) => ['remove', i.id],
   },
   {
     name: 'board_claim',

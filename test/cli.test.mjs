@@ -803,3 +803,56 @@ test('board --version says which modboard this is', () => {
   const { version } = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
   for (const flag of ['--version', '-v', 'version']) assert.equal(b.run([flag]).out.trim(), version)
 })
+
+test('remove takes back a task nobody started, and an agent only its own', () => {
+  const b = fresh()
+  b.run(['add', 'mine', '--as', 'alice'])
+  b.run(['add', 'theirs', '--as', 'bob'])
+  b.run(['add', 'tried', '--as', 'alice'])
+  b.run(['claim', 'T-003', '--as', 'alice'])
+  assert.match(b.run(['remove', 'T-003', '--as', 'alice']).out, /held by alice/)
+  b.run(['release', 'T-003', '--as', 'alice'])
+  // Claimed once and given back with no note: still worked on.
+  assert.match(b.run(['remove', 'T-003', '--as', 'alice']).out, /has been worked on/)
+  assert.match(b.run(['remove', 'T-002', '--as', 'alice']).out, /added by bob/)
+  assert.equal(b.run(['remove', 'T-001', '--as', 'alice']).out, 'removed T-001  mine\n')
+  assert.equal(b.run(['remove', 'T-002', '--as', 'human']).code, 0)
+  assert.equal(b.run(['show', 'T-001']).code, 4)
+  assert.equal(b.run(['claim', 'T-001', '--as', 'alice']).code, 4)
+  assert.deepEqual(b.json(['list', '--all']).map(t => t.id), ['T-003'])
+  assert.deepEqual(b.json(['events']).filter(e => e.type === 'remove').map(e => [e.actor, e.task]), [['alice', 'T-001'], ['human', 'T-002']])
+  assert.equal(b.json(['doctor']).ok, true)
+})
+
+test('the ID of a removed task is not given to the next one', () => {
+  const b = fresh()
+  b.run(['add', 'oops', '--as', 'alice'])
+  b.run(['remove', 'T-001', '--as', 'alice'])
+  assert.equal(b.json(['add', 'next', '--as', 'alice']).id, 'T-002')
+})
+
+test('add --todo puts an item of task.md on the board once, with its priority and kind', async () => {
+  const b = fresh()
+  const file = path.join(b.dir, 'task.md')
+  const body = '## P0\n- [ ] Signup crash #bug\n- [ ] Signup copy\n- [x] Signup logo\n'
+  fs.writeFileSync(file, body)
+  const env = { BOARD_TASKFILE_DIR: b.dir }
+  // Reading the file makes no board.
+  assert.equal(b.json(['taskfile'], env).items.length, 3)
+  assert.equal(fs.existsSync(b.env.BOARD_DIR), false)
+  const both = b.run(['add', '--todo', 'signup'], env)
+  assert.equal(both.code, 2)
+  assert.match(both.out, /2 items in task.md say "signup"[^]*Signup crash\n {2}Signup copy/)
+  assert.equal(b.run(['add', '--todo', 'logo'], env).code, 4)
+  assert.equal(b.run(['add', 'x', '--todo', 'crash'], env).code, 2)
+  // Agents asking at once still add it once.
+  await Promise.all(['a', 'b', 'c', 'd'].map(as => new Promise(resolve => execFile('node', [BOARD, 'add', '--todo', 'crash', '--as', as], { env: { ...b.env, ...env } }, resolve))))
+  const tasks = b.json(['list'])
+  assert.deepEqual(tasks.map(t => [t.title, t.labels]), [['Signup crash', ['P0', 'kind=bug']]])
+  assert.match(b.run(['add', '--todo', 'Signup crash', '--as', 'a'], env).out, /^already on the board: ○ T-001/)
+  assert.match(b.run(['taskfile'], env).out, /P0 Signup crash {2}\(T-001\)\n\[ \] P0 Signup copy\n[^]*\n\n1 on the board\n$/)
+  b.run(['claim', 'T-001', '--as', 'a'])
+  b.run(['done', 'T-001', '--as', 'a', '--note', 'ran it'])
+  assert.match(b.run(['taskfile'], env).out, /Signup crash {2}\(T-001, done\)\n[^]*\n\n1 on the board · 1 done\n$/)
+  assert.equal(fs.readFileSync(file, 'utf8'), body)
+})
